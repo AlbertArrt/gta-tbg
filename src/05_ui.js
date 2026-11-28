@@ -381,11 +381,12 @@ function initMenu() {
   $('btnStart').onclick = () => startGame();
   initSaveBackup();
   if (typeof initAch === 'function') initAch();
+  if (typeof initAutoQuality === 'function') initAutoQuality();
   $('btnHelp').onclick = () => { $('helpBox').classList.toggle('hidden'); $('settingsBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
   $('btnSettings').onclick = () => { $('settingsBox').classList.toggle('hidden'); $('helpBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
   $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens; $('chkFps').checked = !!settings.fps;
   $('fps').classList.toggle('hidden', !settings.fps);
-  $('selQuality').onchange = (e) => { settings.quality = e.target.value; saveSettings(); applyQuality(); updateVisibility(true); };
+  $('selQuality').onchange = (e) => { settings.quality = e.target.value; if (typeof AUTOQ !== 'undefined') AUTOQ.level = settings.quality; saveSettings(); applyQuality(); updateVisibility(true); if (typeof autoqSync === 'function') autoqSync(); };
   $('selTime').onchange = (e) => { G.night = e.target.value === 'night'; settings.time = e.target.value; saveSettings(); applyTime(); };
   $('rngSens').oninput = (e) => { settings.sens = parseFloat(e.target.value); saveSettings(); };
   $('rngSteer').value = settings.steerSens; $('rngBtn').value = settings.btnScale; $('chkLeft').checked = !!settings.leftHanded; $('chkVibe').checked = !!settings.vibrate;

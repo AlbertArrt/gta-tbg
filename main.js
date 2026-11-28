@@ -5,7 +5,7 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = (id) => document.getElementById(id);
 const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
-const DEFAULTS = { quality: isTouch ? 'low' : 'med', time: 'day', sens: 1, fps: false, style: isTouch ? 'lite' : 'full', station: 0, radioAuto: true, radioVol: 0.8, steerSens: 1, btnScale: 1, leftHanded: false, vibrate: true, sfxVol: 0.7 };
+const DEFAULTS = { quality: isTouch ? 'low' : 'med', autoQuality: true, time: 'day', sens: 1, fps: false, style: isTouch ? 'lite' : 'full', station: 0, radioAuto: true, radioVol: 0.8, steerSens: 1, btnScale: 1, leftHanded: false, vibrate: true, sfxVol: 0.7 };
 let settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tb3d-settings') || '{}')); } catch (e) { /* storage unavailable */ }
 const saveSettings = () => { try { localStorage.setItem('tb3d-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } };
@@ -3014,6 +3014,7 @@ function loop() {
   if (typeof updateAmbience === 'function') updateAmbience(dt);
   renderFrame();
   fpsAcc += Math.min(rawDt, 1); fpsN++; if (fpsAcc > 0.5) { G.fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; if (settings.fps) $('fps').textContent = G.fps + ' FPS · ' + renderer.info.render.calls + ' dc'; }
+  if (typeof autoQualityTick === 'function') autoQualityTick(rawDt);
   if (G.started) { hudT -= dt; if (hudT <= 0) { hudT = 0.25; updateStreet(); } drawMinimap(); if (G.mode === 'car') drawSpeedo(); }
 }
 function onResize() {
@@ -8184,6 +8185,75 @@ function renderJobsTab(body) {
   body.appendChild(more);
 }
 
+// ======================= ADAPTACYJNA JAKOŚĆ GRAFIKI =======================
+// Automatycznie przełącza niską / średnią / wysoką jakość na podstawie realnego FPS.
+// Wyłączenie: odznacz „Automatyczna jakość” w Ustawieniach (menu Esc).
+const AUTOQ_ORDER = ['low', 'med', 'high'];
+const AUTOQ_NAME = { low: 'niska', med: 'średnia', high: 'wysoka' };
+const AUTOQ = { level: null, t: 0, uiT: 0, lowN: 0, highN: 0, cool: 0, block: {}, changes: 0 };
+function autoqName(q) { return AUTOQ_NAME[q] || q; }
+function autoqSync() {
+  const sel = $('selQuality'), chk = $('chkAutoQ'), note = $('autoQNote');
+  if (!sel || !chk) return;
+  chk.checked = !!settings.autoQuality;
+  sel.disabled = !!settings.autoQuality;
+  sel.value = settings.quality;
+  if (note) {
+    if (settings.autoQuality) {
+      note.textContent = 'Auto: jakość ' + autoqName(settings.quality) + (G.fps ? ' · ' + G.fps + ' FPS' : '') +
+        ' – poziom zmienia się sam, gdy FPS spada poniżej 45 lub utrzymuje się powyżej 57.';
+    } else note.textContent = 'Auto wyłączone – jakość wybierasz ręcznie powyżej.';
+  }
+}
+function autoqApply(dir) {
+  let i = AUTOQ_ORDER.indexOf(AUTOQ.level);
+  if (i < 0) i = AUTOQ_ORDER.indexOf(settings.quality);
+  const next = AUTOQ_ORDER[Math.max(0, Math.min(AUTOQ_ORDER.length - 1, i + dir))];
+  if (!next || next === AUTOQ.level) return false;
+  const now = performance.now();
+  if (dir > 0 && (AUTOQ.block[next] || 0) > now) return false;
+  if (dir < 0) AUTOQ.block[AUTOQ.level] = now + 60000; // nie wracaj od razu na poziom, który nie wyrabiał
+  AUTOQ.level = next; settings.quality = next; AUTOQ.changes++;
+  AUTOQ.cool = dir < 0 ? 6 : 14; AUTOQ.lowN = AUTOQ.highN = 0;
+  saveSettings(); applyQuality(); updateVisibility(true); autoqSync();
+  if (G.started && !G.paused) toast('Jakość grafiki: ' + autoqName(next) + ' (auto, ' + (G.fps || 0) + ' FPS)', 1800);
+  return true;
+}
+function autoQualityTick(dt) {
+  if (settings.autoQuality === false || !G.started || G.paused || document.hidden) return;
+  if (!AUTOQ.level) AUTOQ.level = settings.quality;
+  AUTOQ.t += Math.min(dt, 1);
+  AUTOQ.uiT += Math.min(dt, 1);
+  if (AUTOQ.uiT > 1) {
+    AUTOQ.uiT = 0;
+    const menu = $('menu');
+    if (menu && !menu.classList.contains('hidden')) autoqSync();
+  }
+  if (AUTOQ.cool > 0) { AUTOQ.cool -= Math.min(dt, 1); return; }
+  if (AUTOQ.t < 2.5) return;
+  AUTOQ.t = 0;
+  const fps = G.fps | 0;
+  if (fps <= 0) return;
+  if (fps < 45) { AUTOQ.lowN++; AUTOQ.highN = 0; }
+  else if (fps > 57) { AUTOQ.highN++; AUTOQ.lowN = 0; }
+  else { AUTOQ.lowN = 0; AUTOQ.highN = 0; }
+  if (AUTOQ.lowN >= 2 && AUTOQ.level !== 'low') { AUTOQ.lowN = 0; autoqApply(-1); }
+  else if (AUTOQ.highN >= 4 && AUTOQ.level !== 'high') { AUTOQ.highN = 0; autoqApply(1); }
+}
+function initAutoQuality() {
+  if (settings.autoQuality === undefined) settings.autoQuality = true;
+  AUTOQ.level = AUTOQ_ORDER.includes(settings.quality) ? settings.quality : 'med';
+  AUTOQ.cool = 8; // rozgrzewka: shadery i pierwsze klatki nie liczą się do decyzji
+  const chk = $('chkAutoQ');
+  if (chk) chk.onchange = (e) => {
+    settings.autoQuality = !!e.target.checked; saveSettings();
+    AUTOQ.level = settings.quality; AUTOQ.cool = 6; AUTOQ.lowN = AUTOQ.highN = 0;
+    autoqSync();
+    toast(settings.autoQuality ? 'Auto jakość włączona – poziom dobiera się do FPS' : 'Auto jakość wyłączona – jakość ustawiasz ręcznie', 2400);
+  };
+  autoqSync();
+}
+
 
 // ======================= HUD =======================
 function updateStreet() {
@@ -8567,11 +8637,12 @@ function initMenu() {
   $('btnStart').onclick = () => startGame();
   initSaveBackup();
   if (typeof initAch === 'function') initAch();
+  if (typeof initAutoQuality === 'function') initAutoQuality();
   $('btnHelp').onclick = () => { $('helpBox').classList.toggle('hidden'); $('settingsBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
   $('btnSettings').onclick = () => { $('settingsBox').classList.toggle('hidden'); $('helpBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
   $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens; $('chkFps').checked = !!settings.fps;
   $('fps').classList.toggle('hidden', !settings.fps);
-  $('selQuality').onchange = (e) => { settings.quality = e.target.value; saveSettings(); applyQuality(); updateVisibility(true); };
+  $('selQuality').onchange = (e) => { settings.quality = e.target.value; if (typeof AUTOQ !== 'undefined') AUTOQ.level = settings.quality; saveSettings(); applyQuality(); updateVisibility(true); if (typeof autoqSync === 'function') autoqSync(); };
   $('selTime').onchange = (e) => { G.night = e.target.value === 'night'; settings.time = e.target.value; saveSettings(); applyTime(); };
   $('rngSens').oninput = (e) => { settings.sens = parseFloat(e.target.value); saveSettings(); };
   $('rngSteer').value = settings.steerSens; $('rngBtn').value = settings.btnScale; $('chkLeft').checked = !!settings.leftHanded; $('chkVibe').checked = !!settings.vibrate;
