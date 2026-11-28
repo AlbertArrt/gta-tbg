@@ -442,7 +442,7 @@ function nearGiver() {
 }
 function missionHint() {
   if (MIS.active) return null; const m = nearGiver(); if (!m) return null;
-  return (isTouch ? 'Dotknij AKCJA' : 'E') + ': porozmawiaj – ' + m.who + ' (' + m.name + ')';
+  return (padOn() ? '△' : isTouch ? 'Dotknij AKCJA' : 'E') + ': porozmawiaj – ' + m.who + ' (' + m.name + ')';
 }
 function rideHint() {
   const m = MIS.active;

@@ -327,7 +327,7 @@ function startGame() {
   if (!startGame._once) {
     startGame._once = true;
     if (!SAVE.tut) openTutor();
-    else toast(isTouch ? 'Dziennik: 📒. Mapa: GPS przy miejscu. Świecące „!” to misje.' : 'J – dziennik, M – mapa i GPS, G – wyłącz GPS. Świecące „!” to misje.', 4200);
+    else toast(padOn() ? 'Pad: □ dziennik · Select mapa · △ akcja · ✕ skok' : isTouch ? 'Dziennik: 📒. Mapa: GPS przy miejscu. Świecące „!” to misje.' : 'J – dziennik, M – mapa i GPS, G – wyłącz GPS. Świecące „!” to misje.', 4200);
   }
 }
 // ---------- kopia zapisu (plik JSON ze wszystkich kluczy gry)

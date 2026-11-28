@@ -463,8 +463,8 @@ function updateEgg(dt) {
 }
 function eggHint() {
   const b = nearEggButton();
-  if (b === 'go') return isTouch ? 'Dotknij TELEPORT: Teleport na trasy off-road' : 'Naciśnij E / dotknij: Teleport na trasy off-road';
-  if (b === 'back') return isTouch ? 'Dotknij TELEPORT: powrót pod pomnik' : 'Naciśnij E: Teleport pod pomnik B. Głowackiego';
+  if (b === 'go') return padOn() ? 'Naciśnij △: Teleport na trasy off-road' : isTouch ? 'Dotknij TELEPORT: Teleport na trasy off-road' : 'Naciśnij E / dotknij: Teleport na trasy off-road';
+  if (b === 'back') return padOn() ? 'Naciśnij △: powrót pod pomnik' : isTouch ? 'Dotknij TELEPORT: powrót pod pomnik' : 'Naciśnij E: Teleport pod pomnik B. Głowackiego';
   return null;
 }
 function drawEggMinimap(g, sc) {

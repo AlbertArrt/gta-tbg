@@ -80,7 +80,7 @@ function nearGarage(r = 7) { const f = focusXZ(); return GAR.places.find((p) => 
 function garageHint() {
   const p = nearGarage(9); if (!p || GAR.open) return null;
   if (WANT.stars) return p.n + ': policja na ogonie – najpierw ją zgub!';
-  return '🔧 ' + p.n + (G.mode === 'car' ? ': zatrzymaj się w kółku (E)' : ': naciśnij ' + (isTouch ? 'AKCJA' : 'E') + ' – twoje auta i tuning');
+  return '🔧 ' + p.n + (G.mode === 'car' ? ': zatrzymaj się w kółku (' + actName('AKCJA') + ')' : ': naciśnij ' + actName('AKCJA') + ' – twoje auta i tuning');
 }
 function garageAction() { const p = nearGarage(9); if (!p || G.cut) return false; if (WANT.stars) { toast('Garaż zamknięty, dopóki ściga cię policja!', 1800); return true; } garageOpen(p); return true; }
 function updateGarages(dt) {
@@ -176,7 +176,7 @@ function buildGarageUi() {
   const d = document.createElement('div'); d.id = 'garage'; d.className = 'cdialog hidden';
   d.innerHTML = '<div class="gHead"><h3 id="gTitle">🔧 Garaż</h3><div id="gCash" class="gCash"></div><button id="gX" class="sec gX" aria-label="Wyjdź">✕</button></div>' +
     '<div class="gTabs"><button data-t="mine">🚗 Moje auta</button><button data-t="shop">🏷️ Salon</button><button data-t="tune">🔧 Tuning</button><button data-t="paint">🎨 Lakier</button></div>' +
-    '<div id="gBody" class="gBody"></div><div class="gFoot">' + (isTouch ? 'Stuknij ✕, by wyjść' : '1–4 zakładki · ←/→ wybór auta · Esc wyjście') + '</div>';
+    '<div id="gBody" class="gBody"></div><div class="gFoot">' + (padOn() ? 'L1/R1 zakładki · ←/→ wybór auta · ○ wyjście' : isTouch ? 'Stuknij ✕, by wyjść' : '1–4 zakładki · ←/→ wybór auta · Esc wyjście') + '</div>';
   document.body.appendChild(d);
   d.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true }); d.addEventListener('mousedown', (e) => e.stopPropagation());
   $('gX').onclick = () => garageClose();

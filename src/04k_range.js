@@ -128,8 +128,8 @@ function rangeHint() {
   if (!rangeStand || RANGE.on) return null;
   if (!rangeNear()) return null;
   if (WANT.stars) return 'Strzelnica zamknięta, dopóki ściga cię policja';
-  if (G.mode === 'car') return 'Strzelnica Zwierzyniec: wysiądź, potem ' + (isTouch ? 'AKCJA' : 'E');
-  return (isTouch ? 'AKCJA' : 'E') + ': Strzelnica Zwierzyniec – wiatrówka, tylko owoce';
+  if (G.mode === 'car') return 'Strzelnica Zwierzyniec: wysiądź, potem ' + actName('AKCJA');
+  return actName('AKCJA') + ': Strzelnica Zwierzyniec – wiatrówka, tylko owoce';
 }
 function rangeAction() {
   if (RANGE.on) { rangeExit(); return true; }
