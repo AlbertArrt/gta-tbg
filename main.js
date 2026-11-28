@@ -7866,7 +7866,7 @@ function updateDive(dt) {
   if (arrow && surf && DIVE.bag.length) {
     const ang = Math.atan2(DIVE_RENT.x - DIVE.x, DIVE_RENT.z - DIVE.z) - player.h;
     arrow.style.transform = 'rotate(' + ang + 'rad)';
-    if (dist) dist.textContent = 'Płyń do budki, żeby oddać skarby';
+    if (dist) dist.textContent = 'Płyń do budki po kasę';
   } else if (arrow && near) {
     const ang = Math.atan2((DIVE_RENT.x + near.x) - DIVE.x, (DIVE_RENT.z + near.z) - DIVE.z) - player.h;
     arrow.style.transform = 'rotate(' + ang + 'rad)';
