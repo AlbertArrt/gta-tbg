@@ -73,6 +73,24 @@ Plik `gta-tbg-single.html` nie jest potrzebny na Pages. Wystarczy do gry offline
 | N | dzień / noc |
 | C | zbliżenie kamery |
 
+### Pad (Gamepad API, układ „standard”)
+DualShock 3/4, DualSense, Xbox i inne. Pad wykrywa się po naciśnięciu dowolnego przycisku. Gdy jest aktywny, przyciski dotykowe znikają. Martwa strefa gałek 20%.
+
+| Pad | Działanie |
+|---|---|
+| Lewa gałka / krzyżak | chodzenie · skręt w aucie (analogowy) |
+| Prawa gałka | kamera · na strzelnicy celownik |
+| R2 / L2 | auto: gaz / hamulec i wsteczny · pod wodą: w górę / w dół |
+| ✕ | skok · hamulec ręczny (drift) · strzał na strzelnicy · w menu START |
+| ○ lub L3 | bieg / nitro · zamyka okna |
+| △ | Wsiądź / Wysiądź, akcja (misja, teleport, garaż, lakiernia, nurkowanie) |
+| □ | dziennik misji |
+| L1 / R1 | radio poprzednia / następna · w garażu zakładki |
+| Select / Start | mapa / pauza |
+| R3 | zbliżenie kamery |
+
+Kod: `src/04v_gamepad.js` (odpytywanie co klatkę, przyciski → te same zdarzenia klawiatury co na komputerze, gałki → `G.pad`).
+
 ### Telefon (dotyk)
 - **Prawdziwy wielodotyk:** joystick, gaz/hamulec i obracanie kamery działają jednocześnie – każdy palec jest śledzony osobno (Pointer Events, `pointerId`).
 - **Pływający joystick:** dotknij gdziekolwiek w lewej części ekranu – środek joysticka pojawia się pod kciukiem i podąża za nim, gdy palec wyjedzie poza zasięg. Mała martwa strefa i płynna (analogowa) krzywa odpowiedzi.

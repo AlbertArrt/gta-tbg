@@ -86,7 +86,7 @@ function drawDiveIcon(g, r) {
 function diveHint() {
   if (G.diving || G.mode !== 'foot') return '';
   if (Math.hypot(player.x - DIVE_RENT.x, player.z - DIVE_RENT.z) > 4.6) return '';
-  return (isTouch ? 'Dotknij NURKUJ' : 'E') + ': nurkowanie w jeziorze';
+  return (padOn() ? '△' : isTouch ? 'Dotknij NURKUJ' : 'E') + ': nurkowanie w jeziorze';
 }
 function diveNearRent() { return Math.hypot(DIVE.x - DIVE_RENT.x, DIVE.z - DIVE_RENT.z) < 14 && DIVE.y > DIVE_LINE; }
 function diveHoldButton(id, key) {

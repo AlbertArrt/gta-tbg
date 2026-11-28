@@ -2,7 +2,7 @@
 // ======================= GAME =======================
 const G = {
   mode: 'foot', started: false, paused: true, night: settings.time === 'night', camZoom: 0, collisions: 0, fps: 0, street: '',
-  yaw: 0, pitch: -0.22, keys: new Set(), touch: { jx: 0, jy: 0, gas: false, brake: false, hand: false, run: false, jump: false },
+  yaw: 0, pitch: -0.22, keys: new Set(), pad: { on: false, jx: 0, jy: 0, rx: 0, ry: 0, lt: 0, rt: 0 }, touch: { jx: 0, jy: 0, gas: false, brake: false, hand: false, run: false, jump: false },
 };
 window.__tb = G;
 let renderer, scene, camera, sky, hemi, sun, headlight, player, cars = [], activeCar = null;
@@ -169,6 +169,7 @@ function inputAxes() {
   const k = G.keys;
   let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
   let s = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+  if (G.pad.jx || G.pad.jy) { f = -G.pad.jy; s = G.pad.jx; }
   if (G.touch.jx || G.touch.jy) { f = -G.touch.jy; s = G.touch.jx; }
   return { f, s };
 }
@@ -211,6 +212,10 @@ function updateCar(c, dt, drive) {
   if (drive && typeof drive === 'object') { thr = drive.thr; steerIn = drive.steer; hand = !!drive.hand; drive = false; }
   else if (drive) {
     const { f, s } = inputAxes(); thr = f; steerIn = -s;
+    if (G.pad.on && (G.pad.jx || G.pad.jy || G.pad.rt || G.pad.lt)) { // pad: analogowy skręt, R2 gaz, L2 hamulec / wsteczny
+      steerIn = -steerCurve(G.pad.jx) / (1 + Math.max(0, Math.abs(c.speed || 0) - 8) * 0.012);
+      thr = G.pad.rt > 0 ? G.pad.rt : G.pad.lt > 0 ? -G.pad.lt : (G.pad.jy < -0.12 ? Math.min(1, (-G.pad.jy - 0.12) * 1.5) : G.pad.jy > 0.55 ? -1 : 0);
+    }
     if (G.touch.jon) { // analogowy joystick: krzywa + czułość, mniej skrętu przy dużej prędkości
       steerIn = -steerCurve(G.touch.jx) / (1 + Math.max(0, Math.abs(c.speed || 0) - 8) * 0.012);
       thr = G.touch.jy < -0.12 ? Math.min(1, (-G.touch.jy - 0.12) * 1.5) : G.touch.jy > 0.55 ? -1 : 0;
@@ -436,7 +441,7 @@ function updateVisibility(force) {
 
 let fpsAcc = 0, fpsN = 0, hudT = 0;
 function loop() {
-  const rawDt = clock.getDelta(); let dt = Math.min(0.05, rawDt); const tU = performance.now();
+  const rawDt = clock.getDelta(); if (typeof padPoll === 'function') padPoll(rawDt); let dt = Math.min(0.05, rawDt); const tU = performance.now();
   if (G.started && !G.paused) {
     G.gameT = (G.gameT || 0) + dt;
     if (G.inRange) { /* stanowisko trzyma kamerę; miasto dalej żyje */ }
@@ -450,7 +455,7 @@ function loop() {
     const diveH = !G.diving && !eh && typeof diveHint === 'function' ? diveHint() : '';
     const near = !G.diving && G.mode === 'foot' && cars.some((c) => Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
     const ride = (!eh && !near && !diveH && typeof rideHint === 'function') ? rideHint() : '';
-    hint(G.diving ? '' : (eh || diveH || (near ? (isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride));
+    hint(G.diving ? '' : (eh || diveH || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride));
     const lbl = G.diving ? 'Wynurz' : (diveH ? 'NURKUJ' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź'));
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }
