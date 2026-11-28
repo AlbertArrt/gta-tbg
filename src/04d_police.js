@@ -4,6 +4,7 @@ const SAVE = { money: 100, done: {}, best: {} };
 (function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } })();
 function saveGame() { try { localStorage.setItem('gtatbg_save', JSON.stringify(SAVE)); } catch (e) { /* ignore */ } }
 function addMoney(n, why) {
+  if (n > 0 && SAVE.stats) SAVE.stats.earned = (SAVE.stats.earned | 0) + Math.round(n);
   SAVE.money = Math.max(0, Math.round(SAVE.money + n)); saveGame(); moneyHud(n);
   if (why) toast((n >= 0 ? '+' : '') + n + ' zł · ' + why, 1800);
 }
@@ -61,6 +62,7 @@ function banner(txt, cls, ms = 2600) {
 function setStars(n, why) {
   n = clamp(Math.round(n), 0, 5); const old = WANT.stars; if (n === old) return;
   WANT.stars = n; WANT.evade = 0; WANT.maxSeen = Math.max(WANT.maxSeen, n);
+  if (SAVE.stats) SAVE.stats.maxStars = Math.max(SAVE.stats.maxStars | 0, n);
   if (n > old) { WANT.seen = true; WANT.seenT = 0; WANT.knowT = BAL.knowT[n]; const ff = focusXZ(); WANT.lx = ff.x; WANT.lz = ff.z; toast('★'.repeat(n) + ' Poszukiwany!' + (why ? ' · ' + why : ''), 1800); }
   if (n === 0 && old > 0) { policeStandDown(); }
   POL.events.push({ t: performance.now(), stars: n, why: why || '' });

@@ -567,11 +567,12 @@ function closeJournal() {
 function renderJournal() {
   const tabs = $('jTabs'); const body = $('jBody'); if (!tabs || !body) return;
   tabs.innerHTML = '';
-  for (const [id, label] of [['active', 'Aktywna'], ['open', 'Dostępne'], ['done', 'Ukończone']]) {
+  for (const [id, label] of [['active', 'Aktywna'], ['open', 'Dostępne'], ['jobs', 'Zlecenia'], ['done', 'Ukończone']]) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = JRN.tab === id ? 'on' : '';
     b.onclick = () => { JRN.tab = id; renderJournal(); }; tabs.appendChild(b);
   }
   body.innerHTML = '';
+  if (JRN.tab === 'jobs') { if (typeof renderJobsTab === 'function') renderJobsTab(body); return; }
   const showDive = typeof diveJournalCard === 'function' && (JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active));
   if (showDive) body.appendChild(diveJournalCard());
   const rows = MIS.list.filter((m) => (JRN.tab === 'active' ? misBucket(m) === 'active' : JRN.tab === 'done' ? (m.done && misBucket(m) !== 'active') : misBucket(m) === 'open' || misBucket(m) === 'locked'));

@@ -380,8 +380,9 @@ function initSaveBackup() {
 function initMenu() {
   $('btnStart').onclick = () => startGame();
   initSaveBackup();
-  $('btnHelp').onclick = () => { $('helpBox').classList.toggle('hidden'); $('settingsBox').classList.add('hidden'); };
-  $('btnSettings').onclick = () => { $('settingsBox').classList.toggle('hidden'); $('helpBox').classList.add('hidden'); };
+  if (typeof initAch === 'function') initAch();
+  $('btnHelp').onclick = () => { $('helpBox').classList.toggle('hidden'); $('settingsBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
+  $('btnSettings').onclick = () => { $('settingsBox').classList.toggle('hidden'); $('helpBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
   $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens; $('chkFps').checked = !!settings.fps;
   $('fps').classList.toggle('hidden', !settings.fps);
   $('selQuality').onchange = (e) => { settings.quality = e.target.value; saveSettings(); applyQuality(); updateVisibility(true); };

@@ -4149,6 +4149,7 @@ const SAVE = { money: 100, done: {}, best: {} };
 (function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } })();
 function saveGame() { try { localStorage.setItem('gtatbg_save', JSON.stringify(SAVE)); } catch (e) { /* ignore */ } }
 function addMoney(n, why) {
+  if (n > 0 && SAVE.stats) SAVE.stats.earned = (SAVE.stats.earned | 0) + Math.round(n);
   SAVE.money = Math.max(0, Math.round(SAVE.money + n)); saveGame(); moneyHud(n);
   if (why) toast((n >= 0 ? '+' : '') + n + ' zł · ' + why, 1800);
 }
@@ -4206,6 +4207,7 @@ function banner(txt, cls, ms = 2600) {
 function setStars(n, why) {
   n = clamp(Math.round(n), 0, 5); const old = WANT.stars; if (n === old) return;
   WANT.stars = n; WANT.evade = 0; WANT.maxSeen = Math.max(WANT.maxSeen, n);
+  if (SAVE.stats) SAVE.stats.maxStars = Math.max(SAVE.stats.maxStars | 0, n);
   if (n > old) { WANT.seen = true; WANT.seenT = 0; WANT.knowT = BAL.knowT[n]; const ff = focusXZ(); WANT.lx = ff.x; WANT.lz = ff.z; toast('★'.repeat(n) + ' Poszukiwany!' + (why ? ' · ' + why : ''), 1800); }
   if (n === 0 && old > 0) { policeStandDown(); }
   POL.events.push({ t: performance.now(), stars: n, why: why || '' });
@@ -5421,8 +5423,9 @@ function migrateSave() {
   }
   if (!g.cars.length) g.cars.push({ uid: g.next++, model: 'hatch', color: MODELS.hatch.col, up: { engine: 0, brakes: 0, grip: 0, armor: 0, nitro: 0 }, starter: true });
   if (!g.cars.some((r) => r.uid === g.sel)) g.sel = g.cars[0].uid;
-  SAVE.stats = Object.assign({ driftBest: 0, driftCash: 0, jumps: 0, jumpBest: 0, pickups: 0 }, SAVE.stats || {});
+  SAVE.stats = Object.assign({ driftBest: 0, driftCash: 0, jumps: 0, jumpBest: 0, pickups: 0, earned: 0, maxStars: 0, jobs: 0 }, SAVE.stats || {});
   if (!SAVE.claimed || typeof SAVE.claimed !== 'object' || Array.isArray(SAVE.claimed)) SAVE.claimed = {};
+  if (!SAVE.ach || typeof SAVE.ach !== 'object' || Array.isArray(SAVE.ach)) SAVE.ach = {};
   if (typeof SAVE.tut !== 'number') SAVE.tut = 0;
   SAVE.v = 3; GAR.migrated = old; saveGame();
 }
@@ -6430,11 +6433,12 @@ function closeJournal() {
 function renderJournal() {
   const tabs = $('jTabs'); const body = $('jBody'); if (!tabs || !body) return;
   tabs.innerHTML = '';
-  for (const [id, label] of [['active', 'Aktywna'], ['open', 'Dostępne'], ['done', 'Ukończone']]) {
+  for (const [id, label] of [['active', 'Aktywna'], ['open', 'Dostępne'], ['jobs', 'Zlecenia'], ['done', 'Ukończone']]) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = JRN.tab === id ? 'on' : '';
     b.onclick = () => { JRN.tab = id; renderJournal(); }; tabs.appendChild(b);
   }
   body.innerHTML = '';
+  if (JRN.tab === 'jobs') { if (typeof renderJobsTab === 'function') renderJobsTab(body); return; }
   const showDive = typeof diveJournalCard === 'function' && (JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active));
   if (showDive) body.appendChild(diveJournalCard());
   const rows = MIS.list.filter((m) => (JRN.tab === 'active' ? misBucket(m) === 'active' : JRN.tab === 'done' ? (m.done && misBucket(m) !== 'active') : misBucket(m) === 'open' || misBucket(m) === 'locked'));
@@ -7925,6 +7929,261 @@ function diveCamera() {
   camera.lookAt(DIVE.x + Math.sin(G.yaw) * 3, DIVE.y + 0.2 + DIVE.pitch * 3, DIVE.z + Math.cos(G.yaw) * 3);
 }
 
+// ======================= OSIĄGNIĘCIA I PROFIL GRACZA =======================
+function achSideTotal() { return MIS.list.filter((m) => m.side).length; }
+function achSideCount() { return MIS.list.filter((m) => m.side && (SAVE.claimed[m.id] || m.done)).length; }
+function achTunedCars() {
+  return SAVE.garage.cars.filter((r) => Object.keys(UPG).every((k) => (r.up[k] | 0) >= UPG[k].max)).length;
+}
+const ACH_DEFS = [
+  { id: 'earn1k', ic: '💵', n: 'Pierwsza wypłata', d: 'Zarób łącznie 1 000 zł', goal: 1000, fmt: 'money', v: () => SAVE.stats.earned | 0 },
+  { id: 'earn10k', ic: '💰', n: 'Gruby portfel', d: 'Zarób łącznie 10 000 zł', goal: 10000, fmt: 'money', v: () => SAVE.stats.earned | 0 },
+  { id: 'earn100k', ic: '🏦', n: 'Tarnobrzeski biznesmen', d: 'Zarób łącznie 100 000 zł', goal: 100000, fmt: 'money', v: () => SAVE.stats.earned | 0 },
+  { id: 'story5', ic: '📖', n: 'Pięć historii', d: 'Ukończ 5 misji fabularnych', goal: 5, v: () => storyDoneCount() },
+  { id: 'final', ic: '🏆', n: 'Legenda Tarnobrzega', d: 'Ukończ finałową misję', goal: 1, v: () => (SAVE.done.final ? 1 : 0) },
+  { id: 'side', ic: '📋', n: 'Zleceniobiorca', d: 'Ukończ wszystkie misje poboczne', goal: () => achSideTotal(), v: () => achSideCount() },
+  { id: 'jobs10', ic: '🗺️', n: 'Kurier miasta', d: 'Wykonaj 10 zleceń z generatora', goal: 10, v: () => SAVE.stats.jobs | 0 },
+  { id: 'jobs50', ic: '🚚', n: 'Firma transportowa', d: 'Wykonaj 50 zleceń z generatora', goal: 50, v: () => SAVE.stats.jobs | 0 },
+  { id: 'drift500', ic: '💨', n: 'Bokiem przez miasto', d: 'Uzbieraj 500 pkt w jednym drifcie', goal: 500, fmt: 'pts', v: () => SAVE.stats.driftBest | 0 },
+  { id: 'drift2000', ic: '🌀', n: 'Drift master', d: 'Uzbieraj 2 000 pkt w jednym drifcie', goal: 2000, fmt: 'pts', v: () => SAVE.stats.driftBest | 0 },
+  { id: 'jump10', ic: '🛫', n: 'Skoczek', d: 'Zalicz 10 skoków autem', goal: 10, v: () => SAVE.stats.jumps | 0 },
+  { id: 'jump2', ic: '🪂', n: 'Lot w Tarnobrzegu', d: 'Skocz na 2 sekundy', goal: 2, fmt: 's', v: () => +SAVE.stats.jumpBest || 0 },
+  { id: 'pick50', ic: '💎', n: 'Zbieracz', d: 'Zbierz 50 znajdziek', goal: 50, v: () => SAVE.stats.pickups | 0 },
+  { id: 'cars3', ic: '🚗', n: 'Kolekcjoner', d: 'Miej 3 auta w garażu', goal: 3, v: () => SAVE.garage.cars.length },
+  { id: 'tuned', ic: '🔧', n: 'Pełny tuning', d: 'Wymaksuj wszystkie ulepszenia w jednym aucie', goal: 1, v: () => achTunedCars() },
+  { id: 'stars5', ic: '🚨', n: 'Najbardziej poszukiwany', d: 'Wejdź na 5 gwiazdek', goal: 5, v: () => SAVE.stats.maxStars | 0 },
+];
+const ACH = { first: true, at: 0 };
+
+function achGoal(def) { return typeof def.goal === 'function' ? Math.max(1, def.goal()) : def.goal; }
+function achValue(def) { try { return Math.max(0, def.v() | 0); } catch (e) { return 0; } }
+function achFmt(def, v) {
+  if (def.fmt === 'money') return Math.round(v) + ' zł';
+  if (def.fmt === 's') return v.toFixed(1) + ' s';
+  if (def.fmt === 'pts') return Math.round(v) + ' pkt';
+  return String(Math.round(v));
+}
+function achUnlocked() { return ACH_DEFS.filter((d) => SAVE.ach && SAVE.ach[d.id]).length; }
+function checkAchievements() {
+  if (!SAVE.ach || typeof SAVE.ach !== 'object') SAVE.ach = {};
+  const now = Date.now();
+  if (now - ACH.at < 400) return;
+  ACH.at = now;
+  const quiet = ACH.first; ACH.first = false;
+  const fresh = [];
+  for (const def of ACH_DEFS) {
+    if (SAVE.ach[def.id]) continue;
+    const goal = achGoal(def);
+    if (achValue(def) >= goal) { SAVE.ach[def.id] = now; fresh.push(def); }
+  }
+  if (!fresh.length) return;
+  saveGame();
+  if (typeof renderAch === 'function' && $('achBox') && !$('achBox').classList.contains('hidden')) renderAch();
+  if (!quiet) {
+    const names = fresh.map((d) => d.ic + ' ' + d.n).join(', ');
+    if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 3200);
+    else toast('🏆 Osiągnięcie: ' + names, 3200);
+  }
+}
+function renderAch() {
+  const list = $('achList'), stats = $('achStats'), prog = $('achProg');
+  if (!list || !stats) return;
+  if (prog) prog.textContent = 'Odblokowane: ' + achUnlocked() + ' / ' + ACH_DEFS.length;
+  list.innerHTML = '';
+  for (const def of ACH_DEFS) {
+    const goal = achGoal(def), val = achValue(def), on = !!(SAVE.ach && SAVE.ach[def.id]);
+    const item = document.createElement('div'); item.className = 'achItem' + (on ? ' on' : '');
+    const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = on ? def.ic : '🔒'; item.appendChild(ic);
+    const txt = document.createElement('div');
+    const b = document.createElement('b'); b.textContent = def.n; txt.appendChild(b);
+    const small = document.createElement('small'); small.textContent = def.d; txt.appendChild(small);
+    const pr = document.createElement('div'); pr.className = 'prog';
+    pr.textContent = on ? '✓ zdobyte' : achFmt(def, Math.min(val, goal)) + ' / ' + achFmt(def, goal);
+    txt.appendChild(pr); item.appendChild(txt);
+    list.appendChild(item);
+  }
+  const best = SAVE.best || {};
+  const rows = [
+    ['Portfel', SAVE.money + ' zł'],
+    ['Zarobione łącznie', (SAVE.stats.earned | 0) + ' zł'],
+    ['Misje fabularne', storyDoneCount() + ' / 5'],
+    ['Misje poboczne', achSideCount() + ' / ' + achSideTotal()],
+    ['Zlecenia z generatora', (SAVE.stats.jobs | 0) + ''],
+    ['Najlepszy drift', (SAVE.stats.driftBest | 0) + ' pkt'],
+    ['Skoki / najlepszy', (SAVE.stats.jumps | 0) + ' · ' + (+SAVE.stats.jumpBest || 0).toFixed(1) + ' s'],
+    ['Znajdźki', (SAVE.stats.pickups | 0) + ''],
+    ['Auta w garażu', SAVE.garage.cars.length + ' / ' + GAR_CAP],
+    ['Najwyższe poszukiwanie', (SAVE.stats.maxStars | 0) + ' ★'],
+    ['Rekordy zleceń', Object.keys(best).length ? Object.keys(best).length + ' zapisanych czasów' : 'brak'],
+  ];
+  stats.innerHTML = '';
+  const table = document.createElement('table');
+  for (const [k, v] of rows) {
+    const tr = document.createElement('tr');
+    const td1 = document.createElement('td'); td1.textContent = k;
+    const td2 = document.createElement('td'); td2.textContent = v;
+    tr.appendChild(td1); tr.appendChild(td2); table.appendChild(tr);
+  }
+  stats.appendChild(table);
+}
+function initAch() {
+  const b = $('btnAch');
+  if (b) b.onclick = () => {
+    const box = $('achBox'); if (!box) return;
+    box.classList.toggle('hidden'); $('helpBox').classList.add('hidden'); $('settingsBox').classList.add('hidden');
+    if (!box.classList.contains('hidden')) renderAch();
+  };
+  checkAchievements();
+  setInterval(checkAchievements, 1500);
+}
+
+// ======================= GENERATOR ZLECEŃ (ulice z OSM) =======================
+// Losowe kursy układane na prawdziwych, nazwanych ulicach Tarnobrzegu z danych OSM.
+// Zlecenia uruchamiają zwykły silnik misji, więc mają GPS, znacznik, panel celu i zegar.
+const JOBS = { offers: [], pts: null, seq: 0 };
+const JOB_KINDS = [
+  { id: 'paczka', ic: '📦', label: 'Paczka', what: 'paczkę', who: 'Punkt odbioru', col: '#45b65a', mul: 1, timeMul: 1, car: false,
+    pick: 'Paczka odebrana. Zawieź ją pod wskazany adres.' },
+  { id: 'pilne', ic: '⚡', label: 'Ekspres', what: 'przesyłkę ekspresową', who: 'Kurier ekspresowy', col: '#ffd21f', mul: 1.5, timeMul: 0.65, car: true,
+    pick: 'Ekspres odebrany – klient czeka, nie ma chwili do stracenia!' },
+  { id: 'taxi', ic: '🚕', label: 'Kurs', what: 'pasażera', who: 'Pasażer', col: '#f6c431', mul: 1.2, timeMul: 0.9, car: true,
+    pick: 'Pasażer wsiadł. Jedź spokojnie, ale bez ociągania.' },
+];
+function jobStreet(name) {
+  if (!name) return 'nieznana ulica';
+  return /^(ul\.|al\.|aleja|plac|pl\.|rondo|rynek|os\.|osiedle|park)\b/i.test(name) ? name : 'ul. ' + name;
+}
+function jobPoints() {
+  if (JOBS.pts) return JOBS.pts;
+  const out = [];
+  if (typeof W === 'undefined' || !W.roads) return (JOBS.pts = out);
+  for (const r of W.roads) {
+    if (!r.drivable || !r.name || !r.pts || r.pts.length < 4) continue;
+    const name = jobStreet(r.name);
+    let acc = 999, lx = r.pts[0], lz = r.pts[1];
+    out.push({ x: lx, z: lz, name });
+    for (let i = 2; i < r.pts.length; i += 2) {
+      const x = r.pts[i], z = r.pts[i + 1];
+      acc += Math.hypot(x - lx, z - lz); lx = x; lz = z;
+      if (acc >= 110) { out.push({ x, z, name }); acc = 0; }
+    }
+    if (out.length > 3200) break;
+  }
+  JOBS.pts = out;
+  return out;
+}
+function jobPick(fx, fz, minD, maxD) {
+  const pts = jobPoints(); if (!pts.length) return null;
+  const fits = [];
+  let far = null, farD = -1;
+  for (let k = 0; k < 220; k++) {
+    const p = pts[(Math.random() * pts.length) | 0];
+    const d = Math.hypot(p.x - fx, p.z - fz);
+    if (d < minD || d > maxD) continue;
+    if (fits.length < 24) fits.push(p);
+    if (d > farD) { farD = d; far = p; }
+  }
+  const p = fits.length ? fits[(Math.random() * fits.length) | 0] : far;
+  if (!p) return null;
+  const s = roadSpot(p.x, p.z, 80);
+  return { x: s.x, z: s.z, name: p.name };
+}
+function jobNearestStreet(x, z) {
+  const pts = jobPoints(); if (!pts.length) return null;
+  let best = null, bd = Infinity;
+  for (const p of pts) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+  if (!best) return null;
+  const s = roadSpot(best.x, best.z, 80);
+  return { x: s.x, z: s.z, name: best.name };
+}
+function makeJob() {
+  const f = focusXZ();
+  const pick = jobPick(f.x, f.z, 80, 520) || jobNearestStreet(f.x, f.z);
+  const drop = jobPick(pick.x, pick.z, 280, 1800) || jobPick(pick.x, pick.z, 0, 4000);
+  if (!pick || !drop) return null;
+  const dist = Math.hypot(drop.x - pick.x, drop.z - pick.z);
+  const kind = JOB_KINDS[(Math.random() * JOB_KINDS.length) | 0];
+  const limit = Math.max(80, Math.round(legBudget(pick.x, pick.z, drop.x, drop.z) * kind.timeMul));
+  const pay = Math.max(90, Math.round((70 + dist * 0.085) * kind.mul));
+  JOBS.seq++;
+  return {
+    uid: 'j' + JOBS.seq, kind, pickup: pick, drop, pay, limit, car: kind.car, col: kind.col, what: kind.what,
+    name: kind.ic + ' ' + kind.label + ' · ' + drop.name,
+    who: kind.who + ' · ' + pick.name,
+    desc: 'Odbierz ' + kind.what + ' na ' + pick.name + ' i zawieź na ' + drop.name + '. ' +
+      (kind.car ? 'Potrzebujesz auta. ' : '') + 'Czas: ' + fmtT(limit).slice(0, 5) + ', nagroda ' + pay + ' zł.',
+  };
+}
+function jobOffers(reset) {
+  if (reset || !JOBS.offers.length || JOBS.offers.some((o) => !o)) {
+    JOBS.offers = [];
+    for (let i = 0; i < 3; i++) { const o = makeJob(); if (o) JOBS.offers.push(o); }
+  }
+  return JOBS.offers;
+}
+function jobMission(off) {
+  return {
+    id: 'zlecenie', name: off.name, who: off.who, side: true, reward: off.pay, col: off.col, text: off.desc, giver: null,
+    start(m) { m.stage = 0; m.pickup = off.pickup; m.drop = off.drop; m.limit = off.limit; },
+    update(m) {
+      if (m.stage === 0) {
+        m.target = m.pickup;
+        m.obj = (off.car && G.mode !== 'car' ? 'Wsiądź do auta · ' : '') + 'Odbierz ' + off.what + ' · ' + off.pickup.name;
+        if (at(m.pickup, 11, 6) && (!off.car || G.mode === 'car')) {
+          m.stage = 1; m.t = m.limit;
+          toast(off.kind.pick, 2400);
+        }
+        return;
+      }
+      if (m.t <= 0) return 'Czas minął – zlecenie przepadło';
+      m.target = m.drop;
+      m.obj = 'Zawieź ' + off.what + ' · ' + off.drop.name + (G.mode === 'car' ? '' : ' · wsiądź do auta');
+      if (G.mode === 'car' && at(m.drop, 14, 6)) {
+        SAVE.stats.jobs = (SAVE.stats.jobs | 0) + 1; saveGame();
+        return 'win';
+      }
+    },
+  };
+}
+function jobAccept(off) {
+  if (!off || MIS.active) return false;
+  const i = JOBS.offers.indexOf(off);
+  if (i >= 0) JOBS.offers[i] = makeJob();
+  if (off.car && G.mode !== 'car') toast('To zlecenie wymaga auta – weź swoje z garażu albo porwij z ulicy', 2600);
+  SAVE.claimed.zlecenie = false;
+  if (typeof closeJournal === 'function') closeJournal();
+  missionStart(jobMission(off));
+  return true;
+}
+function renderJobsTab(body) {
+  const info = document.createElement('div'); info.className = 'jNow';
+  if (MIS.active) info.textContent = 'Najpierw dokończ aktywną misję: ' + (MIS.active.name || MIS.active.id) + '.';
+  else info.textContent = 'Zlecenia powstają z prawdziwych ulic Tarnobrzegu (OpenStreetMap). Po przyjęciu nowe oferty pojawią się od razu.';
+  body.appendChild(info);
+  const offers = jobOffers();
+  if (!offers.length) {
+    const e = document.createElement('div'); e.className = 'jEmpty';
+    e.textContent = 'Brak zleceń – spróbuj ponownie po wczytaniu mapy.';
+    body.appendChild(e); return;
+  }
+  for (const off of offers) {
+    const card = document.createElement('div'); card.className = 'jCard';
+    const h = document.createElement('b'); h.textContent = off.name; card.appendChild(h);
+    const who = document.createElement('div'); who.className = 'jWho'; who.textContent = off.who; card.appendChild(who);
+    const pay = document.createElement('div'); pay.className = 'jPay'; pay.textContent = 'Nagroda: ' + off.pay + ' zł · czas ' + fmtT(off.limit).slice(0, 5); card.appendChild(pay);
+    const p = document.createElement('p'); p.textContent = off.desc; card.appendChild(p);
+    const btns = document.createElement('div'); btns.className = 'jBtns';
+    const go = document.createElement('button'); go.type = 'button'; go.textContent = 'Przyjmij zlecenie';
+    go.disabled = !!MIS.active;
+    go.onclick = () => jobAccept(off);
+    btns.appendChild(go); card.appendChild(btns);
+    body.appendChild(card);
+  }
+  const more = document.createElement('button'); more.type = 'button'; more.textContent = 'Nowe zlecenia';
+  more.onclick = () => { jobOffers(true); if (typeof renderJournal === 'function') renderJournal(); };
+  body.appendChild(more);
+}
+
 
 // ======================= HUD =======================
 function updateStreet() {
@@ -8307,8 +8566,9 @@ function initSaveBackup() {
 function initMenu() {
   $('btnStart').onclick = () => startGame();
   initSaveBackup();
-  $('btnHelp').onclick = () => { $('helpBox').classList.toggle('hidden'); $('settingsBox').classList.add('hidden'); };
-  $('btnSettings').onclick = () => { $('settingsBox').classList.toggle('hidden'); $('helpBox').classList.add('hidden'); };
+  if (typeof initAch === 'function') initAch();
+  $('btnHelp').onclick = () => { $('helpBox').classList.toggle('hidden'); $('settingsBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
+  $('btnSettings').onclick = () => { $('settingsBox').classList.toggle('hidden'); $('helpBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
   $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens; $('chkFps').checked = !!settings.fps;
   $('fps').classList.toggle('hidden', !settings.fps);
   $('selQuality').onchange = (e) => { settings.quality = e.target.value; saveSettings(); applyQuality(); updateVisibility(true); };

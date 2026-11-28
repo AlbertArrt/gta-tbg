@@ -376,3 +376,14 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .tBtns button.sec{background:#e7e0d2}
 #mapGpsMode.on{background:#d7ecff}
 #travelList{touch-action:pan-y}
+.achGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:8px}
+.achItem{display:flex;gap:8px;align-items:flex-start;background:#ffffff12;border:2px solid #ffffff26;border-radius:10px;padding:6px 8px}
+.achItem.on{background:#ffd23f1f;border-color:#ffd23f}
+.achItem .ic{font-size:20px;line-height:1.1}
+.achItem b{display:block;font-size:14px}
+.achItem small{display:block;opacity:.75;font-size:12px;line-height:1.3}
+.achItem .prog{margin-top:2px;font-size:12px;font-weight:700;color:#ffcf3f}
+.achItem.on .prog{color:#7dff7a}
+.achStats table{width:100%;border-collapse:collapse;font-size:14px}
+.achStats td{padding:3px 10px 3px 0}
+.achStats td:last-child{text-align:right;font-weight:700;color:#ffcf3f}

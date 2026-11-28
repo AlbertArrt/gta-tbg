@@ -53,6 +53,7 @@
         <button id="btnHelp">Sterowanie</button>
         <button id="btnTutor">Samouczek</button>
         <button id="btnSettings">Ustawienia</button>
+        <button id="btnAch">Osiągnięcia</button>
       </div>
       <div id="helpBox" class="box hidden">
         <h3>Sterowanie – komputer</h3>
@@ -78,6 +79,7 @@
         <p>Lewy joystick – ruch. Przeciągnij prawą stronę ekranu – kamera zza pleców. Przyciski: SKOK, BIEG, GAZ, HAMULEC, RĘCZNY, Wsiądź/Wysiądź, MAPA. Dotknięcie minimapy otwiera dużą mapę (przesuwanie i uszczypnięcie). Radio: 📻 i 📻▶.</p>
         <p><b>Panel celu:</b> na krótkim ekranie po kilku sekundach zjeżdża w lewo. Zostaje zakładka pod minimapą (czas i skręt). Dotknij jej, żeby rozwinąć. Na komputerze to samo robi klawisz H.</p>
         <h3>Jak grać</h3>
+        <p><b>Osiągnięcia i zlecenia:</b> w menu (Esc) jest panel Osiągnięcia z profilem statystyk – 16 celów do zdobycia. W dzienniku (J) zakładka Zlecenia generuje kursy na prawdziwe ulice Tarnobrzegu z danych OSM; każde ukończone zlecenie płaci od razu.</p>
         <p><b>Misje:</b> szukaj świecących słupów z „!” albo otwórz dziennik (J / 📒). Po 5 misjach fabularnych odblokujesz finał przy Muzeum Siarki. Wyzwania i dłuższe roboty (placki z The Italiana na Kościuszki 7 do Mokrzyszowa, list z Dzikowa, paczka na Siarkowiec) płacą pełną nagrodę raz – potem tylko za rekord.</p>
         <p><b>GPS:</b> niebieska linia na minimapie idzie po ulicach albo ścieżkach off-road. Nie przecina budynków ani wody. Gdy sieci nie łączy celu, zostaje odległość w linii prostej i komunikat, bez fałszywej kreski.</p>
         <p><b>Policja:</b> potrącenie pieszego, staranowanie radiowozu, kradzież auta czy pędzenie obok policji dają gwiazdki ★ (1–5). Zgub pościg – zniknij policji z oczu, aż gwiazdki przestaną migać, albo wjedź do Lakierni (różowy znacznik, 50 zł). Gdy cię złapią: <b>ZATRZYMANY</b> (mandat, Komenda). Rozbite auto zapala się i wybucha: <b>ROZBITY</b> (Szpital).</p>
@@ -119,6 +121,13 @@
         </div>
         <input id="saveFile" type="file" accept="application/json,.json" hidden>
         <div id="saveMsg" class="muted" role="status"></div>
+      </div>
+      <div id="achBox" class="box hidden">
+        <h3>Osiągnięcia</h3>
+        <div id="achProg" class="muted"></div>
+        <div id="achList" class="achGrid"></div>
+        <h3>Profil gracza</h3>
+        <div id="achStats" class="achStats"></div>
       </div>
       <details class="credits"><summary>Źródła i licencje</summary><p>Czcionka Fredoka © The Fredoka Project Authors, licencja OFL 1.1 — polskie litery ą ć ę ł ń ó ś ź ż oraz wielkie Ą Ć Ę Ł Ń Ó Ś Ź Ż. Auta w ruchu z Kenney Car Kit (CC0). Autobus miejski to własny model gry. Sklepy przy Rynku: KayKit City Builder Bits, Kay Lousberg (CC0). Szum miasta i kroki: synteza WebAudio w grze (AMBIENCE-CITY, FOOTSTEP), bez zewnętrznych próbek. Yuka © Mugen87, MIT (YUKA-STEER). three-mesh-bvh © Garrett Johnson, MIT (MESH-BVH). nipplejs © Yoann Moinet, MIT (NIPPLEJS). Na piątej ćwiartce stoi żółty wóz, ciężki i śliski, a za nim gęsty tłum: koń i źrebak.</p></details>
       <div class="attr">Dane mapy © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</div>
