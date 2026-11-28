@@ -21,11 +21,31 @@ function offMask(x, z) {
   return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
 }
 function terrainH(x, z) { if (!W.off || !inOffRect(x, z)) return 0; const m = offMask(x, z); return m > 0.002 ? m * hillRaw(x, z) : 0; }
-// physical ground height (terrain + ramps [+ small bumps for vehicles])
+// ROAD-SURFACE: jezdnie i chodniki OSM leżą 0,13–0,19 m nad poziomem 0 (y w 02_world.js).
+// groundH zwracał tam 0, więc koła auta i stopy pieszego tonęły w nawierzchni o jej grubość.
+const _surf = { x: 0, z: 0, best: 0 };
+function _surfHit(i) {
+  const s = W.roadGrid.s, r = W.roads[W.roadGrid.meta[i]];
+  const x1 = s[i * 4], z1 = s[i * 4 + 1], dx = s[i * 4 + 2] - x1, dz = s[i * 4 + 3] - z1;
+  const L = dx * dx + dz * dz;
+  let t = L > 0 ? ((_surf.x - x1) * dx + (_surf.z - z1) * dz) / L : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const ex = _surf.x - (x1 + dx * t), ez = _surf.z - (z1 + dz * t), hw = r.width * 0.5;
+  if (ex * ex + ez * ez > hw * hw) return;
+  const y = 0.13 + (r.rank || 0) * 0.006;
+  if (y > _surf.best) _surf.best = y;
+}
+function roadSurfaceH(x, z) {
+  if (!W.roadGrid || !W.roadGrid.stamp) return 0;
+  _surf.x = x; _surf.z = z; _surf.best = 0;
+  W.roadGrid.query(x, z, 8, _surfHit);
+  return _surf.best;
+}
+// physical ground height (road surface + terrain + ramps [+ small bumps for vehicles])
 function groundH(x, z, bumps) {
-  let h = 0;
+  let h = roadSurfaceH(x, z);
   if (W.off && inOffRect(x, z)) {
-    const m = offMask(x, z); h = m > 0.002 ? m * hillRaw(x, z) : 0;
+    const m = offMask(x, z); if (m > 0.002) { const t = m * hillRaw(x, z); if (t > h) h = t; }
     if (bumps && m > 0.15) h += m * 0.09 * (Math.sin(x * 2.3) * Math.sin(z * 1.9) + 0.6 * Math.sin(x * 0.9 + z * 1.3));
     for (const r of W.off.ramps) {
       const dx = x - r.x, dz = z - r.z; const u = dx * r.fx + dz * r.fz, v = dx * r.fz - dz * r.fx;

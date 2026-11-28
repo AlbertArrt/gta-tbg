@@ -112,7 +112,7 @@ async function buildWorld(data, scene, renderer) {
     const type = RT[r[0]]; const name = r[1] >= 0 ? data.names[r[1]] : null; const flags = r[4];
     const width = Math.round((r[2] / 10) * (ROAD_W_SCALE[type] || 1) * 10) / 10;
     const pts = dec(r[5]); if (pts.length < 4) return;
-    const rec = { type, name, width, pts, drivable: DRIVABLE.has(type), bridge: !!(flags & 2), oneway: !!(flags & 1) };
+    const rec = { type, name, width, pts, rank: ROAD_RANK[type], drivable: DRIVABLE.has(type), bridge: !!(flags & 2), oneway: !!(flags & 1) };
     W.roads.push(rec);
     const y = 0.13 + ROAD_RANK[type] * 0.006;
     const c2 = new THREE.Color(ROAD_COL[type] || '#666');

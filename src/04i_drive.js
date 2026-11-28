@@ -18,7 +18,9 @@ function initSkids() {
 function skidSeg(x0, z0, x1, z1, a) {
   const S = DRV.skid, cap = fxq().skid; const i = S.i % cap; S.i = (S.i + 1) % cap;
   const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, w = 0.18, nx = -dz / L * w, nz = dx / L * w;
-  const off = inOffZone(x1, z1) ? 0.07 : 0.2; const y0 = groundH(x0, z0) + off, y1 = groundH(x1, z1) + off;
+  // groundH zwraca teraz wysokość nawierzchni, więc ślad leży tuż nad nią (wcześniej +0,2 m
+  // wyrównywało brak asfaltu w groundH).
+  const off = inOffZone(x1, z1) ? 0.07 : 0.03; const y0 = groundH(x0, z0) + off, y1 = groundH(x1, z1) + off;
   S.P.set([x0 + nx, y0, z0 + nz, x0 - nx, y0, z0 - nz, x1 + nx, y1, z1 + nz, x1 - nx, y1, z1 - nz], i * 12);
   const c = TOON ? 0.035 : 0.02; for (let k = 0; k < 4; k++) S.C.set([c, c * 0.95, c * 0.9, a], i * 16 + k * 4);
   S.dirty = true; DRV.stats.skids++;

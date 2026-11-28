@@ -35,7 +35,7 @@ def build_single(main):
     index = index.replace('<link rel="icon" href="icon.svg" type="image/svg+xml">\n', "")
     index = index.replace('<link rel="apple-touch-icon" href="./apple-touch-icon.png">\n', "")
     index = index.replace('<link rel="stylesheet" href="style.css">\n', "")
-    index = index.replace('<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "./vendor/game-libs.js": "./vendor/game-libs.js" } }</script>\n', "")
+    index = index.replace('<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "./vendor/game-libs.js": "./vendor/game-libs.js" } }</script>\n', "")
     icon_tag = '<link rel="icon" href="data:image/svg+xml;base64,' + base64.b64encode(icon).decode("ascii") + '" type="image/svg+xml">\n'
     importmap = '<script type="importmap">{"imports":{"three":"data:text/javascript;base64,' + base64.b64encode(three).decode("ascii") + '","' + './vendor/game-libs.js' + '":"data:text/javascript;base64,' + base64.b64encode(libs).decode("ascii") + '"}}</script>\n'
     inject = icon_tag + "<style>\n" + css + "</style>\n" + importmap
@@ -53,7 +53,7 @@ def build_zip():
         "icon-192.png", "icon-512.png", "icon-512-maskable.png", "apple-touch-icon.png",
         "data/tarnobrzeg.json",
         "fonts/fredoka-400.woff", "fonts/fredoka-600.woff", "fonts/fredoka-700.woff", "fonts/OFL-Fredoka.txt",
-        "vendor/three.module.js", "vendor/game-libs.js",
+        "vendor/three.module.min.js", "vendor/game-libs.js",
     ]
     dest = ROOT / "gta-tbg-web.zip"
     with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as z:

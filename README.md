@@ -43,7 +43,7 @@ fonts/fredoka-400.woff
 fonts/fredoka-600.woff
 fonts/fredoka-700.woff
 fonts/OFL-Fredoka.txt
-vendor/three.module.js
+vendor/three.module.min.js
 ```
 
 1. `git add . && git commit -m "GTA TBG" && git push`
