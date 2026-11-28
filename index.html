@@ -111,6 +111,14 @@
         <label><input id="chkVibe" type="checkbox"> Wibracja przy dotyku</label>
         <label><input id="chkRadioAuto" type="checkbox"> Radio włącza się w aucie</label>
         <label><input id="chkFps" type="checkbox"> Pokaż licznik FPS</label>
+        <h3>Kopia zapisu</h3>
+        <p class="muted">Postęp trzyma przeglądarka. Wyeksportuj go do pliku JSON, żeby przetrwał czyszczenie danych albo przejście na inne urządzenie. Import zastępuje obecny zapis.</p>
+        <div class="row">
+          <button id="btnSaveExport" type="button">Eksportuj zapis</button>
+          <button id="btnSaveImport" type="button">Importuj zapis</button>
+        </div>
+        <input id="saveFile" type="file" accept="application/json,.json" hidden>
+        <div id="saveMsg" class="muted" role="status"></div>
       </div>
       <details class="credits"><summary>Źródła i licencje</summary><p>Czcionka Fredoka © The Fredoka Project Authors, licencja OFL 1.1 — polskie litery ą ć ę ł ń ó ś ź ż oraz wielkie Ą Ć Ę Ł Ń Ó Ś Ź Ż. Auta w ruchu z Kenney Car Kit (CC0). Autobus miejski to własny model gry. Sklepy przy Rynku: KayKit City Builder Bits, Kay Lousberg (CC0). Szum miasta i kroki: synteza WebAudio w grze (AMBIENCE-CITY, FOOTSTEP), bez zewnętrznych próbek. Yuka © Mugen87, MIT (YUKA-STEER). three-mesh-bvh © Garrett Johnson, MIT (MESH-BVH). nipplejs © Yoann Moinet, MIT (NIPPLEJS). Na piątej ćwiartce stoi żółty wóz, ciężki i śliski, a za nim gęsty tłum: koń i źrebak.</p></details>
       <div class="attr">Dane mapy © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</div>

@@ -8257,8 +8257,56 @@ function startGame() {
     else toast(isTouch ? 'Dziennik: 📒. Mapa: GPS przy miejscu. Świecące „!” to misje.' : 'J – dziennik, M – mapa i GPS, G – wyłącz GPS. Świecące „!” to misje.', 4200);
   }
 }
+// ---------- kopia zapisu (plik JSON ze wszystkich kluczy gry)
+const SAVE_KEYS = ['gtatbg_save', 'gtatbg_dive', 'gtatbg_egg'];
+const SAVE_FORMAT = 1;
+function saveMsg(text) { const el = $('saveMsg'); if (el) el.textContent = text || ''; }
+function exportSave() {
+  const data = {};
+  for (const k of SAVE_KEYS) {
+    try { const raw = localStorage.getItem(k); if (raw !== null) data[k] = JSON.parse(raw); } catch (e) { /* pomiń uszkodzony klucz */ }
+  }
+  const now = new Date();
+  const out = { app: 'gta-tbg', format: 'gta-tbg-save', formatVersion: SAVE_FORMAT, saveVersion: SAVE.v || 3, exportedAt: now.toISOString(), data };
+  const name = 'gta-tbg-zapis-' + now.toISOString().slice(0, 10) + '.json';
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  saveMsg('Zapis wyeksportowany do pliku ' + name);
+}
+function importSaveText(text) {
+  let o = null;
+  try { o = JSON.parse(text); } catch (e) { saveMsg('Import nieudany: plik nie jest poprawnym JSON-em.'); return; }
+  if (!o || o.app !== 'gta-tbg' || !o.data || typeof o.data !== 'object') { saveMsg('Import nieudany: to nie jest plik zapisu GTA TBG.'); return; }
+  const fv = Number(o.formatVersion) || 0;
+  if (fv > SAVE_FORMAT) { saveMsg('Import nieudany: zapis z nowszej wersji gry (format ' + fv + '). Zaktualizuj grę i spróbuj ponownie.'); return; }
+  const keys = SAVE_KEYS.filter((k) => o.data[k] && typeof o.data[k] === 'object');
+  if (!keys.length) { saveMsg('Import nieudany: plik nie zawiera zapisu gry.'); return; }
+  const when = o.exportedAt ? new Date(o.exportedAt).toLocaleString('pl-PL') : 'nieznana data';
+  if (!confirm('Import zastąpi obecny postęp zapisem z ' + when + '. Kontynuować?')) { saveMsg('Import anulowany – obecny zapis bez zmian.'); return; }
+  try {
+    for (const k of keys) localStorage.setItem(k, JSON.stringify(o.data[k]));
+  } catch (e) { saveMsg('Import nieudany: przeglądarka nie pozwoliła zapisać danych.'); return; }
+  saveMsg('Zaimportowano zapis z ' + when + '. Przeładowuję grę…');
+  setTimeout(() => location.reload(), 700);
+}
+function initSaveBackup() {
+  const exp = $('btnSaveExport'), imp = $('btnSaveImport'), file = $('saveFile');
+  if (!exp || !imp || !file) return;
+  exp.onclick = () => exportSave();
+  imp.onclick = () => { saveMsg(''); file.value = ''; file.click(); };
+  file.onchange = () => {
+    const f = file.files && file.files[0]; if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => importSaveText(String(fr.result));
+    fr.onerror = () => saveMsg('Import nieudany: nie udało się odczytać pliku.');
+    fr.readAsText(f);
+  };
+}
 function initMenu() {
   $('btnStart').onclick = () => startGame();
+  initSaveBackup();
   $('btnHelp').onclick = () => { $('helpBox').classList.toggle('hidden'); $('settingsBox').classList.add('hidden'); };
   $('btnSettings').onclick = () => { $('settingsBox').classList.toggle('hidden'); $('helpBox').classList.add('hidden'); };
   $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens; $('chkFps').checked = !!settings.fps;
