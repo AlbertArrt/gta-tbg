@@ -71,6 +71,9 @@ body.pad #touch{display:none!important}
 .tb.active{background:#e0861f}
 #touch.incar .foot{display:none}
 #touch:not(.incar) .car{display:none}
+#stuntPop{position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:28;max-width:min(420px,92vw);text-align:center;font:800 26px Fredoka,system-ui,sans-serif;color:#ffe14a;-webkit-text-stroke:5px #2a211c;paint-order:stroke fill;pointer-events:none;opacity:0}
+#stuntPop.on{animation:stuntPop 2.4s ease-out forwards}
+@keyframes stuntPop{0%{opacity:0;transform:translateX(-50%) scale(.8)}12%{opacity:1;transform:translateX(-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-28px)}}
 #mapScreen{background:rgba(0,0,0,.6)}
 .mapPanel{background:#0d2236;border-radius:14px;padding:10px;width:min(1200px,98vw);height:min(820px,96vh);display:flex;flex-direction:column}
 .mapHead{display:flex;align-items:center;gap:8px;padding:2px 4px 8px}

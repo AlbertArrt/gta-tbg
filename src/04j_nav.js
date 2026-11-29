@@ -573,6 +573,7 @@ function renderJournal() {
   }
   body.innerHTML = '';
   if (JRN.tab === 'jobs') { if (typeof renderJobsTab === 'function') renderJobsTab(body); return; }
+  if ((JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active)) && typeof stuntJournalCard === 'function') body.appendChild(stuntJournalCard());
   const rows = MIS.list.filter((m) => (JRN.tab === 'active' ? misBucket(m) === 'active' : JRN.tab === 'done' ? (m.done && misBucket(m) !== 'active') : misBucket(m) === 'open' || misBucket(m) === 'locked'));
   if (JRN.tab === 'active' && MIS.active) {
     const info = document.createElement('div'); info.className = 'jNow';

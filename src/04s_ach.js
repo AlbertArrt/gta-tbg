@@ -21,6 +21,9 @@ const ACH_DEFS = [
   { id: 'cars3', ic: '🚗', n: 'Kolekcjoner', d: 'Miej 3 auta w garażu', goal: 3, v: () => SAVE.garage.cars.length },
   { id: 'tuned', ic: '🔧', n: 'Pełny tuning', d: 'Wymaksuj wszystkie ulepszenia w jednym aucie', goal: 1, v: () => achTunedCars() },
   { id: 'stars5', ic: '🚨', n: 'Najbardziej poszukiwany', d: 'Wejdź na 5 gwiazdek', goal: 5, v: () => SAVE.stats.maxStars | 0 },
+  { id: 'stunt1', ic: '🛫', n: 'Pierwszy skok', d: 'Skocz z rampy kaskaderskiej', goal: 1, v: () => SAVE.stats.stuntJumps | 0 },
+  { id: 'stunt50', ic: '🪂', n: 'Pół setki', d: 'Skocz co najmniej 50 m z rampy', goal: 50, v: () => SAVE.stats.stuntFar | 0 },
+  { id: 'stuntAll', ic: '🎪', n: 'Kaskader', d: 'Zalicz każdą rampę', goal: () => (typeof stuntCount === 'function' ? stuntCount() : 1), v: () => SAVE.stats.stuntPads | 0 },
 ];
 const ACH = { first: true, at: 0 };
 

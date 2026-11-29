@@ -69,7 +69,7 @@ async function init() {
   player = { x: 0, z: 0, y: 0, vy: 0, h: 0, mesh: makeWalker({ comic: true, hairStyle: 'cap', shirt: 0xf6d34a, jacket: 0xe8503a, pants: 0x243056, bag: 0xf7f1e4 }), speed: 0, onGround: true };
   scene.add(player.mesh);
   spawnAtRynek();
-  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); // DIVE-REMOVED
+  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initStunts === 'function') initStunts(); // DIVE-REMOVED
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -335,13 +335,15 @@ function updateCarVertical(c, dt) {
   const zone = W.off && inOffRect(c.x, c.z);
   if (!zone && !c.y && !c.vy && !c.air && !c.sus && !c.susV && !c.pitch && !c.roll) {
     const deck = typeof bridgeDeckH === 'function' ? bridgeDeckH(c.x, c.z) : 0;
-    if (deck < 0.25) { c.pgh = 0; return; }
+    const stH = typeof stuntH === 'function' ? stuntH(c.x, c.z) : 0;
+    if (deck < 0.25 && stH < 0.05) { c.pgh = 0; return; }
   }
   const gh = groundH(c.x, c.z, true);
   const gv = (gh - (c.pgh === undefined ? gh : c.pgh)) / Math.max(dt, 1e-3);
   c.vy -= 24 * dt; c.y += c.vy * dt;
   if (c.y <= gh) {
-    if (c.air && c.vy < -3) { c.susV -= Math.min(6, -c.vy * 0.45); if (c === activeCar && -c.vy > 9) toast('Twarde lądowanie!', 900); }
+    if (c.air && c === activeCar && typeof stuntLand === 'function') stuntLand(c, c.vy);
+    if (c.air && c.vy < -3) { c.susV -= Math.min(6, -c.vy * 0.45); if (c === activeCar && -c.vy > 9 && !(typeof stuntLanded === 'function' && stuntLanded())) toast('Twarde lądowanie!', 900); }
     else c.susV -= clamp(gv - (c.pgv || 0), -40, 40) * 0.03;
     c.y = gh; c.vy = clamp(gv, -12, 14); c.air = false;
   } else c.air = c.y > gh + 0.3;
@@ -357,7 +359,10 @@ function updateCarVertical(c, dt) {
     const hf = groundH(c.x + fx * 1.4, c.z + fz * 1.4), hb = groundH(c.x - fx * 1.4, c.z - fz * 1.4);
     const hr = groundH(c.x + rx * 0.9, c.z + rz * 0.9), hl = groundH(c.x - rx * 0.9, c.z - rz * 0.9);
     tp = Math.atan2(hb - hf, 2.8); tr = Math.atan2(hr - hl, 1.8);
-  } else if (c.air) { tp = c.pitch * 0.98 + 0.002; tr = c.roll * 0.98; }
+  } else if (c.air) {
+    if (c === activeCar && typeof stuntAir === 'function') stuntAir(c, dt);
+    tp = c.pitch * 0.98; tr = c.roll * 0.98;
+  }
   c.pitch = lerp(c.pitch, tp, Math.min(1, dt * (c.air ? 2 : 12))); c.roll = lerp(c.roll, tr, Math.min(1, dt * 12));
 }
 function updateParked(dt) {
@@ -441,11 +446,12 @@ function loop() {
     else if (G.mode === 'foot') updateFoot(dt); else updateCar(activeCar, dt, true);
     updateParked(dt);
     updateTraffic(dt); updatePolice(dt); updateDamage(dt); updateShops(dt);
-    updateEgg(dt); updateMissions(dt); updateNav(dt); updateGarages(dt); updateDriveFx(dt); if (typeof updateRange === 'function') updateRange(dt);
+    updateEgg(dt); updateMissions(dt); updateNav(dt); updateGarages(dt); updateDriveFx(dt); if (typeof updateStunts === 'function') updateStunts(dt); if (typeof updateRange === 'function') updateRange(dt);
     const eh = G.inRange ? null : (eggHint() || missionHint() || (typeof rangeHint === 'function' ? rangeHint() : null) || garageHint() || shopHint());
     const near = G.mode === 'foot' && cars.some((c) => Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
     const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
-    hint(eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
+    const sh = typeof stuntHint === 'function' ? stuntHint() : '';
+    hint(sh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
     const lbl = G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź';
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }
