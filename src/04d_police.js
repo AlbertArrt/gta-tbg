@@ -56,6 +56,7 @@ function starsHud() {
   w.classList.toggle('active', WANT.stars > 0);
 }
 function banner(txt, cls, ms = 2600) {
+  if (G.diving) return; // BUGFIX-DIVE-PERF: pod wodą nie ma banerów misji
   const b = $('banner'); b.textContent = txt; b.className = cls || ''; clearTimeout(banner._t);
   banner._t = setTimeout(() => b.classList.add('hidden'), ms);
 }

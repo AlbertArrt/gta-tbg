@@ -109,7 +109,7 @@ body.pad #touch{display:none!important}
 #diveHud{position:fixed;left:12px;top:228px;bottom:auto;z-index:14;background:#fff6e4;color:#2a211c;border:3px solid #2a211c;border-radius:12px;box-shadow:0 3px 0 #2a211c;padding:6px 10px;font-family:Fredoka,system-ui,sans-serif;width:176px;font-size:12px;line-height:1.2;pointer-events:none}
 #diveHud>b{font-size:13px}
 #diveHud .bar{width:100%;max-width:100%;height:9px;background:#2a211c;border-radius:6px;margin:4px 0;overflow:hidden;box-sizing:border-box}
-body.diving #toast{top:auto;bottom:40%}
+body.diving #toast{top:252px;bottom:auto;max-width:min(210px,56vw);width:max-content;text-align:center;line-height:1.25;padding:6px 10px;font-size:14px}
 body.diving #hint{bottom:12px}
 #diveHud .bar i{display:block;height:100%;width:100%;background:#3ec6c0}
 #diveHud em{display:flex;align-items:center;gap:4px;font-style:normal;font-weight:700;font-size:11px;max-width:none}
@@ -4889,6 +4889,7 @@ function starsHud() {
   w.classList.toggle('active', WANT.stars > 0);
 }
 function banner(txt, cls, ms = 2600) {
+  if (G.diving) return; // BUGFIX-DIVE-PERF: pod wodą nie ma banerów misji
   const b = $('banner'); b.textContent = txt; b.className = cls || ''; clearTimeout(banner._t);
   banner._t = setTimeout(() => b.classList.add('hidden'), ms);
 }
@@ -5798,7 +5799,7 @@ function updateMissions(dt) {
     if (!G.diving && !m.cool && !MIS.dlg && d < (G.mode === 'car' ? 6 : 3) && (G.mode === 'foot' || activeCar.speed < 3) && !G.cut) dialogOpen(m);
   }
   if (MIS.drop) for (const c of MIS.drop.slice()) if (c !== activeCar && Math.hypot(c.x - f.x, c.z - f.z) > 200) { misDropCar(c); MIS.drop.splice(MIS.drop.indexOf(c), 1); }
-  const m = MIS.active; if (!m) return;
+  const m = MIS.active; if (!m || G.diving) return; // BUGFIX-DIVE-PERF
   if (m.t !== undefined) m.t -= dt;
   const r = m.update(m, dt);
   if (r === 'win') return missionEnd(true); if (r) return missionEnd(false, r);
@@ -8423,6 +8424,7 @@ function diveStart() {
   DIVE.bg = scene.background; scene.background = scene.fog.color;
   $('touch').classList.add('dive');
   document.body.classList.add('diving');
+  const ban = $('banner'); if (ban) { ban.classList.add('hidden'); if (typeof banner === 'function') clearTimeout(banner._t); }
   DIVE.savedN = diveLoad().found.length;
   $('street').style.visibility = 'hidden';
   const mh = $('mhud'); DIVE.mhudOn = mh && !mh.classList.contains('hidden'); if (mh) mh.classList.add('hidden');

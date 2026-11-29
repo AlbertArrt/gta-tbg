@@ -4268,6 +4268,7 @@ function starsHud() {
   w.classList.toggle('active', WANT.stars > 0);
 }
 function banner(txt, cls, ms = 2600) {
+  if (G.diving) return; // BUGFIX-DIVE-PERF: pod wodą nie ma banerów misji
   const b = $('banner'); b.textContent = txt; b.className = cls || ''; clearTimeout(banner._t);
   banner._t = setTimeout(() => b.classList.add('hidden'), ms);
 }
@@ -5177,7 +5178,7 @@ function updateMissions(dt) {
     if (!G.diving && !m.cool && !MIS.dlg && d < (G.mode === 'car' ? 6 : 3) && (G.mode === 'foot' || activeCar.speed < 3) && !G.cut) dialogOpen(m);
   }
   if (MIS.drop) for (const c of MIS.drop.slice()) if (c !== activeCar && Math.hypot(c.x - f.x, c.z - f.z) > 200) { misDropCar(c); MIS.drop.splice(MIS.drop.indexOf(c), 1); }
-  const m = MIS.active; if (!m) return;
+  const m = MIS.active; if (!m || G.diving) return; // BUGFIX-DIVE-PERF
   if (m.t !== undefined) m.t -= dt;
   const r = m.update(m, dt);
   if (r === 'win') return missionEnd(true); if (r) return missionEnd(false, r);
@@ -7802,6 +7803,7 @@ function diveStart() {
   DIVE.bg = scene.background; scene.background = scene.fog.color;
   $('touch').classList.add('dive');
   document.body.classList.add('diving');
+  const ban = $('banner'); if (ban) { ban.classList.add('hidden'); if (typeof banner === 'function') clearTimeout(banner._t); }
   DIVE.savedN = diveLoad().found.length;
   $('street').style.visibility = 'hidden';
   const mh = $('mhud'); DIVE.mhudOn = mh && !mh.classList.contains('hidden'); if (mh) mh.classList.add('hidden');

@@ -241,6 +241,7 @@ function diveStart() {
   DIVE.bg = scene.background; scene.background = scene.fog.color;
   $('touch').classList.add('dive');
   document.body.classList.add('diving');
+  const ban = $('banner'); if (ban) { ban.classList.add('hidden'); if (typeof banner === 'function') clearTimeout(banner._t); }
   DIVE.savedN = diveLoad().found.length;
   $('street').style.visibility = 'hidden';
   const mh = $('mhud'); DIVE.mhudOn = mh && !mh.classList.contains('hidden'); if (mh) mh.classList.add('hidden');

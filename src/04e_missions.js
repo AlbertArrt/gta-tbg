@@ -539,7 +539,7 @@ function updateMissions(dt) {
     if (!G.diving && !m.cool && !MIS.dlg && d < (G.mode === 'car' ? 6 : 3) && (G.mode === 'foot' || activeCar.speed < 3) && !G.cut) dialogOpen(m);
   }
   if (MIS.drop) for (const c of MIS.drop.slice()) if (c !== activeCar && Math.hypot(c.x - f.x, c.z - f.z) > 200) { misDropCar(c); MIS.drop.splice(MIS.drop.indexOf(c), 1); }
-  const m = MIS.active; if (!m) return;
+  const m = MIS.active; if (!m || G.diving) return; // BUGFIX-DIVE-PERF
   if (m.t !== undefined) m.t -= dt;
   const r = m.update(m, dt);
   if (r === 'win') return missionEnd(true); if (r) return missionEnd(false, r);
