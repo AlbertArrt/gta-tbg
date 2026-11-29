@@ -54,59 +54,6 @@ function makeWalker(opt = {}) {
   g.userData = { body, armL, armR, legL, legR, phase: Math.random() * 6 };
   return g;
 }
-// COMIC-RIDERS: własne, zaokrąglone postacie (głowa, tułów, ręce, nogi) ze wspólnymi bryłami.
-const COMIC = { geos: null, mats: {} };
-function comicMat(hex) {
-  const k = (hex >>> 0).toString(16);
-  if (!COMIC.mats[k]) COMIC.mats[k] = mkMat({ color: hex });
-  return COMIC.mats[k];
-}
-function comicGeos() {
-  if (COMIC.geos) return COMIC.geos;
-  COMIC.geos = {
-    head: new THREE.SphereGeometry(0.22, 8, 6),
-    torso: new THREE.SphereGeometry(0.26, 8, 6),
-    limb: new THREE.CylinderGeometry(0.07, 0.075, 0.42, 5),
-    eye: new THREE.SphereGeometry(0.045, 5, 4),
-    cap: new THREE.SphereGeometry(0.24, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  };
-  return COMIC.geos;
-}
-function comicPart(geo, mat, x, y, z, parent, hull) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x || 0, y || 0, z || 0);
-  m.castShadow = false;
-  if (hull && TOON) { const h = new THREE.Mesh(geo, hullMats().norm); h.castShadow = false; m.add(h); }
-  parent.add(m);
-  return m;
-}
-function comicFig(opt) {
-  opt = opt || {};
-  const G = comicGeos();
-  const shirt = comicMat(opt.shirt || 0x14708a);
-  const pants = comicMat(opt.pants || 0x243056);
-  const skin = comicMat(opt.skin || 0xf0c9a0);
-  const capC = comicMat(opt.cap || 0xe8503a);
-  const eye = comicMat(0x241c16);
-  const g = new THREE.Group();
-  const body = new THREE.Group(); g.add(body);
-  const torso = comicPart(G.torso, shirt, 0, 0.95, 0, body, true); torso.scale.set(0.9, 1.2, 0.72);
-  const head = new THREE.Group(); head.position.set(0, 1.38, 0); body.add(head);
-  comicPart(G.head, skin, 0, 0, 0, head, true);
-  comicPart(G.cap, capC, 0, 0.05, -0.01, head, true);
-  comicPart(G.eye, eye, -0.07, 0.02, 0.18, head, false);
-  comicPart(G.eye, eye, 0.07, 0.02, 0.18, head, false);
-  const armL = new THREE.Group(); armL.position.set(-0.3, 1.12, 0); body.add(armL);
-  const armR = new THREE.Group(); armR.position.set(0.3, 1.12, 0); body.add(armR);
-  comicPart(G.limb, shirt, 0, -0.2, 0, armL, false);
-  comicPart(G.limb, shirt, 0, -0.2, 0, armR, false);
-  const legL = new THREE.Group(); legL.position.set(-0.12, 0.58, 0); body.add(legL);
-  const legR = new THREE.Group(); legR.position.set(0.12, 0.58, 0); body.add(legR);
-  comicPart(G.limb, pants, 0, -0.2, 0, legL, false);
-  comicPart(G.limb, pants, 0, -0.2, 0, legR, false);
-  g.userData = { body, head, armL, armR, legL, legR };
-  return g;
-}
 function animateWalker(w, speed, dt, air) {
   const u = w.userData;
   if (air) { u.armL.rotation.x = -2.6; u.armR.rotation.x = -2.6; u.legL.rotation.x = 0.5; u.legR.rotation.x = -0.3; u.body.position.y = 0; return; }

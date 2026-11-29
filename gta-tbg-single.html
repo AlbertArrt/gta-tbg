@@ -102,15 +102,8 @@ body.pad #touch{display:none!important}
 .tb.active{background:#e0861f}
 #touch.incar .foot{display:none}
 #touch:not(.incar) .car{display:none}
-@keyframes popFade{0%{opacity:0;transform:translateX(-50%) scale(.8)}12%{opacity:1;transform:translateX(-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-28px)}}
-#touch .wake{display:none}
-#touch.wake .wake{display:flex;align-items:center;justify-content:center}
-#touch.wake .foot,#touch.wake .car{display:none}
-#touch.wake #tbtns{bottom:16%;grid-template-columns:1fr}
-#boatHud,#wakeHud{position:fixed;left:12px;top:236px;z-index:16;background:#fff6e4;color:#2a211c;border:3px solid #2a211c;border-radius:12px;box-shadow:0 3px 0 #2a211c;padding:6px 10px;font:700 13px Fredoka,system-ui,sans-serif;pointer-events:none;max-width:min(230px,58vw)}
-#boatHud.hidden,#wakeHud.hidden{display:none}
-#wakePop{position:fixed;left:50%;top:40%;transform:translateX(-50%);z-index:27;max-width:min(280px,78vw);text-align:center;font:800 22px Fredoka,system-ui,sans-serif;color:#fff; -webkit-text-stroke:4px #1a6a8a;paint-order:stroke fill;pointer-events:none;opacity:0}
-#wakePop.on{animation:popFade 1.3s ease-out forwards}
+#boatHud{position:fixed;left:12px;top:236px;z-index:16;background:#fff6e4;color:#2a211c;border:3px solid #2a211c;border-radius:12px;box-shadow:0 3px 0 #2a211c;padding:6px 10px;font:700 13px Fredoka,system-ui,sans-serif;pointer-events:none;max-width:min(230px,58vw)}
+#boatHud.hidden{display:none}
 #mapScreen{background:rgba(0,0,0,.6)}
 .mapPanel{background:#0d2236;border-radius:14px;padding:10px;width:min(1200px,98vw);height:min(820px,96vh);display:flex;flex-direction:column}
 .mapHead{display:flex;align-items:center;gap:8px;padding:2px 4px 8px}
@@ -565,8 +558,6 @@ select:disabled{opacity:.55;cursor:not-allowed}
     <div id="joy"><div id="joyKnob"></div></div>
     <div id="tbtns">
       <button id="tEnter" class="tb wide" data-kind="tap" data-key="enter">Wsiądź</button>
-      <button id="tWakeJump" class="tb wake" data-kind="tap" data-key="wakeJump">SKOK</button>
-      <button id="tWakeGrab" class="tb wake" data-kind="hold" data-key="wakeGrab">CHWYT</button>
       <button id="tJump" class="tb foot" data-kind="tap" data-key="jump">SKOK</button>
       <button id="tRun" class="tb foot" data-kind="hold" data-key="run">BIEG</button>
       <button id="tHand" class="tb car" data-kind="hold" data-key="hand">RĘCZNY</button>
@@ -2831,59 +2822,6 @@ function makeWalker(opt = {}) {
   g.userData = { body, armL, armR, legL, legR, phase: Math.random() * 6 };
   return g;
 }
-// COMIC-RIDERS: własne, zaokrąglone postacie (głowa, tułów, ręce, nogi) ze wspólnymi bryłami.
-const COMIC = { geos: null, mats: {} };
-function comicMat(hex) {
-  const k = (hex >>> 0).toString(16);
-  if (!COMIC.mats[k]) COMIC.mats[k] = mkMat({ color: hex });
-  return COMIC.mats[k];
-}
-function comicGeos() {
-  if (COMIC.geos) return COMIC.geos;
-  COMIC.geos = {
-    head: new THREE.SphereGeometry(0.22, 8, 6),
-    torso: new THREE.SphereGeometry(0.26, 8, 6),
-    limb: new THREE.CylinderGeometry(0.07, 0.075, 0.42, 5),
-    eye: new THREE.SphereGeometry(0.045, 5, 4),
-    cap: new THREE.SphereGeometry(0.24, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  };
-  return COMIC.geos;
-}
-function comicPart(geo, mat, x, y, z, parent, hull) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x || 0, y || 0, z || 0);
-  m.castShadow = false;
-  if (hull && TOON) { const h = new THREE.Mesh(geo, hullMats().norm); h.castShadow = false; m.add(h); }
-  parent.add(m);
-  return m;
-}
-function comicFig(opt) {
-  opt = opt || {};
-  const G = comicGeos();
-  const shirt = comicMat(opt.shirt || 0x14708a);
-  const pants = comicMat(opt.pants || 0x243056);
-  const skin = comicMat(opt.skin || 0xf0c9a0);
-  const capC = comicMat(opt.cap || 0xe8503a);
-  const eye = comicMat(0x241c16);
-  const g = new THREE.Group();
-  const body = new THREE.Group(); g.add(body);
-  const torso = comicPart(G.torso, shirt, 0, 0.95, 0, body, true); torso.scale.set(0.9, 1.2, 0.72);
-  const head = new THREE.Group(); head.position.set(0, 1.38, 0); body.add(head);
-  comicPart(G.head, skin, 0, 0, 0, head, true);
-  comicPart(G.cap, capC, 0, 0.05, -0.01, head, true);
-  comicPart(G.eye, eye, -0.07, 0.02, 0.18, head, false);
-  comicPart(G.eye, eye, 0.07, 0.02, 0.18, head, false);
-  const armL = new THREE.Group(); armL.position.set(-0.3, 1.12, 0); body.add(armL);
-  const armR = new THREE.Group(); armR.position.set(0.3, 1.12, 0); body.add(armR);
-  comicPart(G.limb, shirt, 0, -0.2, 0, armL, false);
-  comicPart(G.limb, shirt, 0, -0.2, 0, armR, false);
-  const legL = new THREE.Group(); legL.position.set(-0.12, 0.58, 0); body.add(legL);
-  const legR = new THREE.Group(); legR.position.set(0.12, 0.58, 0); body.add(legR);
-  comicPart(G.limb, pants, 0, -0.2, 0, legL, false);
-  comicPart(G.limb, pants, 0, -0.2, 0, legR, false);
-  g.userData = { body, head, armL, armR, legL, legR };
-  return g;
-}
 function animateWalker(w, speed, dt, air) {
   const u = w.userData;
   if (air) { u.armL.rotation.x = -2.6; u.armR.rotation.x = -2.6; u.legL.rotation.x = 0.5; u.legR.rotation.x = -0.3; u.body.position.y = 0; return; }
@@ -3275,7 +3213,7 @@ let renderer, scene, camera, sky, hemi, sun, headlight, player, cars = [], activ
 const clock = new THREE.Clock();
 const FOG_DAY = new THREE.Color(TOON ? '#cfe6f7' : '#bcd3e6'), FOG_NIGHT = new THREE.Color('#0b1424');
 
-function sessionBusy() { return G.mode === 'wake' || G.mode === 'boat'; }
+function sessionBusy() { return G.mode === 'boat'; }
 function toast(msg, ms = 1400) { if (sessionBusy() && /Nowość/.test(msg || '')) return; const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
 function hideNewsToast() { const t = $('toast'); if (t && /Nowość/.test(t.textContent || '')) { t.style.opacity = 0; clearTimeout(toast._t); } }
 function hint(msg) { const h = $('hint'); if (msg) { h.textContent = msg; h.style.display = 'block'; } else h.style.display = 'none'; }
@@ -3337,7 +3275,7 @@ async function init() {
   player = { x: 0, z: 0, y: 0, vy: 0, h: 0, mesh: makeWalker({ comic: true, hairStyle: 'cap', shirt: 0xf6d34a, jacket: 0xe8503a, pants: 0x243056, bag: 0xf7f1e4 }), speed: 0, onGround: true };
   scene.add(player.mesh);
   spawnAtRynek();
-  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); if (typeof initWake === 'function') initWake(); // DIVE-REMOVED RAMPS-REMOVED
+  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -3642,17 +3580,16 @@ function updateCamera(dt) {
     const t = performance.now() * 0.00005; const r0 = W.travel[0];
     camera.position.set(r0[1] + Math.cos(t) * 420, 230, r0[2] + Math.sin(t) * 420); camera.lookAt(r0[1], 0, r0[2]); return;
   }
-  if ((G.mode === 'wake' && typeof WAKE !== 'undefined' && WAKE.on) || (G.mode === 'boat' && typeof BOAT !== 'undefined' && BOAT.on)) {
-    const wake = G.mode === 'wake';
-    const h = wake ? (WAKE.h || 0) : BOAT.h;
-    const x = wake ? WAKE.x : BOAT.x, z = wake ? WAKE.z : BOAT.z, y = wake ? (WAKE.y || 0.5) : (BOAT.y || 0.4);
+  if (G.mode === 'boat' && typeof BOAT !== 'undefined' && BOAT.on) {
+    const h = BOAT.h;
+    const x = BOAT.x, z = BOAT.z, y = BOAT.y || 0.4;
     const fx = Math.sin(h), fz = Math.cos(h);
-    const back = wake ? 7.2 : 11, up = wake ? 2.5 : 3.2, ahead = wake ? 16 : 18, side = wake ? 1.35 : 1.5;
+    const back = 11, up = 3.2, ahead = 18, side = 1.5;
     if (!G.mouseLooking) { let d = h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 4); }
     const yaw = G.mouseLooking ? G.yaw : h;
     const bx = Math.sin(yaw), bz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     camera.position.set(x - bx * back + rx * side, y + up, z - bz * back + rz * side);
-    camera.lookAt(x + fx * ahead, y + (wake ? 2.4 : 1.15), z + fz * ahead);
+    camera.lookAt(x + fx * ahead, y + 1.15, z + fz * ahead);
     const fov = 68; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
     return;
   }
@@ -3724,7 +3661,6 @@ function loop() {
     G.gameT = (G.gameT || 0) + dt;
     if (G.inRange) { /* stanowisko trzyma kamerę; miasto dalej żyje */ }
     else if (G.cut) { G.cut.t -= dt; if (G.mode === 'car') updateCar(activeCar, dt, { thr: 0, steer: 0, hand: true }); if (G.cut.t <= 0) { const f = G.cut.fn; G.cut = null; f(); } }
-    else if (G.mode === 'wake' && typeof updateWake === 'function') updateWake(dt);
     else if (G.mode === 'boat' && typeof updateBoat === 'function') updateBoat(dt);
     else if (G.mode === 'foot') updateFoot(dt); else updateCar(activeCar, dt, true);
     updateParked(dt);
@@ -3734,16 +3670,15 @@ function loop() {
     const near = G.mode === 'foot' && cars.some((c) => Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
     const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
     const bh = typeof boatHint === 'function' ? boatHint() : '';
-    const wh = typeof wakeHint === 'function' ? wakeHint() : '';
-    hint(bh || wh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
-    const lbl = (G.mode === 'boat' || G.mode === 'wake') ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
+    hint(bh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
+    const lbl = G.mode === 'boat' ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }
   engineTick(rawDt);
   G.updMs = (G.updMs || 0) * 0.95 + (performance.now() - tU) * 0.05;
   updateCamera(dt);
-  const focusX = () => G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.x : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x;
-  const focusZ = () => G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.z : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
+  const focusX = () => G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x;
+  const focusZ = () => G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   const fx = G.started ? focusX() : camera.position.x;
   const fz = G.started ? focusZ() : camera.position.z;
   sky.position.copy(camera.position);
@@ -4183,7 +4118,7 @@ function nearEggButton() {
   if (Math.hypot(player.x - EGG.back.x, player.z - EGG.back.z) < 2.6) return 'back';
   return null;
 }
-function actionE() { if (G.cut) return false; if (G.mode === 'wake' && typeof wakeExit === 'function') return wakeExit(); if (typeof wakeAction === 'function' && wakeAction()) return true; if (G.mode === 'boat' && typeof boatExit === 'function') return boatExit(); if (typeof boatAction === 'function' && boatAction()) return true; if (G.inRange && typeof rangeAction === 'function') return rangeAction(); if (typeof dialogAction === 'function' && dialogAction()) return true; const b = nearEggButton(); if (b === 'go') return eggGo(); if (b === 'back') return eggBack(); if (missionAction()) return true; if (typeof rangeAction === 'function' && rangeAction()) return true; if (typeof garageAction === "function" && garageAction()) return true; if (shopAction()) return true; return enterExit(); }
+function actionE() { if (G.cut) return false; if (G.mode === 'boat' && typeof boatExit === 'function') return boatExit(); if (typeof boatAction === 'function' && boatAction()) return true; if (G.inRange && typeof rangeAction === 'function') return rangeAction(); if (typeof dialogAction === 'function' && dialogAction()) return true; const b = nearEggButton(); if (b === 'go') return eggGo(); if (b === 'back') return eggBack(); if (missionAction()) return true; if (typeof rangeAction === 'function' && rangeAction()) return true; if (typeof garageAction === "function" && garageAction()) return true; if (shopAction()) return true; return enterExit(); }
 function eggGo() {
   discover('trails'); const j = EGG.jeep, s = EGG.jeepSpot;
   j.x = s.x; j.z = s.z; j.h = s.h; j.vx = j.vz = 0; j.y = groundH(j.x, j.z); j.vy = 0; j.sync();
@@ -4891,7 +4826,7 @@ function updatePeds(dt) {
 
 // ======================= WANTED LEVEL, POLICE, DAMAGE, LAKIERNIA, MONEY =======================
 const SAVE = { money: 100, done: {}, best: {} };
-(function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } try { localStorage.removeItem('gtatbg_dive'); } catch (e) { /* DIVE-REMOVED */ } if (SAVE.best) delete SAVE.best.stunt; if (SAVE.stats) { delete SAVE.stats.stuntJumps; delete SAVE.stats.stuntFar; delete SAVE.stats.stuntPads; } if (SAVE.ach) { delete SAVE.ach.stunt1; delete SAVE.ach.stunt50; delete SAVE.ach.stuntAll; } /* RAMPS-REMOVED */ })();
+(function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } try { localStorage.removeItem('gtatbg_dive'); } catch (e) { /* DIVE-REMOVED */ } if (SAVE.best) { delete SAVE.best.stunt; delete SAVE.best.wake; } if (SAVE.stats) { delete SAVE.stats.stuntJumps; delete SAVE.stats.stuntFar; delete SAVE.stats.stuntPads; delete SAVE.stats.wakeTricks; delete SAVE.stats.wake360; delete SAVE.stats.wakeRail; delete SAVE.stats.wakeBest; } if (SAVE.ach) { delete SAVE.ach.stunt1; delete SAVE.ach.stunt50; delete SAVE.ach.stuntAll; delete SAVE.ach.wake1; delete SAVE.ach.wake360; delete SAVE.ach.wakeRail; delete SAVE.ach.wake10k; } /* RAMPS-REMOVED WAKE-REMOVED */ })();
 function saveGame() { try { localStorage.setItem('gtatbg_save', JSON.stringify(SAVE)); } catch (e) { /* ignore */ } }
 function addMoney(n, why) {
   if (n > 0 && SAVE.stats) SAVE.stats.earned = (SAVE.stats.earned | 0) + Math.round(n);
@@ -6056,7 +5991,7 @@ function btnAt(x, y, holdOnly) {
 function bPress(b) {
   b.el.classList.add('active'); buzz(b.kind === 'hold' ? 8 : 12);
   if (b.kind === 'hold') { TP.held[b.key] = (TP.held[b.key] || 0) + 1; G.touch[b.key] = true; return; }
-  if (b.key === 'jump' || b.key === 'wakeJump') G.touch[b.key === 'wakeJump' ? 'wakeJump' : 'jump'] = true; else if (b.key === 'enter') actionE(); else if (b.key === 'radio') radioStep(1);
+  if (b.key === 'jump') G.touch.jump = true; else if (b.key === 'enter') actionE(); else if (b.key === 'radio') radioStep(1);
 }
 function bRelease(b) {
   if (!b) return; if (b.kind === 'hold') { TP.held[b.key] = Math.max(0, (TP.held[b.key] || 0) - 1); if (!TP.held[b.key]) { G.touch[b.key] = false; b.el.classList.remove('active'); } }
@@ -6168,7 +6103,7 @@ function migrateSave() {
   }
   if (!g.cars.length) g.cars.push({ uid: g.next++, model: 'hatch', color: MODELS.hatch.col, up: { engine: 0, brakes: 0, grip: 0, armor: 0, nitro: 0 }, starter: true });
   if (!g.cars.some((r) => r.uid === g.sel)) g.sel = g.cars[0].uid;
-  SAVE.stats = Object.assign({ driftBest: 0, driftCash: 0, jumps: 0, jumpBest: 0, pickups: 0, earned: 0, maxStars: 0, jobs: 0, wakeTricks: 0, wake360: 0, wakeRail: 0, wakeBest: 0 }, SAVE.stats || {});
+  SAVE.stats = Object.assign({ driftBest: 0, driftCash: 0, jumps: 0, jumpBest: 0, pickups: 0, earned: 0, maxStars: 0, jobs: 0 }, SAVE.stats || {});
   if (!SAVE.claimed || typeof SAVE.claimed !== 'object' || Array.isArray(SAVE.claimed)) SAVE.claimed = {};
   if (!SAVE.ach || typeof SAVE.ach !== 'object' || Array.isArray(SAVE.ach)) SAVE.ach = {};
   if (typeof SAVE.tut !== 'number') SAVE.tut = 0;
@@ -7185,7 +7120,6 @@ function renderJournal() {
   body.innerHTML = '';
   if (JRN.tab === 'jobs') { if (typeof renderJobsTab === 'function') renderJobsTab(body); return; }
   if ((JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active)) && typeof boatJournalCard === 'function') body.appendChild(boatJournalCard());
-  if ((JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active)) && typeof wakeJournalCard === 'function') body.appendChild(wakeJournalCard());
   const rows = MIS.list.filter((m) => (JRN.tab === 'active' ? misBucket(m) === 'active' : JRN.tab === 'done' ? (m.done && misBucket(m) !== 'active') : misBucket(m) === 'open' || misBucket(m) === 'locked'));
   if (JRN.tab === 'active' && MIS.active) {
     const info = document.createElement('div'); info.className = 'jNow';
@@ -8259,10 +8193,6 @@ const ACH_DEFS = [
   { id: 'cars3', ic: '🚗', n: 'Kolekcjoner', d: 'Miej 3 auta w garażu', goal: 3, v: () => SAVE.garage.cars.length },
   { id: 'tuned', ic: '🔧', n: 'Pełny tuning', d: 'Wymaksuj wszystkie ulepszenia w jednym aucie', goal: 1, v: () => achTunedCars() },
   { id: 'stars5', ic: '🚨', n: 'Najbardziej poszukiwany', d: 'Wejdź na 5 gwiazdek', goal: 5, v: () => SAVE.stats.maxStars | 0 },
-  { id: 'wake1', ic: '🏄', n: 'Pierwszy trik', d: 'Zrób trik w Wake Parku', goal: 1, v: () => SAVE.stats.wakeTricks | 0 },
-  { id: 'wake360', ic: '🔄', n: 'Pełny obrót', d: 'Wyląduj obrót 360 na wyciągu', goal: 1, v: () => SAVE.stats.wake360 | 0 },
-  { id: 'wakeRail', ic: '🛹', n: 'Szlif', d: 'Przejedź się po szynie', goal: 1, v: () => SAVE.stats.wakeRail | 0 },
-  { id: 'wake10k', ic: '⭐', n: 'Dziesięć tysięcy', d: 'Zdobądź 10 000 pkt w jednej sesji', goal: 10000, v: () => SAVE.stats.wakeBest | 0 },
 ];
 const ACH = { first: true, at: 0 };
 
@@ -8292,11 +8222,8 @@ function checkAchievements() {
   if (typeof renderAch === 'function' && $('achBox') && !$('achBox').classList.contains('hidden')) renderAch();
     if (!quiet) {
     const names = fresh.map((d) => d.ic + ' ' + d.n).join(', ');
-    const show = () => { if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 2800); else toast('🏆 Osiągnięcie: ' + names, 2800); };
-    const wp = $('wakePop');
-    const busy = wp && wp.classList.contains('on');
-    if (busy) setTimeout(show, 1800);
-    else show();
+    if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 2800);
+    else toast('🏆 Osiągnięcie: ' + names, 2800);
   }
 }
 function renderAch() {
@@ -8670,11 +8597,6 @@ function padPoll(rawDt) {
     if (G.inGarage || G.tutor) { // lewo / prawo: krzyżak albo gałka
       if (dx < 0 || lx < -0.6) want.add('ArrowLeft'); if (dx > 0 || lx > 0.6) want.add('ArrowRight');
     }
-  } else if (G.mode === 'wake') {
-    if (b(0)) G.touch.wakeJump = true;             // ✕ skok
-    if (b(2)) G.touch.wakeGrab = true; else G.touch.wakeGrab = false; // □ chwyt
-    if (b(3)) want.add('KeyE');                    // △ zejdź na brzeg
-    if (b(9)) want.add('Escape');
   } else {
     // zwykła gra: te same klawisze co na komputerze
     if (b(0)) want.add('Space');                    // ✕ skok / hamulec ręczny (drift)
@@ -8731,7 +8653,7 @@ function boatAudit() {
   if (bad.length) console.warn('BOAT-RACE', bad); else console.log('BOAT-RACE ok', BOAT_BUOYS.length);
   return BOAT.audit;
 }
-// COMIC-RIDERS: miękka piana (wspólna tekstura, pula bez alokacji na klatkę).
+// Miękka piana: wspólna tekstura, pula bez alokacji na klatkę.
 const FOAM_N = 120;
 const FOAM = { i: 0, parts: null, mesh: null, dummy: null, last: null };
 function initFoam() {
@@ -8784,7 +8706,7 @@ function boatFoam(slot, x, z, h, v) {
   foamPuff(bx - rx * 0.55, bz - rz * 0.55, 1.45, 1.35, -rx * 1.05, -rz * 1.05);
   if (v > 9 && slot === 0) foamPuff(x + fx * 2.5, z + fz * 2.5, 0.7, 0.45, fx * 1.2, fz * 1.2);
 }
-function boatHull(color, shirt) {
+function boatHull(color) {
   const g = new THREE.Group();
   const hull = mkMat({ color }); const dark = mkMat({ color: 0x241c16 }); const glass = mkMat({ color: 0xd7f4ff }); const stripe = mkMat({ color: 0xfff4d2 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 4.2), hull); body.position.y = 0.38; g.add(body);
@@ -8795,13 +8717,6 @@ function boatHull(color, shirt) {
   const frame = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 1.3), dark); frame.position.set(0, 0.68, 0.15); g.add(frame);
   const motor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.55), dark); motor.position.set(0, 0.55, -2.25); g.add(motor);
   const prop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.32), stripe); prop.position.set(0, 0.28, -2.55); g.add(prop);
-  const pilot = comicFig({ shirt: shirt || 0xe8503a, pants: 0x243056, cap: shirt || 0xf6c431 });
-  const pu = pilot.userData;
-  pu.legL.rotation.x = pu.legR.rotation.x = -1.15;
-  pu.armL.rotation.x = pu.armR.rotation.x = -0.85;
-  pu.armL.rotation.z = 0.4; pu.armR.rotation.z = -0.4;
-  pu.head.rotation.y = 0.4;
-  pilot.scale.setScalar(0.5); pilot.position.set(0, 0.78, 0.05); g.add(pilot); g.userData.pilot = pilot;
   g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
   return g;
 }
@@ -8829,11 +8744,10 @@ function initBoat() {
     c.position.set(s * 1.05, 0.15, 0.4 + i * 1.7); jet.add(c);
   }
   jet.position.set(BOAT_JETTY.x, 0, BOAT_JETTY.z); scene.add(jet); BOAT.jetty = jet;
-  BOAT.mesh = boatHull(0xf0c431, 0xe8503a); scene.add(BOAT.mesh);
-  const cols = [0x3d8fe0, 0x45b65a];
-  const shirts = [0x3d8fe0, 0xf08a2c];
+  BOAT.mesh = boatHull(0xf0c431); scene.add(BOAT.mesh);
+  const cols = [0xe8503a, 0x3d8fe0];
   BOAT.rivals = [0, 1].map((k) => {
-    const mesh = boatHull(cols[k], shirts[k]); scene.add(mesh);
+    const mesh = boatHull(cols[k]); scene.add(mesh);
     return { mesh, x: BOAT_START.x, z: BOAT_START.z, h: 0, v: 0, i: 0, lap: 0, done: false, time: 0, side: k ? 4 : -4, rate: k ? 1.12 : 0.94 };
   });
   BOAT.buoys = BOAT_BUOYS.map(([x, z], i) => {
@@ -8939,7 +8853,6 @@ function updateBoat(dt) {
   else BOAT.beach = 0;
   BOAT.y = 0.34 + Math.sin(performance.now() * 0.004) * 0.06;
   BOAT.mesh.position.set(BOAT.x, BOAT.y, BOAT.z); BOAT.mesh.rotation.y = BOAT.h; BOAT.mesh.rotation.z = -steer * 0.12;
-  if (BOAT.mesh.userData.pilot) BOAT.mesh.userData.pilot.userData.body.rotation.z = -steer * 0.45;
   player.x = BOAT.x; player.z = BOAT.z;
   boatFoam(0, BOAT.x, BOAT.z, BOAT.h, BOAT.v);
   BOAT.rivals.forEach((r, k) => boatFoam(k + 1, r.x, r.z, r.h, r.v));
@@ -8958,9 +8871,6 @@ function updateBoat(dt) {
     boatMove(r, dt, ((r.rate > 1 ? 17.2 : 13.5) - r.v) * dt);
     r.mesh.position.set(r.x, 0.32 + Math.sin(performance.now() * 0.003 + r.side) * 0.05, r.z);
     r.mesh.rotation.y = r.h;
-    const lean = (r.h - (r.ph == null ? r.h : r.ph)) / Math.max(dt, 0.016);
-    r.ph = r.h;
-    if (r.mesh.userData.pilot) r.mesh.userData.pilot.userData.body.rotation.z = Math.max(-0.4, Math.min(0.4, -lean * 0.12));
     if (Math.hypot(r.x - b[0], r.z - b[1]) < 18) {
       r.i++; if (r.i >= BOAT_BUOYS.length) { r.i = 0; r.lap++; if (r.lap >= BOAT_LAPS) { r.done = true; r.time = (performance.now() - BOAT.t0) / 1000; } }
     }
@@ -8991,344 +8901,10 @@ function drawBoatMinimap(g, sc) {
   for (const b of BOAT.buoys) { g.beginPath(); g.arc(b.x, b.z, 6 / sc, 0, 7); g.stroke(); }
 }
 
-// WAKE-PARK
-// Wyciąg linowy na Jeziorze Tarnobrzeskim: pętla na wodzie, rider na desce,
-// skoki i triki. Własne proste bryły, kamera pościgowa, bez cudzych assetów.
-const WAKE_SHORE = { x: -1160, z: 4050 };
-const WAKE_LOOP = [[-1590, 4014], [-1490, 4014], [-1490, 4066], [-1590, 4066]];
-const WAKE_TIME = 120;
-const WAKE = { on: false, s: 0, side: 0, y: 0.45, vy: 0, air: false, spin: 0, pitch: 0, grab: false, score: 0, combo: 1, left: WAKE_TIME, lock: 0, grind: 0, paid: false, path: null, obs: [] };
-
-function wakeBuildPath() {
-  const seg = []; let total = 0;
-  for (let i = 0; i < WAKE_LOOP.length; i++) {
-    const a = WAKE_LOOP[i], b = WAKE_LOOP[(i + 1) % WAKE_LOOP.length];
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    seg.push({ a, b, L, s0: total }); total += L;
-  }
-  WAKE.path = { seg, total };
-}
-function wakeAt(dist) {
-  const P = WAKE.path; let s = ((dist % P.total) + P.total) % P.total;
-  for (let i = 0; i < P.seg.length; i++) {
-    const g = P.seg[i];
-    if (s <= g.s0 + g.L || i === P.seg.length - 1) {
-      const t = Math.min(1, (s - g.s0) / g.L);
-      const x = g.a[0] + (g.b[0] - g.a[0]) * t, z = g.a[1] + (g.b[1] - g.a[1]) * t;
-      const fx = (g.b[0] - g.a[0]) / g.L, fz = (g.b[1] - g.a[1]) / g.L;
-      return { x, z, fx, fz, nx: -fz, nz: fx };
-    }
-  }
-  return { x: WAKE_LOOP[0][0], z: WAKE_LOOP[0][1], fx: 1, fz: 0, nx: 0, nz: 1 };
-}
-function wakePos(dist, side) {
-  const p = wakeAt(dist);
-  return { x: p.x + p.nx * side, z: p.z + p.nz * side, h: Math.atan2(p.fx, p.fz), nx: p.nx, nz: p.nz, fx: p.fx, fz: p.fz };
-}
-function wakeAudit() {
-  const bad = [];
-  const P = WAKE.path;
-  for (let s = 0; s < P.total; s += 20) {
-    for (const side of [0, -7.5, 7.5]) {
-      const p = wakePos(s, side);
-      if (typeof waterAt !== 'function' || (waterAt(p.x, p.z) !== 'deep' && waterAt(p.x, p.z) !== 'shallow')) { bad.push({ s: Math.round(s), side, x: Math.round(p.x), z: Math.round(p.z) }); break; }
-    }
-  }
-  if (typeof waterAt === 'function' && waterAt(WAKE_SHORE.x, WAKE_SHORE.z) === 'deep') bad.push({ why: 'brzeg', x: WAKE_SHORE.x, z: WAKE_SHORE.z });
-  const jet = Math.hypot(WAKE_SHORE.x + 1792, WAKE_SHORE.z - 2364);
-  WAKE.audit = { ok: bad.length === 0, bad: bad.slice(0, 6), n: bad.length, shore: jet };
-  if (bad.length) console.warn('WAKE-PARK', WAKE.audit); else console.log('WAKE-PARK ok', Math.round(P.total), 'm');
-  return WAKE.audit;
-}
-function wakeMast(x, z) {
-  const g = new THREE.Group();
-  const yel = mkMat({ color: 0xffd23a }), red = mkMat({ color: 0xe23b2f });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 13, 6), yel);
-  pole.position.y = 6.5; g.add(pole);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.1, 6), red);
-  band.position.y = 9.2; g.add(band);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.6), red);
-  cap.position.y = 13.1; g.add(cap);
-  g.position.set(x, 0, z); scene.add(g);
-}
-function wakeRiderMesh() {
-  const g = comicFig({ shirt: 0x14708a, pants: 0x243056, cap: 0xf6c431, skin: 0xf0c9a0 });
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.07, 1.55), comicMat(0xffd23a));
-  deck.position.y = 0.08; g.add(deck); g.userData.board = deck;
-  if (TOON) { addHdir(deck.geometry); const hl = new THREE.Mesh(deck.geometry, hullMats().small); hl.castShadow = false; deck.add(hl); }
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 1.58), comicMat(0xe23b2f)); stripe.position.y = 0.12; g.add(stripe);
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.06, 0.06), comicMat(0x241c16));
-  handle.position.set(0, 1.02, 0.4); g.add(handle); g.userData.handle = handle;
-  g.userData.head.rotation.y = 1.15;
-  scene.add(g); return g;
-}
-function wakeRope(mesh, ax, ay, az, bx, by, bz) {
-  const dx = bx - ax, dy = by - ay, dz = bz - az;
-  const len = Math.hypot(dx, dy, dz) || 0.01;
-  mesh.scale.set(1, len, 1);
-  mesh.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
-  mesh.quaternion.setFromUnitVectors(WAKE.up, WAKE.dir.set(dx / len, dy / len, dz / len));
-}
-function initWake() {
-  wakeBuildPath();
-  WAKE.up = new THREE.Vector3(0, 1, 0); WAKE.dir = new THREE.Vector3();
-  WAKE_LOOP.forEach(([x, z]) => wakeMast(x, z));
-  wakeMast((WAKE_LOOP[2][0] + WAKE_LOOP[3][0]) / 2, WAKE_LOOP[2][1]);
-  const curvePts = [];
-  for (let s = 0; s < WAKE.path.total; s += 8) { const p = wakeAt(s); curvePts.push(new THREE.Vector3(p.x, 12.4, p.z)); }
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvePts, true), 64, 0.14, 5, true), mkMat({ color: 0x1c1c1c }));
-  scene.add(tube); WAKE.cable = tube;
-  WAKE.carrier = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.55, 1.5), mkMat({ color: 0xe23b2f })); scene.add(WAKE.carrier);
-  WAKE.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 4), mkMat({ color: 0x2a211c })); scene.add(WAKE.rope);
-  WAKE.rider = wakeRiderMesh();
-  const dash = new THREE.BoxGeometry(0.15, 0.04, 1.6);
-  WAKE.waves = new THREE.InstancedMesh(dash, new THREE.MeshBasicMaterial({ color: 0x0c6284 }), 36);
-  WAKE.waves.frustumCulled = false; scene.add(WAKE.waves); WAKE._d = new THREE.Object3D();
-  const tree = mkMat({ color: 0x2f8a3a }), trunk = mkMat({ color: 0x6b4423 });
-  for (let i = 0; i < 9; i++) {
-    const x = -1135, z = 3988 + i * 16;
-    if (typeof waterAt === 'function' && waterAt(x, z) === 'deep') continue;
-    const g = new THREE.Group();
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 1.4, 5), trunk); t.position.y = 0.7; g.add(t);
-    const c = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.2, 6), tree); c.position.y = 2.6; g.add(c);
-    g.position.set(x, 0, z); scene.add(g);
-  }
-  const lap = WAKE.path.total;
-  const obst = [
-    { id: 'k1', kind: 'kicker', s: lap * 0.16, side: 0 },
-    { id: 'box', kind: 'box', s: lap * 0.4, side: 2.4 },
-    { id: 'k2', kind: 'kicker', s: lap * 0.62, side: -1.2 },
-    { id: 'rail', kind: 'rail', s: lap * 0.82, side: -2.4 },
-  ];
-  const yel = mkMat({ color: 0xffd23a }), dark = mkMat({ color: 0x241c16 }), red = mkMat({ color: 0xe23b2f }), arrowM = new THREE.MeshBasicMaterial({ color: 0xfff36a });
-  for (const o of obst) {
-    const p = wakePos(o.s, o.side);
-    const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.h;
-    if (o.kind === 'kicker') {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.35, 4.2), yel); m.position.y = 0.55; m.rotation.x = -0.42; g.add(m);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.2, 0.45), dark); stripe.position.set(0, 0.9, 0.4); g.add(stripe);
-    } else if (o.kind === 'box') {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.15, 2.8), red); m.position.y = 0.58; g.add(m);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.16, 2.9), yel); top.position.y = 1.2; g.add(top);
-    } else {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.55, 7.5), dark); m.position.y = 0.7; g.add(m);
-      const shine = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 7.6), yel); shine.position.y = 1.02; g.add(shine);
-    }
-    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.3, 4), arrowM); arrow.position.y = o.kind === 'rail' ? 2.6 : 3.1; g.add(arrow); o.arrow = arrow;
-    scene.add(g); o.mesh = g; o.used = false; WAKE.obs.push(o);
-  }
-  const hud = document.createElement('div'); hud.id = 'wakeHud'; hud.className = 'hidden'; document.body.appendChild(hud); WAKE.hud = hud;
-  if (W.travel && !W.travel.some((t) => String(t[0]).includes('Wake Park'))) W.travel.splice(3, 0, ['Wake Park TBG', WAKE_SHORE.x, WAKE_SHORE.z]);
-  wakeAudit();
-  window.__wake = WAKE;
-}
-function wakeNear() { return G.mode === 'foot' && Math.hypot(player.x - WAKE_SHORE.x, player.z - WAKE_SHORE.z) < 6; }
-function wakeHint() {
-  if (G.mode === 'wake') return '';
-  if (!wakeNear()) return '';
-  return (padOn() ? '△' : isTouch ? 'Dotknij' : 'E') + ': Wake Park TBG';
-}
-function wakeAction() {
-  if (G.mode !== 'foot' || !wakeNear()) return false;
-  wakeStart(); return true;
-}
-function wakeStart() {
-  WAKE.on = true; WAKE.s = WAKE.path.total * 0.08; WAKE.side = 0; WAKE.y = 0.45; WAKE.vy = 0; WAKE.air = false;
-  WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false; WAKE.score = 0; WAKE.combo = 1; WAKE.left = WAKE_TIME; WAKE.lock = 0; WAKE.grind = 0; WAKE.paid = false;
-  for (const o of WAKE.obs) o.used = false;
-  G.mode = 'wake'; player.mesh.visible = false;
-  $('touch').classList.add('wake');
-  WAKE.hud.classList.remove('hidden');
-  if (typeof hideNewsToast === 'function') hideNewsToast();
-  toast('Wyciąg rusza. Lewo/prawo, SKOK, w powietrzu CHWYT. 2 minuty.', 2400);
-}
-function wakeExit() {
-  if (!WAKE.paid && WAKE.score > 0) wakeBank();
-  WAKE.on = false;
-  const x = WAKE_SHORE.x, z = WAKE_SHORE.z;
-  player.x = x; player.z = z; player.y = groundH(x, z); player.h = Math.PI / 2; player.vy = 0; player.onGround = true;
-  player.mesh.visible = true; player.mesh.position.set(x, player.y, z); player.mesh.rotation.set(0, player.h, 0);
-  G.mode = 'foot'; G.yaw = player.h; G.pitch = -0.22;
-  $('touch').classList.remove('wake');
-  WAKE.hud.classList.add('hidden');
-  if (WAKE.rider) WAKE.rider.visible = false;
-  toast('Jesteś na brzegu Wake Parku.', 1400);
-  return true;
-}
-function wakeBank() {
-  WAKE.paid = true;
-  const cash = Math.max(0, Math.round(WAKE.score / 25));
-  if (!SAVE.stats) SAVE.stats = {};
-  if (!SAVE.best) SAVE.best = {};
-  SAVE.stats.wakeBest = Math.max(SAVE.stats.wakeBest | 0, Math.round(WAKE.score));
-  SAVE.best.wake = SAVE.stats.wakeBest;
-  if (cash) addMoney(cash, 'wake park'); else saveGame();
-  banner('KONIEC SESJI\n' + Math.round(WAKE.score) + ' pkt  +' + cash + ' zł', 'pass', 2800);
-  if (typeof checkAchievements === 'function') checkAchievements();
-}
-function wakePop(text) {
-  let el = $('wakePop');
-  if (!el) { el = document.createElement('div'); el.id = 'wakePop'; document.body.appendChild(el); }
-  el.textContent = text; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
-}
-function wakeAward(name, pts) {
-  const gain = Math.round(pts * WAKE.combo);
-  WAKE.score += gain; WAKE.combo = Math.min(8, WAKE.combo + 1);
-  if (!SAVE.stats) SAVE.stats = {};
-  SAVE.stats.wakeTricks = (SAVE.stats.wakeTricks | 0) + 1;
-  wakePop(name + '  +' + gain);
-  if (typeof checkAchievements === 'function') checkAchievements();
-}
-function wakeFall() {
-  WAKE.air = false; WAKE.y = 0.45; WAKE.vy = 0; WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false; WAKE.combo = 1; WAKE.lock = 0.7; WAKE.grind = 0;
-  wakePop('UPADEK');
-}
-function wakeHud() {
-  if (!WAKE.hud) return;
-  const t = Math.max(0, WAKE.left);
-  const m = Math.floor(t / 60), s = Math.floor(t % 60);
-  WAKE.hud.textContent = 'Czas ' + m + ':' + String(s).padStart(2, '0') + ' · ' + Math.round(WAKE.score) + ' pkt · x' + WAKE.combo;
-}
-function updateWake(dt) {
-  if (!WAKE.on) return;
-  if (!WAKE.paid) {
-    WAKE.left -= dt;
-    if (WAKE.left <= 0) { WAKE.left = 0; wakeBank(); }
-  }
-  if (WAKE.lock > 0) WAKE.lock -= dt;
-  const speed = WAKE.paid ? 0 : 13.5;
-  WAKE.s += speed * dt;
-  const { f, s } = inputAxes();
-  let sideIn = s;
-  if (G.touch.jon) sideIn = G.touch.jx;
-  if (G.pad && G.pad.on && G.pad.jx) sideIn = G.pad.jx;
-  if (!WAKE.air && WAKE.lock <= 0) WAKE.side = Math.max(-7.5, Math.min(7.5, WAKE.side + sideIn * dt * 7));
-  const jump = G.keys.has('Space') || G.touch.wakeJump || G.touch.jump;
-  G.touch.wakeJump = false; G.touch.jump = false;
-  const p = wakePos(WAKE.s, WAKE.side);
-  let kicked = false;
-  for (const o of WAKE.obs) {
-    let ds = WAKE.s - o.s; ds = ((ds % WAKE.path.total) + WAKE.path.total) % WAKE.path.total; if (ds > WAKE.path.total / 2) ds -= WAKE.path.total;
-    const near = Math.abs(ds) < (o.kind === 'kicker' ? 9 : 6) && Math.abs(WAKE.side - o.side) < (o.kind === 'kicker' ? 3.2 : 1.8);
-    if (o.kind === 'kicker' && near && !WAKE.air && jump) { WAKE.air = true; WAKE.vy = 8.5; kicked = true; }
-    if (o.kind === 'box' && near && !o.used && !WAKE.air) { o.used = true; wakeAward('SKRZYNKA', 150); }
-    if (o.kind === 'rail') {
-      if (near && !WAKE.air) { WAKE.grind += dt; if (WAKE.grind > 0.55 && !o.used) { o.used = true; if (!SAVE.stats) SAVE.stats = {}; SAVE.stats.wakeRail = 1; wakeAward('SZYNA', 400); } }
-      else { WAKE.grind = 0; if (Math.abs(ds) > 12) o.used = false; }
-    } else if (!near && Math.abs(ds) > 14) o.used = false;
-  }
-  if (!kicked && jump && !WAKE.air && WAKE.lock <= 0 && !WAKE.paid) { WAKE.air = true; WAKE.vy = 6.2; WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false; }
-  if (WAKE.air) {
-    WAKE.vy -= 13 * dt; WAKE.y += WAKE.vy * dt;
-    WAKE.spin += -sideIn * dt * 4.2;
-    WAKE.pitch += -f * dt * 3.4;
-    if (G.touch.wakeGrab || G.keys.has('KeyF')) WAKE.grab = true;
-    if (WAKE.y <= 0.45) {
-      const wasAir = WAKE.air;
-      WAKE.y = 0.45; WAKE.air = false;
-      if (wasAir) WAKE.splash = 8;
-      const spinDeg = Math.abs(WAKE.spin) * 180 / Math.PI;
-      const flat = Math.abs(Math.atan2(Math.sin(WAKE.pitch), Math.cos(WAKE.pitch))) < 0.7;
-      if (!flat) wakeFall();
-      else if (WAKE.lock <= 0) {
-        let name = '', pts = 40;
-        if (spinDeg >= 500) { name = '540'; pts = 450; if (!SAVE.stats) SAVE.stats = {}; SAVE.stats.wake360 = 1; }
-        else if (spinDeg >= 300) { name = '360'; pts = 250; if (!SAVE.stats) SAVE.stats = {}; SAVE.stats.wake360 = 1; }
-        else if (spinDeg >= 140) { name = '180'; pts = 100; }
-        if (Math.abs(WAKE.pitch) > 2.2) { name = (name ? name + ' ' : '') + 'SALTO'; pts += 300; }
-        if (WAKE.grab) { name = (name ? name + ' ' : '') + 'CHWYT'; pts += 80; }
-        if (name) wakeAward(name, pts);
-      }
-      WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false;
-    }
-  }
-  const cpos = wakeAt(WAKE.s + 8);
-  const rp = wakePos(WAKE.s, WAKE.side);
-  WAKE.x = rp.x; WAKE.z = rp.z; WAKE.h = rp.h; WAKE.yaw = rp.h;
-  player.x = rp.x; player.z = rp.z;
-  WAKE.carrier.position.set(cpos.x, 12.2, cpos.z);
-  const rider = WAKE.rider; rider.visible = true;
-  rider.position.set(rp.x, WAKE.y, rp.z);
-  rider.rotation.y = rp.h + (WAKE.air ? WAKE.spin : 0);
-  rider.rotation.z = WAKE.air ? Math.sin(WAKE.spin) * 0.15 : -Math.max(-0.28, Math.min(0.28, WAKE.side * 0.04));
-  rider.rotation.x = WAKE.air ? WAKE.pitch : 0;
-  const u = rider.userData;
-  if (u.legL) {
-    let crouch = false;
-    if (!WAKE.air) {
-      const tot = WAKE.path.total;
-      for (const o of WAKE.obs) {
-        if (o.kind !== 'kicker') continue;
-        let ds = o.s - WAKE.s; ds = ((ds % tot) + tot) % tot;
-        if (ds > 0 && ds < 16) crouch = true;
-      }
-    }
-    const grab = WAKE.air && !!WAKE.grab;
-    u.legL.rotation.x = u.legR.rotation.x = crouch ? 1.2 : (WAKE.air ? 0.25 : 0.62);
-    u.body.position.y = crouch ? -0.14 : 0;
-    u.body.rotation.z = WAKE.air ? 0 : Math.max(-0.35, Math.min(0.35, -WAKE.side * 0.05));
-    u.armL.rotation.x = grab ? -0.35 : -1.05;
-    u.armR.rotation.x = grab ? -0.1 : -1.05;
-    u.armR.rotation.z = grab ? -1.2 : 0;
-    u.armL.rotation.z = 0;
-  }
-  rider.updateMatrixWorld();
-  if (rider.userData.handle && WAKE.rope) {
-    if (!WAKE.hand) WAKE.hand = new THREE.Vector3();
-    rider.userData.handle.getWorldPosition(WAKE.hand);
-    wakeRope(WAKE.rope, WAKE.hand.x, WAKE.hand.y, WAKE.hand.z, cpos.x, 12.15, cpos.z);
-  }
-  if (WAKE.waves) {
-    const dummy = WAKE._d, step = 6.5, ox = (WAKE.s * 2.2) % step;
-    for (let i = 0; i < 36; i++) {
-      const gx = (i % 6) - 2.5, gz = Math.floor(i / 6) - 1;
-      const lx = gx * step, lz = gz * step + ox;
-      dummy.position.set(rp.x + rp.nx * lx + rp.fx * lz, 0.07, rp.z + rp.nz * lx + rp.fz * lz);
-      dummy.rotation.set(0, rp.h, 0); dummy.scale.set(1, 1, 0.7 + ((i * 3) % 5) * 0.12);
-      dummy.updateMatrix(); WAKE.waves.setMatrixAt(i, dummy.matrix);
-    }
-    WAKE.waves.instanceMatrix.needsUpdate = true;
-  }
-  for (const o of WAKE.obs) if (o.arrow) o.arrow.position.y = (o.kind === 'rail' ? 2.5 : 2.9) + Math.sin(performance.now() * 0.006 + o.s) * 0.25;
-  if (typeof foamPuff === 'function') {
-    WAKE.foamT = (WAKE.foamT || 0) + dt;
-    if (!WAKE.air && WAKE.foamT > (Math.abs(sideIn) > 0.15 ? 0.05 : 0.09)) {
-      WAKE.foamT = 0;
-      const wing = sideIn || 0.2;
-      foamPuff(rp.x - rp.fx * 0.7 + rp.nx * wing * 0.35, rp.z - rp.fz * 0.7 + rp.nz * wing * 0.35, Math.abs(sideIn) > 0.15 ? 1.15 : 0.7, 0.7, rp.nx * wing * 0.7 - rp.fx * 0.4, rp.nz * wing * 0.7 - rp.fz * 0.4);
-    }
-    if (WAKE.splash > 0) {
-      const w = (WAKE.splash % 2 ? 1 : -1) * (0.3 + WAKE.splash * 0.12);
-      foamPuff(rp.x + rp.nx * w, rp.z + rp.nz * w, 1.1, 0.7, rp.nx * w, rp.nz * w);
-      WAKE.splash--;
-    }
-  }
-  wakeHud();
-}
-function wakeJournalCard() {
-  const card = document.createElement('div'); card.className = 'jCard';
-  const h = document.createElement('b'); h.textContent = 'Wake Park TBG'; card.appendChild(h);
-  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = 'Wyciąg na Jeziorze Tarnobrzeskim'; card.appendChild(who);
-  const best = SAVE.stats && SAVE.stats.wakeBest;
-  const rec = document.createElement('div'); rec.className = 'jPay'; rec.textContent = best ? 'Rekord ' + best + ' pkt' : 'Sesja 2:00'; card.appendChild(rec);
-  const p = document.createElement('p'); p.textContent = 'Lina ciągnie deskę. Lewo i prawo, SKOK z progu, w powietrzu obrót, salto i CHWYT. Szyna daje szlif.'; card.appendChild(p);
-  const btns = document.createElement('div'); btns.className = 'jBtns';
-  const gps = document.createElement('button'); gps.type = 'button'; gps.textContent = 'GPS';
-  gps.onclick = () => { navSet(WAKE_SHORE.x, WAKE_SHORE.z, 'Wake Park TBG', { src: 'place' }); closeJournal(); toast('GPS: Wake Park TBG', 1400); };
-  btns.appendChild(gps); card.appendChild(btns);
-  return card;
-}
-function drawWakeMinimap(g, sc) {
-  g.save(); g.translate(WAKE_SHORE.x, WAKE_SHORE.z);
-  g.fillStyle = '#e8503a'; g.strokeStyle = '#2a211c'; g.lineWidth = 2 / sc;
-  g.beginPath(); g.arc(0, 0, 7 / sc, 0, 7); g.fill(); g.stroke();
-  g.restore();
-}
-
 
 // ======================= HUD =======================
 function updateStreet() {
-  const x = G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.x : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.z : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
+  const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   let best = null, bd = 40; const s = W.roadGrid.s;
   W.roadGrid.query(x, z, 40, (i) => {
     const r = W.roads[W.roadGrid.meta[i]]; if (!r.name) return;
@@ -9365,7 +8941,7 @@ function initMinimap() {
   for (const b of W.buildings) { const x = bb(b.ring); add(...x, { t: 3, p: b.ring }); }
 }
 function drawMinimap() {
-  const g = MM.g, S = MM.c.width; const x = G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.x : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.z : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
+  const g = MM.g, S = MM.c.width; const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   const R = G.mode === 'car' ? 320 : 170; const sc = S / 2 / R;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#a9bf8d'; g.fillRect(0, 0, S, S);
   const rot = G.yaw + Math.PI; // heading-up
@@ -9383,7 +8959,6 @@ function drawMinimap() {
   for (const it of items[2]) { g.strokeStyle = it.major ? '#ffd76a' : '#ffffff'; g.lineWidth = Math.max(it.w * 1.2, 3 / sc); poly(it.p); g.stroke(); }
   drawEggMinimap(g, sc);
   if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, sc);
-  if (typeof drawWakeMinimap === 'function') drawWakeMinimap(g, sc);
   g.fillStyle = '#e8503a';
   for (const p of MAP_PINS) {
     if (Math.hypot(p[1] - x, p[2] - z) > R * 0.92) continue;
@@ -9553,7 +9128,7 @@ function drawBigMap() {
   }
   g.fillStyle = '#2b4a6b'; g.font = 'bold 22px system-ui, sans-serif';
   for (const w of W.water) if (w.name && Math.abs(ringArea(w.ring)) > 200000) { let cx = 0, cz = 0; const n = w.ring.length / 2; for (let i = 0; i < w.ring.length; i += 2) { cx += w.ring[i]; cz += w.ring[i + 1]; } g.fillText(w.name, (cx / n - MINX) * S, (cz / n - MINZ) * S); }
-  g.save(); g.setTransform(S, 0, 0, S, -MINX * S, -MINZ * S); drawMissionMinimap(g, S * 1.6); if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, S); if (typeof drawWakeMinimap === 'function') drawWakeMinimap(g, S); if (typeof drawNavOverlay === 'function') drawNavOverlay(g, S); g.restore();
+  g.save(); g.setTransform(S, 0, 0, S, -MINX * S, -MINZ * S); drawMissionMinimap(g, S * 1.6); if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, S); if (typeof drawNavOverlay === 'function') drawNavOverlay(g, S); g.restore();
   const px = G.mode === 'car' ? activeCar.x : player.x, pz = G.mode === 'car' ? activeCar.z : player.z; const ph = G.mode === 'car' ? activeCar.h : player.h;
   g.save(); g.translate((px - MINX) * S, (pz - MINZ) * S); g.rotate(Math.PI - ph); g.fillStyle = '#ff3b30'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fill(); g.stroke(); g.restore();

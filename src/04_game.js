@@ -9,7 +9,7 @@ let renderer, scene, camera, sky, hemi, sun, headlight, player, cars = [], activ
 const clock = new THREE.Clock();
 const FOG_DAY = new THREE.Color(TOON ? '#cfe6f7' : '#bcd3e6'), FOG_NIGHT = new THREE.Color('#0b1424');
 
-function sessionBusy() { return G.mode === 'wake' || G.mode === 'boat'; }
+function sessionBusy() { return G.mode === 'boat'; }
 function toast(msg, ms = 1400) { if (sessionBusy() && /Nowość/.test(msg || '')) return; const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
 function hideNewsToast() { const t = $('toast'); if (t && /Nowość/.test(t.textContent || '')) { t.style.opacity = 0; clearTimeout(toast._t); } }
 function hint(msg) { const h = $('hint'); if (msg) { h.textContent = msg; h.style.display = 'block'; } else h.style.display = 'none'; }
@@ -71,7 +71,7 @@ async function init() {
   player = { x: 0, z: 0, y: 0, vy: 0, h: 0, mesh: makeWalker({ comic: true, hairStyle: 'cap', shirt: 0xf6d34a, jacket: 0xe8503a, pants: 0x243056, bag: 0xf7f1e4 }), speed: 0, onGround: true };
   scene.add(player.mesh);
   spawnAtRynek();
-  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); if (typeof initWake === 'function') initWake(); // DIVE-REMOVED RAMPS-REMOVED
+  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -376,17 +376,16 @@ function updateCamera(dt) {
     const t = performance.now() * 0.00005; const r0 = W.travel[0];
     camera.position.set(r0[1] + Math.cos(t) * 420, 230, r0[2] + Math.sin(t) * 420); camera.lookAt(r0[1], 0, r0[2]); return;
   }
-  if ((G.mode === 'wake' && typeof WAKE !== 'undefined' && WAKE.on) || (G.mode === 'boat' && typeof BOAT !== 'undefined' && BOAT.on)) {
-    const wake = G.mode === 'wake';
-    const h = wake ? (WAKE.h || 0) : BOAT.h;
-    const x = wake ? WAKE.x : BOAT.x, z = wake ? WAKE.z : BOAT.z, y = wake ? (WAKE.y || 0.5) : (BOAT.y || 0.4);
+  if (G.mode === 'boat' && typeof BOAT !== 'undefined' && BOAT.on) {
+    const h = BOAT.h;
+    const x = BOAT.x, z = BOAT.z, y = BOAT.y || 0.4;
     const fx = Math.sin(h), fz = Math.cos(h);
-    const back = wake ? 7.2 : 11, up = wake ? 2.5 : 3.2, ahead = wake ? 16 : 18, side = wake ? 1.35 : 1.5;
+    const back = 11, up = 3.2, ahead = 18, side = 1.5;
     if (!G.mouseLooking) { let d = h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 4); }
     const yaw = G.mouseLooking ? G.yaw : h;
     const bx = Math.sin(yaw), bz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     camera.position.set(x - bx * back + rx * side, y + up, z - bz * back + rz * side);
-    camera.lookAt(x + fx * ahead, y + (wake ? 2.4 : 1.15), z + fz * ahead);
+    camera.lookAt(x + fx * ahead, y + 1.15, z + fz * ahead);
     const fov = 68; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
     return;
   }
@@ -458,7 +457,6 @@ function loop() {
     G.gameT = (G.gameT || 0) + dt;
     if (G.inRange) { /* stanowisko trzyma kamerę; miasto dalej żyje */ }
     else if (G.cut) { G.cut.t -= dt; if (G.mode === 'car') updateCar(activeCar, dt, { thr: 0, steer: 0, hand: true }); if (G.cut.t <= 0) { const f = G.cut.fn; G.cut = null; f(); } }
-    else if (G.mode === 'wake' && typeof updateWake === 'function') updateWake(dt);
     else if (G.mode === 'boat' && typeof updateBoat === 'function') updateBoat(dt);
     else if (G.mode === 'foot') updateFoot(dt); else updateCar(activeCar, dt, true);
     updateParked(dt);
@@ -468,16 +466,15 @@ function loop() {
     const near = G.mode === 'foot' && cars.some((c) => Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
     const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
     const bh = typeof boatHint === 'function' ? boatHint() : '';
-    const wh = typeof wakeHint === 'function' ? wakeHint() : '';
-    hint(bh || wh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
-    const lbl = (G.mode === 'boat' || G.mode === 'wake') ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
+    hint(bh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
+    const lbl = G.mode === 'boat' ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }
   engineTick(rawDt);
   G.updMs = (G.updMs || 0) * 0.95 + (performance.now() - tU) * 0.05;
   updateCamera(dt);
-  const focusX = () => G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.x : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x;
-  const focusZ = () => G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.z : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
+  const focusX = () => G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x;
+  const focusZ = () => G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   const fx = G.started ? focusX() : camera.position.x;
   const fz = G.started ? focusZ() : camera.position.z;
   sky.position.copy(camera.position);

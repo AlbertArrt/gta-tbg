@@ -101,11 +101,6 @@ function padPoll(rawDt) {
     if (G.inGarage || G.tutor) { // lewo / prawo: krzyżak albo gałka
       if (dx < 0 || lx < -0.6) want.add('ArrowLeft'); if (dx > 0 || lx > 0.6) want.add('ArrowRight');
     }
-  } else if (G.mode === 'wake') {
-    if (b(0)) G.touch.wakeJump = true;             // ✕ skok
-    if (b(2)) G.touch.wakeGrab = true; else G.touch.wakeGrab = false; // □ chwyt
-    if (b(3)) want.add('KeyE');                    // △ zejdź na brzeg
-    if (b(9)) want.add('Escape');
   } else {
     // zwykła gra: te same klawisze co na komputerze
     if (b(0)) want.add('Space');                    // ✕ skok / hamulec ręczny (drift)

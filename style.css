@@ -71,15 +71,8 @@ body.pad #touch{display:none!important}
 .tb.active{background:#e0861f}
 #touch.incar .foot{display:none}
 #touch:not(.incar) .car{display:none}
-@keyframes popFade{0%{opacity:0;transform:translateX(-50%) scale(.8)}12%{opacity:1;transform:translateX(-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-28px)}}
-#touch .wake{display:none}
-#touch.wake .wake{display:flex;align-items:center;justify-content:center}
-#touch.wake .foot,#touch.wake .car{display:none}
-#touch.wake #tbtns{bottom:16%;grid-template-columns:1fr}
-#boatHud,#wakeHud{position:fixed;left:12px;top:236px;z-index:16;background:#fff6e4;color:#2a211c;border:3px solid #2a211c;border-radius:12px;box-shadow:0 3px 0 #2a211c;padding:6px 10px;font:700 13px Fredoka,system-ui,sans-serif;pointer-events:none;max-width:min(230px,58vw)}
-#boatHud.hidden,#wakeHud.hidden{display:none}
-#wakePop{position:fixed;left:50%;top:40%;transform:translateX(-50%);z-index:27;max-width:min(280px,78vw);text-align:center;font:800 22px Fredoka,system-ui,sans-serif;color:#fff; -webkit-text-stroke:4px #1a6a8a;paint-order:stroke fill;pointer-events:none;opacity:0}
-#wakePop.on{animation:popFade 1.3s ease-out forwards}
+#boatHud{position:fixed;left:12px;top:236px;z-index:16;background:#fff6e4;color:#2a211c;border:3px solid #2a211c;border-radius:12px;box-shadow:0 3px 0 #2a211c;padding:6px 10px;font:700 13px Fredoka,system-ui,sans-serif;pointer-events:none;max-width:min(230px,58vw)}
+#boatHud.hidden{display:none}
 #mapScreen{background:rgba(0,0,0,.6)}
 .mapPanel{background:#0d2236;border-radius:14px;padding:10px;width:min(1200px,98vw);height:min(820px,96vh);display:flex;flex-direction:column}
 .mapHead{display:flex;align-items:center;gap:8px;padding:2px 4px 8px}
