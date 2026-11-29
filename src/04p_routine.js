@@ -17,16 +17,23 @@ const NPC_MOOD_LINE = {
   neutralny: 'Cześć. Masz chwilę na robotę?',
 };
 
+// BUGFIX-DIVE-PERF: jeden formatter i wynik ważny przez sekundę (dawniej nowy Intl na każde wywołanie, 2–3× na dawcę na klatkę).
+let WARSAW_FMT = null;
+let WARSAW_CACHE = { t: 0, h: 0, m: 0 };
 function warsawClock() {
+  const now = Date.now();
+  if (now - WARSAW_CACHE.t < 1000) return WARSAW_CACHE;
   try {
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+    if (!WARSAW_FMT) WARSAW_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const parts = WARSAW_FMT.formatToParts(new Date(now));
     let h = 0, m = 0;
     for (const p of parts) { if (p.type === 'hour') h = parseInt(p.value, 10) || 0; else if (p.type === 'minute') m = parseInt(p.value, 10) || 0; }
-    return { h: ((h % 24) + 24) % 24, m: Math.max(0, Math.min(59, m)) };
+    WARSAW_CACHE = { t: now, h: ((h % 24) + 24) % 24, m: Math.max(0, Math.min(59, m)) };
   } catch (e) {
-    const d = new Date();
-    return { h: d.getHours(), m: d.getMinutes() };
+    const d = new Date(now);
+    WARSAW_CACHE = { t: now, h: d.getHours(), m: d.getMinutes() };
   }
+  return WARSAW_CACHE;
 }
 function npcPhase(m) {
   const c = warsawClock();

@@ -1,7 +1,7 @@
 
 // ======================= HUD =======================
 function updateStreet() {
-  const x = G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'car' ? activeCar.z : player.z;
+  const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   let best = null, bd = 40; const s = W.roadGrid.s;
   W.roadGrid.query(x, z, 40, (i) => {
     const r = W.roads[W.roadGrid.meta[i]]; if (!r.name) return;
@@ -38,7 +38,7 @@ function initMinimap() {
   for (const b of W.buildings) { const x = bb(b.ring); add(...x, { t: 3, p: b.ring }); }
 }
 function drawMinimap() {
-  const g = MM.g, S = MM.c.width; const x = G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'car' ? activeCar.z : player.z;
+  const g = MM.g, S = MM.c.width; const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   const R = G.mode === 'car' ? 320 : 170; const sc = S / 2 / R;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#a9bf8d'; g.fillRect(0, 0, S, S);
   const rot = G.yaw + Math.PI; // heading-up
@@ -55,18 +55,11 @@ function drawMinimap() {
   g.fillStyle = '#c6b8a6'; for (const it of items[3]) { poly(it.p); g.closePath(); g.fill(); }
   for (const it of items[2]) { g.strokeStyle = it.major ? '#ffd76a' : '#ffffff'; g.lineWidth = Math.max(it.w * 1.2, 3 / sc); poly(it.p); g.stroke(); }
   drawEggMinimap(g, sc);
+  if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, sc);
   g.fillStyle = '#e8503a';
   for (const p of MAP_PINS) {
-    if (p[0] === 'Nurkowanie') continue;
     if (Math.hypot(p[1] - x, p[2] - z) > R * 0.92) continue;
     g.beginPath(); g.arc(p[1], p[2], 6 / sc, 0, 7); g.fill();
-  }
-  if (typeof drawDiveIcon === 'function') {
-    const dx = DIVE_RENT.x - x, dz = DIVE_RENT.z - z, dist = Math.hypot(dx, dz) || 1;
-    const lim = R * 0.78; const k = dist > lim ? lim / dist : 1;
-    g.save(); g.translate(x + dx * k, z + dz * k); drawDiveIcon(g, 12 / sc);
-    if (dist < R * 0.9) { g.fillStyle = '#1b140f'; g.font = 'bold ' + (11 / sc) + 'px Fredoka, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('Nurkowanie', 0, -16 / sc); }
-    g.restore();
   }
   if (typeof drawNavOverlay === 'function') drawNavOverlay(g, sc);
   // cars
@@ -99,7 +92,6 @@ const MAP_PINS = [
   ['The Italiana', -119.1, 158.1, '#e2a122'],
   ['Mokrzyszów', 3419, 750, '#45b65a'],
   ['Kościół Wniebowzięcia NMP', -84.2, -69.6, '#f4efe4'],
-  ['Nurkowanie', -1792, 2348, '#1a8a9a'],
 ];
 function initBigMap() {
   const [MINX, MINZ, MAXX, MAXZ] = W.rect; const w = MAXX - MINX, h = MAXZ - MINZ;
@@ -218,7 +210,6 @@ function drawBigMap() {
   W.travel.forEach((t, i) => { const x = (t[1] - MINX) * S, y = (t[2] - MINZ) * S; g.fillStyle = t[0][0] === '★' ? '#0a8fa8' : '#123'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillText(String(i + 1), x, y + 1); });
   g.font = 'bold 11px Fredoka, system-ui, sans-serif';
   for (const p of MAP_PINS) {
-    if (p[0] === 'Nurkowanie') continue;
     const x = (p[1] - MINX) * S, y = (p[2] - MINZ) * S;
     g.fillStyle = p[3] || '#e8503a'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill();
     g.lineWidth = 2; g.strokeStyle = '#2a211c'; g.stroke();
@@ -234,16 +225,10 @@ function drawBigMap() {
   }
   g.fillStyle = '#2b4a6b'; g.font = 'bold 22px system-ui, sans-serif';
   for (const w of W.water) if (w.name && Math.abs(ringArea(w.ring)) > 200000) { let cx = 0, cz = 0; const n = w.ring.length / 2; for (let i = 0; i < w.ring.length; i += 2) { cx += w.ring[i]; cz += w.ring[i + 1]; } g.fillText(w.name, (cx / n - MINX) * S, (cz / n - MINZ) * S); }
-  g.save(); g.setTransform(S, 0, 0, S, -MINX * S, -MINZ * S); drawMissionMinimap(g, S * 1.6); if (typeof drawNavOverlay === 'function') drawNavOverlay(g, S); g.restore();
+  g.save(); g.setTransform(S, 0, 0, S, -MINX * S, -MINZ * S); drawMissionMinimap(g, S * 1.6); if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, S); if (typeof drawNavOverlay === 'function') drawNavOverlay(g, S); g.restore();
   const px = G.mode === 'car' ? activeCar.x : player.x, pz = G.mode === 'car' ? activeCar.z : player.z; const ph = G.mode === 'car' ? activeCar.h : player.h;
   g.save(); g.translate((px - MINX) * S, (pz - MINZ) * S); g.rotate(Math.PI - ph); g.fillStyle = '#ff3b30'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fill(); g.stroke(); g.restore();
-  if (typeof drawDiveIcon === 'function') {
-    const x = (DIVE_RENT.x - MINX) * S, y = (DIVE_RENT.z - MINZ) * S;
-    g.save(); g.translate(x, y); drawDiveIcon(g, 18);
-    g.font = 'bold 18px Fredoka, system-ui, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff6e4'; g.strokeStyle = '#2a211c'; g.lineWidth = 4;
-    g.strokeText('Nurkowanie', 0, -28); g.fillText('Nurkowanie', 0, -28); g.restore();
-  }
 }
 function openMap() {
   if (!G.started) return;
@@ -268,7 +253,7 @@ function initInput() {
     if (G.inRange) { if (e.code === 'Escape' || e.code === 'KeyE') { if (typeof rangeExit === 'function') rangeExit(); } return; }
     if (G.inGarage) { garageKey(e.code); return; }
     if (POL.shop) { if (e.code === 'Digit1') { shopBuy('paint'); return; } if (e.code === 'Digit2') { shopBuy('fix'); return; } if (e.code === 'Escape' || e.code === 'Digit3') { shopClose(); return; } }
-    if (e.code === 'Space' && G.mode === 'foot' && !G.diving) G.jumpReq = true;
+    if (e.code === 'Space' && G.mode === 'foot') G.jumpReq = true;
     if (e.code === 'KeyE' || e.code === 'KeyF') actionE();
     else if (e.code === 'KeyM') { G.mapOpen ? closeMap() : openMap(); }
     else if (e.code === 'KeyJ') { if (!G.mapOpen && !G.inGarage && !POL.shop) openJournal(); }
@@ -285,7 +270,7 @@ function initInput() {
     else if (e.code === 'KeyQ' || e.code === 'Comma') radioStep(-1);
     else if (e.code === 'KeyT') radioPower();
     else if (e.code === 'KeyN') toggleNight();
-    else if (e.code === 'KeyC' && !G.diving) G.camZoom = G.camZoom ? 0 : 1;
+    else if (e.code === 'KeyC') G.camZoom = G.camZoom ? 0 : 1;
     else if (e.code === 'Escape') { if (G.mapOpen) closeMap(); else pauseGame(); }
   });
   addEventListener('keyup', (e) => G.keys.delete(e.code));
@@ -331,7 +316,7 @@ function startGame() {
   }
 }
 // ---------- kopia zapisu (plik JSON ze wszystkich kluczy gry)
-const SAVE_KEYS = ['gtatbg_save', 'gtatbg_dive', 'gtatbg_egg'];
+const SAVE_KEYS = ['gtatbg_save', 'gtatbg_egg', 'gtatbg_npcmem']; // BUGFIX-DIVE-PERF · DIVE-REMOVED
 const SAVE_FORMAT = 1;
 function saveMsg(text) { const el = $('saveMsg'); if (el) el.textContent = text || ''; }
 function exportSave() {
@@ -422,7 +407,7 @@ Object.assign(G, {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z, inB: insideBuildingH(camera.position.x, camera.position.z, camera.position.y), px, pz, near: best };
   },
   radioStep, radioPower, radioPlay, radioStop, setStars, crime, busted, wasted, damageCar, missionStart: (id) => missionStart(MIS.list.find((m) => m.id === id)), missionEnd, addMoney,
-  traffic: () => ({ agents: TR.agents.length, pool: TR.pool.length, peds: TR.peds.filter((p) => p.on).length, pedList: TR.peds.filter((p) => p.on).map((p) => ({ x: p.x, z: p.z, h: p.h, look: p.look, fit: p.fit })), nodes: TR.nodes.length, edges: TR.edges.length, zebras: W.zebras || 0, moved: TR.stats.moved, spawned: TR.stats.spawned, cars: cars.length,
+  traffic: () => ({ agents: TR.agents.length, pool: TR.pool.length, peds: TR.peds.filter((p) => p.on).length, pedList: TR.peds.filter((p) => p.on).map((p) => ({ x: p.x, z: p.z, h: p.h, look: p.look, fit: p.fit })), nodes: TR.nodes.length, edges: TR.edges.length, zebras: W.zebras || 0, moved: TR.stats.moved, spawned: TR.stats.spawned, cars: cars.length, hidden: cars.filter((c) => c.g && !c.pooled && !c.g.visible).length,
     list: TR.agents.map((c) => ({ x: c.x, z: c.z, h: c.h, v: c.ai ? c.ai.v : 0, e: c.ai ? c.ai.e : -1, mode: c.ai ? c.ai.mode : '' })) }),
   police: () => ({ stars: WANT.stars, seen: WANT.seen, evade: WANT.evade, chasers: chasers().length, blocks: POL.blocks.length, foot: POL.foot.filter((p) => p.on).length, bustT: POL.bustT, busted: G.bustedN || 0, footList: POL.foot.filter((p) => p.on).map((p) => Math.round(Math.hypot(p.x - focusXZ().x, p.z - focusXZ().z))), wasted: G.wastedN || 0, cut: !!G.cut, events: POL.events.slice(-10), siren: G.sirenVol || 0,
     list: POL.cars.filter((c) => c.g.visible).map((c) => ({ x: c.x, z: c.z, sp: c.speed, chase: !!c.pai, block: !!c.block, patrol: !!c.patrol, wrecked: !!c.wrecked, hp: Math.round(c.hp || 0), h: c.h, pi: c.pai ? c.pai.pi : -1, pl: c.pai && c.pai.path ? c.pai.path.length / 2 : 0, rev: c.pai ? +(c.pai.rev || 0).toFixed(1) : 0, srch: !!(c.pai && c.pai.search) })) }),
@@ -444,7 +429,6 @@ Object.assign(G, {
       return { x: +x.toFixed(1), z: +z.toFixed(1), hit: !!o.hit };
     },
   }),
-  dive: () => ({ on: !!G.diving, x: DIVE.x, y: DIVE.y, z: DIVE.z, o2: DIVE.o2, bag: DIVE.bag.slice(), rent: { ...DIVE_RENT }, n: DIVE_LOOT.length }),
   rings: () => (typeof auditVehicleRings === 'function' ? auditVehicleRings() : null),
   navState: () => ({ on: NAV.on, status: NAV.status, note: NAV.note, instr: NAV.instr, dist: NAV.dist, src: NAV.src, n: NAV.pts ? NAV.pts.length / 2 : 0, plans: NAV.plans, tail: !!NAV.tail, cls: NAV.cls, name: NAV.name, dx: NAV.dx, dz: NAV.dz, sig: NAV.sig, bridges: NAV.bridges || 0, comps: NAV.comps || 0 }),
   navSet: (x, z, name, opt) => navSet(x, z, name, opt || { src: 'place' }), navClear, navAudit, openJournal, closeJournal, openTutor, closeTutor, missionCancel,

@@ -48,10 +48,10 @@ function checkAchievements() {
   if (!fresh.length) return;
   saveGame();
   if (typeof renderAch === 'function' && $('achBox') && !$('achBox').classList.contains('hidden')) renderAch();
-  if (!quiet) {
+    if (!quiet) {
     const names = fresh.map((d) => d.ic + ' ' + d.n).join(', ');
-    if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 3200);
-    else toast('🏆 Osiągnięcie: ' + names, 3200);
+    if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 2800);
+    else toast('🏆 Osiągnięcie: ' + names, 2800);
   }
 }
 function renderAch() {

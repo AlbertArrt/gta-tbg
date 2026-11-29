@@ -1,7 +1,7 @@
 
 // ======================= WANTED LEVEL, POLICE, DAMAGE, LAKIERNIA, MONEY =======================
 const SAVE = { money: 100, done: {}, best: {} };
-(function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } })();
+(function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } try { localStorage.removeItem('gtatbg_dive'); } catch (e) { /* DIVE-REMOVED */ } if (SAVE.best) { delete SAVE.best.stunt; delete SAVE.best.wake; } if (SAVE.stats) { delete SAVE.stats.stuntJumps; delete SAVE.stats.stuntFar; delete SAVE.stats.stuntPads; delete SAVE.stats.wakeTricks; delete SAVE.stats.wake360; delete SAVE.stats.wakeRail; delete SAVE.stats.wakeBest; } if (SAVE.ach) { delete SAVE.ach.stunt1; delete SAVE.ach.stunt50; delete SAVE.ach.stuntAll; delete SAVE.ach.wake1; delete SAVE.ach.wake360; delete SAVE.ach.wakeRail; delete SAVE.ach.wake10k; } /* RAMPS-REMOVED WAKE-REMOVED */ })();
 function saveGame() { try { localStorage.setItem('gtatbg_save', JSON.stringify(SAVE)); } catch (e) { /* ignore */ } }
 function addMoney(n, why) {
   if (n > 0 && SAVE.stats) SAVE.stats.earned = (SAVE.stats.earned | 0) + Math.round(n);

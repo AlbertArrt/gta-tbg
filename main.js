@@ -2611,7 +2611,9 @@ let renderer, scene, camera, sky, hemi, sun, headlight, player, cars = [], activ
 const clock = new THREE.Clock();
 const FOG_DAY = new THREE.Color(TOON ? '#cfe6f7' : '#bcd3e6'), FOG_NIGHT = new THREE.Color('#0b1424');
 
-function toast(msg, ms = 1400) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
+function sessionBusy() { return G.mode === 'boat'; }
+function toast(msg, ms = 1400) { if (sessionBusy() && /Nowość/.test(msg || '')) return; const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
+function hideNewsToast() { const t = $('toast'); if (t && /Nowość/.test(t.textContent || '')) { t.style.opacity = 0; clearTimeout(toast._t); } }
 function hint(msg) { const h = $('hint'); if (msg) { h.textContent = msg; h.style.display = 'block'; } else h.style.display = 'none'; }
 
 function applyQuality() {
@@ -2671,7 +2673,7 @@ async function init() {
   player = { x: 0, z: 0, y: 0, vy: 0, h: 0, mesh: makeWalker({ comic: true, hairStyle: 'cap', shirt: 0xf6d34a, jacket: 0xe8503a, pants: 0x243056, bag: 0xf7f1e4 }), speed: 0, onGround: true };
   scene.add(player.mesh);
   spawnAtRynek();
-  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initDive === 'function') initDive();
+  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -2959,7 +2961,7 @@ function updateCarVertical(c, dt) {
     const hf = groundH(c.x + fx * 1.4, c.z + fz * 1.4), hb = groundH(c.x - fx * 1.4, c.z - fz * 1.4);
     const hr = groundH(c.x + rx * 0.9, c.z + rz * 0.9), hl = groundH(c.x - rx * 0.9, c.z - rz * 0.9);
     tp = Math.atan2(hb - hf, 2.8); tr = Math.atan2(hr - hl, 1.8);
-  } else if (c.air) { tp = c.pitch * 0.98 + 0.002; tr = c.roll * 0.98; }
+  } else if (c.air) { tp = c.pitch * 0.98; tr = c.roll * 0.98; }
   c.pitch = lerp(c.pitch, tp, Math.min(1, dt * (c.air ? 2 : 12))); c.roll = lerp(c.roll, tr, Math.min(1, dt * 12));
 }
 function updateParked(dt) {
@@ -2971,14 +2973,30 @@ function updateParked(dt) {
 
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmpV = new THREE.Vector3();
 function updateCamera(dt) {
-  if (G.diving && typeof diveCamera === 'function') { diveCamera(); return; }
   if (G.camOverride) { const o = G.camOverride; if (scene.fog.far < 2500) { scene.fog.near = 1200; scene.fog.far = 3200; } camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   if (!G.started) {
     const t = performance.now() * 0.00005; const r0 = W.travel[0];
     camera.position.set(r0[1] + Math.cos(t) * 420, 230, r0[2] + Math.sin(t) * 420); camera.lookAt(r0[1], 0, r0[2]); return;
   }
+  if (G.mode === 'boat' && typeof BOAT !== 'undefined' && BOAT.on) {
+    const h = BOAT.h;
+    const x = BOAT.x, z = BOAT.z, y = BOAT.y || 0.4;
+    const fx = Math.sin(h), fz = Math.cos(h);
+    const back = 11, up = 3.2, ahead = 18, side = 1.5;
+    if (!G.mouseLooking) { let d = h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 4); }
+    const yaw = G.mouseLooking ? G.yaw : h;
+    const bx = Math.sin(yaw), bz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    camera.position.set(x - bx * back + rx * side, y + up, z - bz * back + rz * side);
+    camera.lookAt(x + fx * ahead, y + 1.15, z + fz * ahead);
+    const fov = 68; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+    return;
+  }
   let tx, tz, ty, dist, height;
-  if (G.mode === 'car') {
+  if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
+    tx = BOAT.x; tz = BOAT.z; ty = (BOAT.y || 0.4) + 1.1;
+    dist = 8.6; height = 3.1;
+    if (!G.mouseLooking) { let d = BOAT.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3); }
+  } else if (G.mode === 'car') {
     const c = activeCar; tx = c.x; tz = c.z; ty = (c.y || 0) + 1.3;
     dist = G.camZoom ? 6 : 9.5 + c.speed * 0.06; height = G.camZoom ? 2.4 : 3.4;
     if (!G.mouseLooking) { let d = c.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3.2); }
@@ -3019,14 +3037,6 @@ function insideBuildingH(x, z, y) {
 
 let visT = 0;
 function updateVisibility(force) {
-  if (G.diving) {
-    if (W.chunkGroup) W.chunkGroup.visible = false;
-    if (W.treeGroup) W.treeGroup.visible = false;
-    if (W.ground) W.ground.visible = false;
-    if (TR && TR.pedMesh) TR.pedMesh.visible = false;
-    for (const c of cars) if (c.g && c.g.visible) c.g.visible = false;
-    return;
-  }
   const q = QUALITY[settings.quality]; const cx = camera.position.x, cz = camera.position.z;
   if (W.ground) { W.ground.position.x = Math.round(cx / 125) * 125; W.ground.position.z = Math.round(cz / 125) * 125; }
   // kontury budynków (linie ekranowe) tylko w pobliżu – daleko i tak giną we mgle, a kosztują dużo wierzchołków
@@ -3048,25 +3058,27 @@ function loop() {
   if (G.started && !G.paused) {
     G.gameT = (G.gameT || 0) + dt;
     if (G.inRange) { /* stanowisko trzyma kamerę; miasto dalej żyje */ }
-    else if (G.diving && typeof updateDive === 'function') updateDive(dt);
     else if (G.cut) { G.cut.t -= dt; if (G.mode === 'car') updateCar(activeCar, dt, { thr: 0, steer: 0, hand: true }); if (G.cut.t <= 0) { const f = G.cut.fn; G.cut = null; f(); } }
+    else if (G.mode === 'boat' && typeof updateBoat === 'function') updateBoat(dt);
     else if (G.mode === 'foot') updateFoot(dt); else updateCar(activeCar, dt, true);
     updateParked(dt);
     updateTraffic(dt); updatePolice(dt); updateDamage(dt); updateShops(dt);
-    updateEgg(dt); updateMissions(dt); updateNav(dt); updateGarages(dt); updateDriveFx(dt); if (typeof updateRange === 'function') updateRange(dt);
-    const eh = G.diving || G.inRange ? null : (eggHint() || missionHint() || (typeof rangeHint === 'function' ? rangeHint() : null) || garageHint() || shopHint());
-    const diveH = !G.diving && !eh && typeof diveHint === 'function' ? diveHint() : '';
-    const near = !G.diving && G.mode === 'foot' && cars.some((c) => Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
-    const ride = (!eh && !near && !diveH && typeof rideHint === 'function') ? rideHint() : '';
-    hint(G.diving ? '' : (eh || diveH || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride));
-    const lbl = G.diving ? 'Wynurz' : (diveH ? 'NURKUJ' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź'));
+    updateEgg(dt); updateMissions(dt); updateNav(dt); updateGarages(dt); updateDriveFx(dt); if (typeof foamTick === 'function') foamTick(dt); if (typeof updateRange === 'function') updateRange(dt);
+    const eh = G.inRange ? null : (eggHint() || missionHint() || (typeof rangeHint === 'function' ? rangeHint() : null) || garageHint() || shopHint());
+    const near = G.mode === 'foot' && cars.some((c) => Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
+    const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
+    const bh = typeof boatHint === 'function' ? boatHint() : '';
+    hint(bh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
+    const lbl = G.mode === 'boat' ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }
   engineTick(rawDt);
   G.updMs = (G.updMs || 0) * 0.95 + (performance.now() - tU) * 0.05;
   updateCamera(dt);
-  const fx = G.started ? (G.mode === 'car' ? activeCar.x : player.x) : camera.position.x;
-  const fz = G.started ? (G.mode === 'car' ? activeCar.z : player.z) : camera.position.z;
+  const focusX = () => G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x;
+  const focusZ = () => G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
+  const fx = G.started ? focusX() : camera.position.x;
+  const fz = G.started ? focusZ() : camera.position.z;
   sky.position.copy(camera.position);
   sun.position.set(fx + G.sunDir.x * 250, G.sunDir.y * 250, fz + G.sunDir.z * 250); sun.target.position.set(fx, 0, fz); sun.target.updateMatrixWorld();
   if (activeCar) {
@@ -3504,7 +3516,7 @@ function nearEggButton() {
   if (Math.hypot(player.x - EGG.back.x, player.z - EGG.back.z) < 2.6) return 'back';
   return null;
 }
-function actionE() { if (G.cut) return false; if (G.diving && typeof diveAction === 'function') return diveAction(); if (G.inRange && typeof rangeAction === 'function') return rangeAction(); if (typeof dialogAction === 'function' && dialogAction()) return true; const b = nearEggButton(); if (b === 'go') return eggGo(); if (b === 'back') return eggBack(); if (missionAction()) return true; if (typeof rangeAction === 'function' && rangeAction()) return true; if (typeof garageAction === "function" && garageAction()) return true; if (typeof diveAction === 'function' && diveAction()) return true; if (shopAction()) return true; return enterExit(); }
+function actionE() { if (G.cut) return false; if (G.mode === 'boat' && typeof boatExit === 'function') return boatExit(); if (typeof boatAction === 'function' && boatAction()) return true; if (G.inRange && typeof rangeAction === 'function') return rangeAction(); if (typeof dialogAction === 'function' && dialogAction()) return true; const b = nearEggButton(); if (b === 'go') return eggGo(); if (b === 'back') return eggBack(); if (missionAction()) return true; if (typeof rangeAction === 'function' && rangeAction()) return true; if (typeof garageAction === "function" && garageAction()) return true; if (shopAction()) return true; return enterExit(); }
 function eggGo() {
   discover('trails'); const j = EGG.jeep, s = EGG.jeepSpot;
   j.x = s.x; j.z = s.z; j.h = s.h; j.vx = j.vz = 0; j.y = groundH(j.x, j.z); j.vy = 0; j.sync();
@@ -4212,7 +4224,7 @@ function updatePeds(dt) {
 
 // ======================= WANTED LEVEL, POLICE, DAMAGE, LAKIERNIA, MONEY =======================
 const SAVE = { money: 100, done: {}, best: {} };
-(function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } })();
+(function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } try { localStorage.removeItem('gtatbg_dive'); } catch (e) { /* DIVE-REMOVED */ } if (SAVE.best) { delete SAVE.best.stunt; delete SAVE.best.wake; } if (SAVE.stats) { delete SAVE.stats.stuntJumps; delete SAVE.stats.stuntFar; delete SAVE.stats.stuntPads; delete SAVE.stats.wakeTricks; delete SAVE.stats.wake360; delete SAVE.stats.wakeRail; delete SAVE.stats.wakeBest; } if (SAVE.ach) { delete SAVE.ach.stunt1; delete SAVE.ach.stunt50; delete SAVE.ach.stuntAll; delete SAVE.ach.wake1; delete SAVE.ach.wake360; delete SAVE.ach.wakeRail; delete SAVE.ach.wake10k; } /* RAMPS-REMOVED WAKE-REMOVED */ })();
 function saveGame() { try { localStorage.setItem('gtatbg_save', JSON.stringify(SAVE)); } catch (e) { /* ignore */ } }
 function addMoney(n, why) {
   if (n > 0 && SAVE.stats) SAVE.stats.earned = (SAVE.stats.earned | 0) + Math.round(n);
@@ -5173,7 +5185,7 @@ function updateMissions(dt) {
     }
     if (d < 80) animateWalker(o.w, (typeof npcPhase === 'function' && npcPhase(m) === 'wander') ? 1.25 : 0, dt, false);
     if (m.cool && d > 9) m.cool = false;
-    if (!G.diving && !m.cool && !MIS.dlg && d < (G.mode === 'car' ? 6 : 3) && (G.mode === 'foot' || activeCar.speed < 3) && !G.cut) dialogOpen(m);
+    if (!m.cool && !MIS.dlg && d < (G.mode === 'car' ? 6 : 3) && (G.mode === 'foot' || activeCar.speed < 3) && !G.cut) dialogOpen(m);
   }
   if (MIS.drop) for (const c of MIS.drop.slice()) if (c !== activeCar && Math.hypot(c.x - f.x, c.z - f.z) > 200) { misDropCar(c); MIS.drop.splice(MIS.drop.indexOf(c), 1); }
   const m = MIS.active; if (!m) return;
@@ -5435,7 +5447,7 @@ function tUp(e) {
 function joyEnd() { TP.joy = null; G.touch.jx = G.touch.jy = 0; G.touch.jon = false; const base = $('joy'); base.classList.remove('on'); base.style.left = base.style.top = base.style.right = base.style.bottom = ''; $('joyKnob').style.transform = ''; }
 function touchReset() {
   TP.stats.reset++; TP.ptrs.clear(); TP.look = null; TP.held = {}; joyEnd(); G.mouseLooking = false;
-  for (const k of ['gas', 'brake', 'hand', 'run', 'jump', 'nitro', 'diveUp', 'diveDown']) G.touch[k] = false;
+  for (const k of ['gas', 'brake', 'hand', 'run', 'jump', 'nitro']) G.touch[k] = false;
   for (const b of TP.btns) b.el.classList.remove('active');
   if (G.keys) G.keys.clear();
 }
@@ -5853,7 +5865,7 @@ function updateDriveFx(dt) {
       D.t += dt; D.grace = 0; D.mult = 1 + Math.min(1, D.t / 4); D.score += spd * Math.min(slip, 1.2) * dt * 10 * D.mult; DRV.driftT = (DRV.driftT || 0) + dt;
       if (D.score > 20) driftHud('on');
     } else if (D.on) { D.grace += dt; if (D.grace > 0.7 || spd < 4) bankDrift(); }
-    // stunt jumps (off-road zone)
+    // air time in the off-road zone
     if (c.air) DRV.air += dt;
     else if (DRV.air > 0) { if (DRV.air > 0.7 && !c.wrecked) { const cash = Math.round(DRV.air * 40); SAVE.stats.jumps++; SAVE.stats.jumpBest = Math.max(SAVE.stats.jumpBest, +DRV.air.toFixed(2)); addMoney(cash, 'skok ' + DRV.air.toFixed(1) + ' s'); } DRV.air = 0; }
     // tyre marks + smoke
@@ -6505,8 +6517,7 @@ function renderJournal() {
   }
   body.innerHTML = '';
   if (JRN.tab === 'jobs') { if (typeof renderJobsTab === 'function') renderJobsTab(body); return; }
-  const showDive = typeof diveJournalCard === 'function' && (JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active));
-  if (showDive) body.appendChild(diveJournalCard());
+  if ((JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active)) && typeof boatJournalCard === 'function') body.appendChild(boatJournalCard());
   const rows = MIS.list.filter((m) => (JRN.tab === 'active' ? misBucket(m) === 'active' : JRN.tab === 'done' ? (m.done && misBucket(m) !== 'active') : misBucket(m) === 'open' || misBucket(m) === 'locked'));
   if (JRN.tab === 'active' && MIS.active) {
     const info = document.createElement('div'); info.className = 'jNow';
@@ -6514,7 +6525,6 @@ function renderJournal() {
     body.appendChild(info);
   }
   if (!rows.length) {
-    if (showDive) return;
     const e = document.createElement('div'); e.className = 'jEmpty';
     e.textContent = JRN.tab === 'active' ? 'Brak aktywnej misji. Wejdź w Dostępne albo szukaj świecącego „!”.' : (JRN.tab === 'done' ? 'Jeszcze nic nie ukończone.' : 'Wszystko już zaliczone – powtórki są w zakładce Ukończone.');
     body.appendChild(e); return;
@@ -7273,16 +7283,23 @@ const NPC_MOOD_LINE = {
   neutralny: 'Cześć. Masz chwilę na robotę?',
 };
 
+// BUGFIX-DIVE-PERF: jeden formatter i wynik ważny przez sekundę (dawniej nowy Intl na każde wywołanie, 2–3× na dawcę na klatkę).
+let WARSAW_FMT = null;
+let WARSAW_CACHE = { t: 0, h: 0, m: 0 };
 function warsawClock() {
+  const now = Date.now();
+  if (now - WARSAW_CACHE.t < 1000) return WARSAW_CACHE;
   try {
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+    if (!WARSAW_FMT) WARSAW_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const parts = WARSAW_FMT.formatToParts(new Date(now));
     let h = 0, m = 0;
     for (const p of parts) { if (p.type === 'hour') h = parseInt(p.value, 10) || 0; else if (p.type === 'minute') m = parseInt(p.value, 10) || 0; }
-    return { h: ((h % 24) + 24) % 24, m: Math.max(0, Math.min(59, m)) };
+    WARSAW_CACHE = { t: now, h: ((h % 24) + 24) % 24, m: Math.max(0, Math.min(59, m)) };
   } catch (e) {
-    const d = new Date();
-    return { h: d.getHours(), m: d.getMinutes() };
+    const d = new Date(now);
+    WARSAW_CACHE = { t: now, h: d.getHours(), m: d.getMinutes() };
   }
+  return WARSAW_CACHE;
 }
 function npcPhase(m) {
   const c = warsawClock();
@@ -7551,450 +7568,6 @@ function splashAt(x, y, z, n) {
   }
 }
 
-// DIVE-TREASURE
-// Własne nurkowanie w Jeziorze Tarnobrzeskim: wypożyczalnia na plaży, dno z piasku,
-// skał i wodorostów, skarby w localStorage. Bez sieci i bez cudzych assetów.
-const DIVE_RENT = { x: -1792, z: 2348, name: 'Wypożyczalnia sprzętu nurkowego' };
-const DIVE_O2 = 38;
-const DIVE_FLOOR = -7.15;
-const DIVE_FLOAT = 0.08;
-const DIVE_LINE = -0.4;
-const DIVE_WEEK_MS = 7 * 24 * 3600 * 1000;
-const DIVE_LOOT = [
-  { id: 'skrzynia', name: 'Skrzynia skarbów', pay: 250, dx: 6, dz: 16 },
-  { id: 'moneta', name: 'Stara moneta', pay: 40, dx: -14, dz: 20 },
-  { id: 'telefon', name: 'Zgubiony telefon', pay: 80, dx: 18, dz: 28 },
-  { id: 'kotwica', name: 'Kotwica', pay: 60, dx: -8, dz: 34 },
-  { id: 'butelka', name: 'Butelka z listą', pay: 90, dx: 22, dz: 12 },
-  { id: 'zegarek', name: 'Złoty zegarek', pay: 180, dx: -20, dz: 26 },
-  { id: 'perla', name: 'Perła', pay: 120, dx: 4, dz: 40 },
-  { id: 'kompas', name: 'Stary kompas', pay: 70, dx: 28, dz: 36 },
-  { id: 'pierscien', name: 'Złoty pierścień', pay: 150, dx: -24, dz: 14 },
-  { id: 'bursztyn', name: 'Bursztyn', pay: 100, dx: 12, dz: 46 },
-];
-const DIVE = { on: false, x: 0, y: 0, z: 0, o2: DIVE_O2, bag: [], loot: [], world: null, rig: null, hud: null, bubbles: null, t: 0 };
-
-function diveLoad() {
-  let o = {};
-  try { o = JSON.parse(localStorage.getItem('gtatbg_dive') || '{}') || {}; } catch (e) { o = {}; }
-  if (!o.seed) o.seed = 7;
-  if (!Array.isArray(o.found)) o.found = [];
-  const now = Date.now();
-  if (!o.week || now - o.week > DIVE_WEEK_MS) { o.found = []; o.week = now; o.seed = (o.seed + 3) % 997 || 3; diveSave(o); }
-  return o;
-}
-function diveSave(o) {
-  try { localStorage.setItem('gtatbg_dive', JSON.stringify(o)); } catch (e) { /* prywatny tryb */ }
-}
-function diveRnd(seed) {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-function initDive() {
-  const g = new THREE.Group();
-  g.position.set(DIVE_RENT.x, groundH(DIVE_RENT.x, DIVE_RENT.z), DIVE_RENT.z);
-  const wood = mkMat({ color: 0xc9843a }), wall = mkMat({ color: 0xf4e2b0 }), roof = mkMat({ color: 0xd2553f }), post = mkMat({ color: 0x2a211c });
-  const add = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = false; g.add(m); };
-  add(2.2, 2.2, 1.6, 0, 1.2, 0, wall);
-  add(2.5, 0.28, 2, 0, 2.4, 0, roof);
-  add(0.18, 2.4, 0.18, -1.05, 1.2, 0.75, post);
-  add(0.18, 2.4, 0.18, 1.05, 1.2, 0.75, post);
-  for (let i = 0; i < 5; i++) add(1.1, 0.12, 0.7, 0, 0.2, 1.3 + i * 0.85, wood);
-  scene.add(g);
-  DIVE.booth = g;
-  const hud = document.createElement('div');
-  hud.id = 'diveHud'; hud.className = 'hidden';
-  hud.innerHTML = '<b>Powietrze</b><div class="bar"><i id="diveAir"></i></div><span id="diveLoot">Skarby: 0/10</span><em id="diveHintLine"><i id="diveArrow">➤</i> <b id="diveDist"></b></em>';
-  document.body.appendChild(hud);
-  DIVE.hud = hud;
-  diveHoldButton('tDiveUp', 'diveUp');
-  diveHoldButton('tDiveDown', 'diveDown');
-  if (W.travel && !W.travel.some((t) => String(t[0]).includes('Nurkowanie'))) W.travel.splice(1, 0, ['🤿 Nurkowanie – zatopione skarby', DIVE_RENT.x, DIVE_RENT.z]);
-}
-function diveFoundCount() { return diveLoad().found.length; }
-function diveJournalCard() {
-  const n = diveFoundCount();
-  const card = document.createElement('div'); card.className = 'jCard';
-  const h = document.createElement('b'); h.textContent = 'Nurkowanie – zatopione skarby'; card.appendChild(h);
-  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = 'Wypożyczalnia · plaża Jeziora Tarnobrzeskiego'; card.appendChild(who);
-  const rec = document.createElement('div'); rec.className = 'jPay'; rec.textContent = 'Skarby: ' + n + '/10'; card.appendChild(rec);
-  const p = document.createElement('p'); p.textContent = 'Zejdź pod wodę przy budce na plaży. Wynurz się tam, żeby schować łup do kasy.'; card.appendChild(p);
-  const btns = document.createElement('div'); btns.className = 'jBtns';
-  const gps = document.createElement('button'); gps.type = 'button'; gps.textContent = 'GPS';
-  gps.onclick = () => {
-    navSet(DIVE_RENT.x, DIVE_RENT.z, 'Nurkowanie – zatopione skarby', { src: 'place' });
-    closeJournal(); toast('GPS: Nurkowanie', 1400);
-  };
-  btns.appendChild(gps); card.appendChild(btns);
-  return card;
-}
-function drawDiveIcon(g, r) {
-  g.beginPath(); g.arc(0, 0, r, 0, 7); g.fillStyle = '#1a8a9a'; g.fill();
-  g.lineWidth = Math.max(2, r * 0.16); g.strokeStyle = '#2a211c'; g.stroke();
-  g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.6, r * 0.14); g.lineCap = 'round'; g.lineJoin = 'round';
-  g.beginPath(); g.arc(0, -r * 0.22, r * 0.2, 0, 7); g.stroke();
-  g.beginPath(); g.moveTo(0, -r * 0.02); g.lineTo(0, r * 0.46); g.stroke();
-  g.beginPath(); g.moveTo(-r * 0.4, r * 0.16); g.lineTo(0, r * 0.46); g.lineTo(r * 0.4, r * 0.16); g.stroke();
-}
-function diveHint() {
-  if (G.diving || G.mode !== 'foot') return '';
-  if (Math.hypot(player.x - DIVE_RENT.x, player.z - DIVE_RENT.z) > 4.6) return '';
-  return (padOn() ? '△' : isTouch ? 'Dotknij NURKUJ' : 'E') + ': nurkowanie w jeziorze';
-}
-function diveNearRent() { return Math.hypot(DIVE.x - DIVE_RENT.x, DIVE.z - DIVE_RENT.z) < 14 && DIVE.y > DIVE_LINE; }
-function diveHoldButton(id, key) {
-  const el = $(id); if (!el || el.dataset.diveBound) return;
-  el.dataset.diveBound = '1';
-  const down = (e) => {
-    if (e.cancelable) e.preventDefault();
-    e.stopPropagation();
-    G.touch[key] = true; el.classList.add('active');
-    if (e.pointerId != null) { try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
-  };
-  const up = (e) => {
-    G.touch[key] = false; el.classList.remove('active');
-    if (e && e.pointerId != null) { try { el.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
-  };
-  el.addEventListener('pointerdown', down);
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', up);
-  el.addEventListener('pointerleave', (e) => { if (!el.hasPointerCapture(e.pointerId)) up(e); });
-  el.addEventListener('touchstart', down, { passive: false });
-  el.addEventListener('touchend', up, { passive: false });
-  el.addEventListener('touchcancel', up, { passive: false });
-}
-function diveAction() {
-  if (G.diving) return diveTryExit();
-  if (G.mode !== 'foot' || Math.hypot(player.x - DIVE_RENT.x, player.z - DIVE_RENT.z) > 4.6) return false;
-  diveStart();
-  return true;
-}
-function diveSandY(x, z) {
-  return -7.6 + Math.sin(x * 0.16) * Math.cos(z * 0.13) * 0.45 + Math.sin(x * 0.05 + z * 0.04) * 0.28;
-}
-function makeDiver() {
-  const g = new THREE.Group();
-  const suit = mkMat({ color: 0x17657c }), dark = mkMat({ color: 0x142028 }), skin = mkMat({ color: 0xf0c9a0 }), yel = mkMat({ color: 0xf0c431 }), finC = mkMat({ color: 0x2a211c });
-  const box = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  const body = box(0.46, 0.34, 0.9, suit); g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), skin); head.position.set(0, 0.02, 0.58); g.add(head);
-  const mask = box(0.3, 0.14, 0.08, dark); mask.position.set(0, 0.04, 0.74); g.add(mask);
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.5, 8), yel); tank.rotation.x = Math.PI / 2; tank.position.set(0, 0.24, -0.02); g.add(tank);
-  const armL = new THREE.Group(); armL.position.set(-0.3, 0, 0.18);
-  const armR = new THREE.Group(); armR.position.set(0.3, 0, 0.18);
-  const arm = box(0.12, 0.12, 0.48, suit); arm.position.z = 0.2; armL.add(arm); armR.add(arm.clone());
-  g.add(armL); g.add(armR);
-  const legL = new THREE.Group(); legL.position.set(-0.12, 0, -0.42);
-  const legR = new THREE.Group(); legR.position.set(0.12, 0, -0.42);
-  const thigh = box(0.14, 0.14, 0.42, suit); thigh.position.z = -0.18;
-  legL.add(thigh); legR.add(thigh.clone());
-  const finL = box(0.26, 0.05, 0.32, finC); finL.position.set(0, 0, -0.46); legL.add(finL);
-  const finR = finL.clone(); legR.add(finR);
-  g.add(legL); g.add(legR);
-  return { g, armL, armR, legL, legR };
-}
-function diveEnsureWorld() {
-  if (DIVE.world) return;
-  const root = new THREE.Group(); root.visible = false; root.frustumCulled = false;
-  const rnd = diveRnd(11);
-  const geo = new THREE.PlaneGeometry(86, 86, 16, 16); geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, diveSandY(pos.getX(i), pos.getZ(i)) + 7.6);
-  geo.computeVertexNormals(); geo.computeBoundingSphere();
-  const sand = new THREE.Mesh(geo, mkMat({ color: 0xe4c98a })); sand.position.y = -7.6; sand.frustumCulled = false; root.add(sand);
-  const rim = new THREE.Mesh(new THREE.RingGeometry(40, 43, 28).rotateX(-Math.PI / 2), mkMat({ color: 0x2a211c })); rim.position.y = -7.35; root.add(rim);
-  const rockG = new THREE.DodecahedronGeometry(0.7, 0);
-  const nRock = settings.quality === 'low' ? 22 : 34;
-  const rocks = new THREE.InstancedMesh(rockG, mkMat({ color: 0x8a7360 }), nRock); rocks.frustumCulled = false;
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < nRock; i++) {
-    const a = rnd() * 6.28, r = i < 6 ? 4 + rnd() * 10 : 8 + rnd() * 32;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r + 8;
-    dummy.position.set(x, diveSandY(x, z) + 0.35, z);
-    dummy.scale.set(0.7 + rnd() * 1.3, 0.45 + rnd() * 0.7, 0.7 + rnd() * 1.2);
-    dummy.rotation.set(0, rnd() * 6, rnd() * 0.4);
-    dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix);
-  }
-  root.add(rocks);
-  DIVE.weeds = [];
-  const nWeed = settings.quality === 'low' ? 16 : 24;
-  for (let i = 0; i < nWeed; i++) {
-    const a = rnd() * 6.28, r = 3 + rnd() * 34, x = Math.cos(a) * r, z = Math.sin(a) * r + 6;
-    const w = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.6 + rnd() * 1.1, 5), mkMat({ color: i % 2 ? 0x2f8f48 : 0x3aaa55 }));
-    w.position.set(x, diveSandY(x, z) + 0.7, z); w.userData.base = w.rotation.z; root.add(w); DIVE.weeds.push(w);
-  }
-  DIVE.fish = [];
-  for (let i = 0; i < 6; i++) {
-    const f = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.55), mkMat({ color: i % 2 ? 0xf0a24a : 0xf4f1ea }));
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.18), mkMat({ color: 0x2a211c })); tail.position.z = -0.34;
-    f.add(body); f.add(tail); root.add(f);
-    DIVE.fish.push({ g: f, tail, a: rnd() * 6, r: 6 + rnd() * 18, y: -3.2 - rnd() * 2.4, sp: 0.35 + rnd() * 0.4 });
-  }
-  const nCaust = settings.quality === 'low' ? 5 : 8;
-  DIVE.caust = [];
-  for (let i = 0; i < nCaust; i++) {
-    const a = rnd() * 6.28, r = 4 + rnd() * 28, x = Math.cos(a) * r, z = Math.sin(a) * r + 10;
-    const c = new THREE.Mesh(new THREE.CircleGeometry(1.4 + rnd(), 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd8fff2, transparent: true, opacity: 0.22, depthWrite: false }));
-    c.position.set(x, diveSandY(x, z) + 0.2, z); root.add(c); DIVE.caust.push(c);
-  }
-  const surf = new THREE.Mesh(new THREE.CircleGeometry(72, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7ec8ea, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
-  surf.position.y = 0; root.add(surf);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.7, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-  ring.visible = false; ring.frustumCulled = false; root.add(ring); DIVE.splash = ring;
-  const bubG = new THREE.SphereGeometry(0.16, 6, 5);
-  const bubbles = new THREE.InstancedMesh(bubG, new THREE.MeshBasicMaterial({ color: 0xe8fff8, transparent: true, opacity: 0.7, depthWrite: false }), 12);
-  bubbles.instanceMatrix.setUsage(THREE.DynamicDrawUsage); bubbles.frustumCulled = false; root.add(bubbles);
-  const diver = makeDiver();
-  root.add(diver.g);
-  scene.add(root);
-  DIVE.world = root; DIVE.rig = diver.g; DIVE.diver = diver; DIVE.bubbles = bubbles; DIVE.bub = [];
-  for (let i = 0; i < 12; i++) DIVE.bub.push({ a: rnd() * 6, r: 0.3 + rnd(), y: rnd() * 2.4 });
-  DIVE.loot = [];
-  DIVE.fogA = new THREE.Color(0x1f8f90); DIVE.fogB = new THREE.Color(0x06343c);
-}
-function divePlaceLoot() {
-  const save = diveLoad();
-  if (save.found.length >= DIVE_LOOT.length) { save.found = []; save.seed = (save.seed + 5) % 997 || 5; save.week = Date.now(); diveSave(save); toast('Dno znowu kryje skarby.', 2200); }
-  const rnd = diveRnd(save.seed);
-  const found = new Set(save.found);
-  for (const old of DIVE.loot) DIVE.world.remove(old.mesh);
-  DIVE.loot = [];
-  for (const def of DIVE_LOOT) {
-    const mesh = new THREE.Group();
-    const body = new THREE.Mesh(def.id === 'skrzynia' || def.id === 'kotwica' ? new THREE.BoxGeometry(0.7, 0.45, 0.5) : new THREE.SphereGeometry(0.28, 8, 6), mkMat({ color: def.pay > 140 ? 0xe2a122 : 0xf4f1ea, emissive: 0xf6c431, emissiveIntensity: 0.35 }));
-    mesh.add(body);
-    const x = def.dx + (rnd() - 0.5) * 5, z = def.dz + (rnd() - 0.5) * 5;
-    mesh.position.set(x, diveSandY(x, z) + 0.35, z);
-    mesh.visible = !found.has(def.id);
-    DIVE.world.add(mesh);
-    DIVE.loot.push({ ...def, x, z, mesh, got: found.has(def.id) });
-  }
-}
-function diveStart() {
-  diveEnsureWorld();
-  divePlaceLoot();
-  DIVE.on = true; G.diving = true; DIVE.bag = []; DIVE.o2 = DIVE_O2; DIVE.t = 0; DIVE.pitch = -0.2; DIVE.vy = 0; DIVE.surf = false;
-  DIVE.x = DIVE_RENT.x; DIVE.y = -4.2; DIVE.z = DIVE_RENT.z + 8;
-  DIVE.world.position.set(DIVE_RENT.x, 0, DIVE_RENT.z);
-  DIVE.world.visible = true;
-  player.mesh.visible = false;
-  DIVE.hid = cars.filter((c) => c.g.visible).map((c) => c);
-  if (W.chunkGroup) W.chunkGroup.visible = false;
-  if (W.treeGroup) W.treeGroup.visible = false;
-  if (W.ground) W.ground.visible = false;
-  if (DIVE.booth) DIVE.booth.visible = false;
-  if (typeof sky !== 'undefined' && sky) sky.visible = false;
-  for (const c of cars) c.g.visible = false;
-  if (TR && TR.pedMesh) TR.pedMesh.visible = false;
-  scene.fog = new THREE.Fog(0x14686c, 5, settings.quality === 'low' ? 28 : 42);
-  DIVE.bg = scene.background; scene.background = scene.fog.color;
-  $('touch').classList.add('dive');
-  $('street').style.visibility = 'hidden';
-  const mh = $('mhud'); DIVE.mhudOn = mh && !mh.classList.contains('hidden'); if (mh) mh.classList.add('hidden');
-  DIVE.hud.classList.remove('hidden');
-  if (document.pointerLockElement) document.exitPointerLock();
-  toast('Na powierzchni łapiesz oddech. Skarby oddajesz przy budce.', 2600);
-  diveHud();
-}
-function diveHud() {
-  const air = $('diveAir'); if (air) air.style.width = Math.max(0, DIVE.o2 / DIVE_O2 * 100) + '%';
-  const n = diveLoad().found.length + DIVE.bag.length;
-  const el = $('diveLoot'); if (el) el.textContent = 'Skarby: ' + n + '/' + DIVE_LOOT.length;
-}
-function diveTryExit() {
-  if (!diveNearRent()) { toast('Wypłyń przy wypożyczalni, żeby oddać skarby.', 1800); return true; }
-  diveBank();
-  diveStop();
-  return true;
-}
-function diveBank() {
-  if (!DIVE.bag.length) { toast('Nic nie wyłowiłeś.', 1400); return; }
-  const save = diveLoad();
-  let pay = 0;
-  for (const id of DIVE.bag) {
-    if (!save.found.includes(id)) save.found.push(id);
-    const def = DIVE_LOOT.find((q) => q.id === id);
-    if (def) pay += def.pay;
-  }
-  save.week = save.week || Date.now();
-  diveSave(save);
-  DIVE.bag = [];
-  if (pay) addMoney(pay, 'skarby z jeziora');
-  toast('Kasa za skarby: +' + pay + ' zł', 2200);
-}
-function diveFail() {
-  if (DIVE.fading) return;
-  DIVE.fading = true; DIVE.bag = [];
-  let el = $('diveFade');
-  if (!el) { el = document.createElement('div'); el.id = 'diveFade'; document.body.appendChild(el); }
-  el.textContent = 'Zabrakło powietrza! Skarby zostały na dnie.';
-  el.classList.add('on');
-  setTimeout(() => { diveStop(); el.classList.remove('on'); DIVE.fading = false; }, 700);
-}
-function diveStop() {
-  DIVE.on = false; G.diving = false;
-  if (DIVE.world) DIVE.world.visible = false;
-  const x = DIVE_RENT.x + 2.4, z = DIVE_RENT.z - 2.6;
-  player.x = x; player.z = z; player.y = groundH(x, z); player.vy = 0; player.onGround = true; player.h = Math.PI; player.speed = 0;
-  player.mesh.visible = true; player.mesh.rotation.set(0, player.h, 0); player.mesh.position.set(x, player.y, z);
-  G.mode = 'foot'; G.yaw = player.h; G.pitch = -0.22;
-  if (W.chunkGroup) W.chunkGroup.visible = true;
-  if (W.treeGroup) W.treeGroup.visible = true;
-  if (W.ground) W.ground.visible = true;
-  if (DIVE.booth) DIVE.booth.visible = true;
-  if (typeof sky !== 'undefined' && sky) sky.visible = true;
-  $('street').style.visibility = '';
-  const mh = $('mhud'); if (mh && DIVE.mhudOn) mh.classList.remove('hidden');
-  if (TR && TR.pedMesh) TR.pedMesh.visible = true;
-  for (const c of DIVE.hid || []) if (c.g) c.g.visible = true;
-  DIVE.hid = [];
-  scene.background = DIVE.bg || null;
-  if (typeof applyFog === 'function') applyFog();
-  $('touch').classList.remove('dive');
-  DIVE.hud.classList.add('hidden');
-  updateVisibility(true);
-}
-function updateDive(dt) {
-  if (!DIVE.on || G.paused) return;
-  const { f, s } = inputAxes();
-  const run = G.keys.has('ShiftLeft') || G.keys.has('ShiftRight') || G.touch.run;
-  const spd = (run ? 6.2 : 4.2) * Math.min(1, Math.hypot(f, s) || (f || s ? 1 : 0));
-  let mx = 0, mz = 0;
-  if (Math.abs(f) + Math.abs(s) > 0.08) {
-    const yaw = G.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
-    mx = fx * f + rx * s; mz = fz * f + rz * s;
-    const ml = Math.hypot(mx, mz) || 1; mx = mx / ml * spd; mz = mz / ml * spd;
-    const th = Math.atan2(mx, mz); let dh = th - player.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); player.h += dh * Math.min(1, dt * 8);
-  }
-  const up = G.keys.has('Space') || G.touch.diveUp;
-  const down = G.keys.has('KeyC') || G.touch.diveDown;
-  let vy = 0;
-  if (up && !down) vy = 3;
-  else if (down && !up) vy = -3;
-  DIVE.vy = vy;
-  DIVE.x += mx * dt; DIVE.z += mz * dt; DIVE.y += vy * dt;
-  const rr = Math.hypot(DIVE.x - DIVE_RENT.x, DIVE.z - DIVE_RENT.z);
-  if (rr > 70) { const k = 70 / rr; DIVE.x = DIVE_RENT.x + (DIVE.x - DIVE_RENT.x) * k; DIVE.z = DIVE_RENT.z + (DIVE.z - DIVE_RENT.z) * k; }
-  DIVE.y = Math.max(DIVE_FLOOR, Math.min(DIVE_FLOAT, DIVE.y));
-  const surf = DIVE.y > DIVE_LINE;
-  if (surf && !down) DIVE.y += (DIVE_FLOAT - DIVE.y) * Math.min(1, dt * 6);
-  player.x = DIVE.x; player.z = DIVE.z;
-  if (surf) DIVE.o2 = Math.min(DIVE_O2, DIVE.o2 + dt * (DIVE_O2 / 2.5));
-  else DIVE.o2 -= dt * (run && spd > 1 ? 1.35 : 1);
-  if (DIVE.o2 <= 0) { diveFail(); return; }
-  if (surf !== DIVE.surf) {
-    DIVE.surf = surf;
-    if (surf) diveBreakSurface();
-    else diveSubmerge();
-  }
-  if (DIVE.splash && DIVE.splash.visible) {
-    DIVE.splashT = (DIVE.splashT || 0) + dt;
-    const k = DIVE.splashT / 0.55;
-    DIVE.splash.scale.setScalar(1 + k * 4);
-    DIVE.splash.material.opacity = Math.max(0, 0.85 * (1 - k));
-    if (k >= 1) DIVE.splash.visible = false;
-  }
-  const bob = (spd < 0.4 ? Math.sin(DIVE.t * 1.6) * 0.08 : 0);
-  DIVE.rig.position.set(DIVE.x - DIVE_RENT.x, DIVE.y + bob, DIVE.z - DIVE_RENT.z);
-  DIVE.rig.rotation.y = player.h;
-  const kick = Math.sin(DIVE.t * (spd > 0.4 || surf ? 8 : 2.2)) * ((spd > 0.4 || surf) ? 0.7 : 0.18);
-  const dv = DIVE.diver;
-  if (dv) { dv.legL.rotation.x = kick; dv.legR.rotation.x = -kick; dv.armL.rotation.x = -kick * 0.6; dv.armR.rotation.x = kick * 0.6; dv.g.rotation.x = surf ? -1.15 : -DIVE.vy * 0.08; }
-  DIVE.t += dt;
-  if (DIVE.weeds) for (let i = 0; i < DIVE.weeds.length; i++) DIVE.weeds[i].rotation.z = Math.sin(DIVE.t * 1.4 + i) * 0.28;
-  if (DIVE.fish) for (const f of DIVE.fish) {
-    f.a += dt * f.sp; f.g.position.set(Math.cos(f.a) * f.r, f.y, Math.sin(f.a) * f.r + 12); f.g.rotation.y = -f.a + Math.PI / 2;
-    if (f.tail) f.tail.rotation.y = Math.sin(DIVE.t * 8 + f.a) * 0.5;
-  }
-  if (DIVE.caust) for (let i = 0; i < DIVE.caust.length; i++) DIVE.caust[i].material.opacity = 0.12 + Math.abs(Math.sin(DIVE.t * 1.3 + i)) * 0.2;
-  if (!surf) {
-    const depth = Math.min(1, Math.max(0, (-DIVE.y) / 7));
-    if (scene.fog && DIVE.fogA) { scene.fog.color.copy(DIVE.fogA).lerp(DIVE.fogB, depth); if (scene.background && scene.background.isColor) scene.background.copy(scene.fog.color); }
-  }
-  $('touch').classList.toggle('dive-exit', diveNearRent());
-  let near = null, nd = 1e9;
-  for (const item of DIVE.loot) {
-    if (item.got) continue;
-    item.mesh.rotation.y += dt;
-    const gy = diveSandY(item.x, item.z) + 0.35 + Math.sin(DIVE.t * 2 + item.x) * 0.12;
-    item.mesh.position.y = gy;
-    if (item.mesh.children[0] && item.mesh.children[0].material) item.mesh.children[0].material.emissiveIntensity = 0.45 + Math.sin(DIVE.t * 5 + item.z) * 0.35;
-    const d = Math.hypot(DIVE.x - (DIVE_RENT.x + item.x), DIVE.z - (DIVE_RENT.z + item.z));
-    if (d < nd) { nd = d; near = item; }
-    if (d < 2.4 && Math.abs(DIVE.y - gy) < 2.2) {
-      item.got = true; item.mesh.visible = false; DIVE.bag.push(item.id);
-      divePop('+' + item.pay + ' zł');
-      if (typeof sfxCoin === 'function') sfxCoin();
-      if (typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks) {
-        for (let k = 0; k < 8; k++) { const a = Math.random() * 6.28; emitPart(DRV.sparks, DIVE.x, DIVE.y, DIVE.z, Math.cos(a) * 2, 1.5, Math.sin(a) * 2, 0.35, 0.2, 0.05, '#ffe14a', 1, 4, 1); }
-      }
-      toast(item.name, 1200);
-    }
-  }
-  const arrow = $('diveArrow'), dist = $('diveDist');
-  if (arrow && surf && DIVE.bag.length) {
-    const ang = Math.atan2(DIVE_RENT.x - DIVE.x, DIVE_RENT.z - DIVE.z) - player.h;
-    arrow.style.transform = 'rotate(' + ang + 'rad)';
-    if (dist) dist.textContent = 'Płyń do budki po kasę';
-  } else if (arrow && near) {
-    const ang = Math.atan2((DIVE_RENT.x + near.x) - DIVE.x, (DIVE_RENT.z + near.z) - DIVE.z) - player.h;
-    arrow.style.transform = 'rotate(' + ang + 'rad)';
-    if (dist) dist.textContent = Math.round(nd) + ' m';
-  }
-  const dummy = DIVE._d || (DIVE._d = new THREE.Object3D());
-  for (let i = 0; i < DIVE.bub.length; i++) {
-    const b = DIVE.bub[i]; b.y += dt * (0.7 + (i % 3) * 0.2); if (b.y > 3.2) b.y = 0;
-    const lx = DIVE.x - DIVE_RENT.x, lz = DIVE.z - DIVE_RENT.z;
-    dummy.position.set(lx + Math.cos(b.a) * b.r, Math.min(-0.2, DIVE.y + 0.3 + b.y), lz + Math.sin(b.a) * b.r);
-    dummy.scale.setScalar(0.7 + b.y * 0.15);
-    dummy.updateMatrix(); DIVE.bubbles.setMatrixAt(i, dummy.matrix);
-  }
-  DIVE.bubbles.instanceMatrix.needsUpdate = true;
-  diveHud();
-}
-function diveBreakSurface() {
-  if (typeof sky !== 'undefined' && sky) sky.visible = true;
-  scene.fog = new THREE.Fog(0xb7e4f2, 14, 78);
-  scene.background = DIVE.bg || new THREE.Color(0x8ec8ee);
-  if (DIVE.splash) {
-    DIVE.splash.visible = true; DIVE.splashT = 0; DIVE.splash.material.opacity = 0.85; DIVE.splash.scale.setScalar(1);
-    DIVE.splash.position.set(DIVE.x - DIVE_RENT.x, 0.04, DIVE.z - DIVE_RENT.z);
-  }
-  divePop('Wdech!');
-  sfxBreath();
-}
-function diveSubmerge() {
-  if (typeof sky !== 'undefined' && sky) sky.visible = false;
-  scene.fog = new THREE.Fog(0x14686c, 5, settings.quality === 'low' ? 28 : 42);
-  scene.background = scene.fog.color;
-}
-function sfxBreath() {
-  const ac = typeof audioCtx === 'function' ? audioCtx() : null; if (!ac) return;
-  const t = ac.currentTime, vol = typeof sfxVol === 'function' ? sfxVol() : 0.7;
-  const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 0.45);
-  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.7;
-  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12 * vol, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-  n.connect(bp); bp.connect(g); g.connect(ac.destination); n.start(t); n.stop(t + 0.45);
-}
-function divePop(text) {
-  const el = document.createElement('div'); el.className = 'divePop'; el.textContent = text; document.body.appendChild(el);
-  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
-}
-function diveCamera() {
-  const dist = 4.8;
-  const px = DIVE.x - Math.sin(G.yaw) * dist, pz = DIVE.z - Math.cos(G.yaw) * dist;
-  if (DIVE.surf) {
-    camera.position.set(px, 1.85, pz);
-    camera.lookAt(DIVE.x + Math.sin(G.yaw) * 7, 0.45, DIVE.z + Math.cos(G.yaw) * 7);
-    return;
-  }
-  const aim = (DIVE.vy || 0) * 0.35;
-  DIVE.pitch = (DIVE.pitch || 0) + (aim - (DIVE.pitch || 0)) * 0.12;
-  camera.position.set(px, DIVE.y + 1.35, pz);
-  camera.lookAt(DIVE.x + Math.sin(G.yaw) * 3, DIVE.y + 0.2 + DIVE.pitch * 3, DIVE.z + Math.cos(G.yaw) * 3);
-}
-
 // ======================= OSIĄGNIĘCIA I PROFIL GRACZA =======================
 function achSideTotal() { return MIS.list.filter((m) => m.side).length; }
 function achSideCount() { return MIS.list.filter((m) => m.side && (SAVE.claimed[m.id] || m.done)).length; }
@@ -8045,10 +7618,10 @@ function checkAchievements() {
   if (!fresh.length) return;
   saveGame();
   if (typeof renderAch === 'function' && $('achBox') && !$('achBox').classList.contains('hidden')) renderAch();
-  if (!quiet) {
+    if (!quiet) {
     const names = fresh.map((d) => d.ic + ' ' + d.n).join(', ');
-    if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 3200);
-    else toast('🏆 Osiągnięcie: ' + names, 3200);
+    if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 2800);
+    else toast('🏆 Osiągnięcie: ' + names, 2800);
   }
 }
 function renderAch() {
@@ -8424,7 +7997,7 @@ function padPoll(rawDt) {
     }
   } else {
     // zwykła gra: te same klawisze co na komputerze
-    if (b(0)) want.add('Space');                    // ✕ skok / hamulec ręczny (drift) / nurkuj w górę
+    if (b(0)) want.add('Space');                    // ✕ skok / hamulec ręczny (drift)
     if (b(1) || b(10)) want.add('ShiftLeft');       // ○ lub L3: bieg / nitro
     if (b(2)) want.add('KeyJ');                     // □ dziennik misji
     if (b(3)) want.add('KeyE');                     // △ wsiądź / wysiądź / akcja
@@ -8432,8 +8005,6 @@ function padPoll(rawDt) {
     if (b(8)) want.add('KeyM');                     // Select: mapa
     if (b(9)) want.add('Escape');                   // Start: pauza
     if (b(11)) want.add('KeyC');                    // R3: kamera (zbliżenie)
-    if (G.diving && P.lt > 0.3) want.add('KeyC');   // pod wodą L2 = w dół
-    if (G.diving && P.rt > 0.3) want.add('Space');  // pod wodą R2 = w górę
     // prawa gałka: kamera
     if (G.started && !G.paused && (rx || ry)) {
       const cx = rx * Math.abs(rx), cy = ry * Math.abs(ry);
@@ -8449,10 +8020,289 @@ addEventListener('gamepaddisconnected', () => { if (G.pad.on && !padPick()) padS
 addEventListener('blur', () => { PADS.keys.clear(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) PADS.keys.clear(); });
 
+// BOAT-RACE
+// Wyścig motorówek po jeziorze: łódź tylko na wodzie, boje, dwaj rywale.
+// Bez świata pod wodą. Kamera pościgowa. Własne proste bryły.
+const BOAT_JETTY = { x: -1792, z: 2364 };
+const BOAT_START = { x: -1792, z: 2488, h: 0 };
+const BOAT_BUOYS = [[-1860, 2700], [-2200, 3080], [-1860, 3460], [-1520, 3080]];
+const BOAT_LAPS = 2;
+const BOAT = { on: false, x: BOAT_START.x, z: BOAT_START.z, h: 0, v: 0, y: 0.35, lap: 0, i: 0, t0: 0, done: false, beach: 0, mesh: null, rivals: [], buoys: [], hud: null, audit: null };
+
+function boatWet(x, z) {
+  if (typeof waterAt !== 'function') return false;
+  const w = waterAt(x, z);
+  return w === 'deep' || w === 'shallow';
+}
+function boatAudit() {
+  const bad = [];
+  for (let i = 0; i < BOAT_BUOYS.length; i++) {
+    const [x, z] = BOAT_BUOYS[i];
+    if (!boatWet(x, z)) bad.push({ i, x, z, why: 'sucha' });
+    const n = BOAT_BUOYS[(i + 1) % BOAT_BUOYS.length];
+    const L = Math.hypot(n[0] - x, n[1] - z), steps = Math.max(1, Math.ceil(L / 24));
+    for (let s = 1; s < steps; s++) {
+      const px = x + (n[0] - x) * (s / steps), pz = z + (n[1] - z) * (s / steps);
+      if (!boatWet(px, pz)) { bad.push({ i, x: Math.round(px), z: Math.round(pz), why: 'przerwa' }); break; }
+    }
+  }
+  if (!boatWet(BOAT_START.x, BOAT_START.z)) bad.push({ i: 'start', x: BOAT_START.x, z: BOAT_START.z, why: 'start' });
+  BOAT.audit = { ok: bad.length === 0, bad, n: BOAT_BUOYS.length };
+  if (bad.length) console.warn('BOAT-RACE', bad); else console.log('BOAT-RACE ok', BOAT_BUOYS.length);
+  return BOAT.audit;
+}
+// Miękka piana: wspólna tekstura, pula bez alokacji na klatkę.
+const FOAM_N = 120;
+const FOAM = { i: 0, parts: null, mesh: null, dummy: null, last: null };
+function initFoam() {
+  const c = document.createElement('canvas'); c.width = c.height = 48;
+  const ctx = c.getContext('2d');
+  const grd = ctx.createRadialGradient(24, 24, 1, 24, 24, 23);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.4, 'rgba(255,255,255,0.5)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grd; ctx.fillRect(0, 0, 48, 48);
+  const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+  const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.85 });
+  FOAM.mesh = new THREE.InstancedMesh(geo, mat, FOAM_N);
+  FOAM.mesh.frustumCulled = false; FOAM.mesh.castShadow = false; scene.add(FOAM.mesh);
+  FOAM.dummy = new THREE.Object3D();
+  FOAM.parts = [];
+  for (let i = 0; i < FOAM_N; i++) FOAM.parts.push({ x: 0, z: 0, s0: 0.4, life: 0, max: 1, vx: 0, vz: 0, on: 0 });
+  FOAM.last = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }];
+  const z = new THREE.Matrix4().makeScale(0.001, 0.001, 0.001);
+  for (let i = 0; i < FOAM_N; i++) FOAM.mesh.setMatrixAt(i, z);
+}
+function foamPuff(x, z, size, life, vx, vz) {
+  if (!FOAM.parts) return;
+  const p = FOAM.parts[FOAM.i]; FOAM.i = (FOAM.i + 1) % FOAM_N;
+  p.x = x; p.z = z; p.s0 = size; p.life = life; p.max = life; p.vx = vx || 0; p.vz = vz || 0; p.on = 1;
+}
+function foamTick(dt) {
+  if (!FOAM.mesh) return;
+  const d = FOAM.dummy;
+  for (let i = 0; i < FOAM_N; i++) {
+    const p = FOAM.parts[i];
+    if (p.on) { p.life -= dt; p.x += p.vx * dt; p.z += p.vz * dt; if (p.life <= 0) p.on = 0; }
+    const k = p.on ? p.life / p.max : 0;
+    const sc = p.on ? p.s0 * (0.4 + (1 - k) * 1.15) * Math.max(k, 0.02) : 0.001;
+    d.position.set(p.x, 0.14, p.z); d.scale.set(sc, 1, sc * 0.7); d.rotation.set(0, 0, 0); d.updateMatrix();
+    FOAM.mesh.setMatrixAt(i, d.matrix);
+  }
+  FOAM.mesh.instanceMatrix.needsUpdate = true;
+}
+function boatFoam(slot, x, z, h, v) {
+  if (v < 3.5 || !FOAM.last) return;
+  const L = FOAM.last[slot];
+  if (Math.hypot(x - L.x, z - L.z) < 1.25) return;
+  L.x = x; L.z = z;
+  const fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
+  const bx = x - fx * 2.1, bz = z - fz * 2.1;
+  foamPuff(bx, bz, 1.15, 1.25, -fx * 0.3, -fz * 0.3);
+  foamPuff(bx + rx * 0.55, bz + rz * 0.55, 1.45, 1.35, rx * 1.05, rz * 1.05);
+  foamPuff(bx - rx * 0.55, bz - rz * 0.55, 1.45, 1.35, -rx * 1.05, -rz * 1.05);
+  if (v > 9 && slot === 0) foamPuff(x + fx * 2.5, z + fz * 2.5, 0.7, 0.45, fx * 1.2, fz * 1.2);
+}
+function boatHull(color) {
+  const g = new THREE.Group();
+  const hull = mkMat({ color }); const dark = mkMat({ color: 0x241c16 }); const glass = mkMat({ color: 0xd7f4ff }); const stripe = mkMat({ color: 0xfff4d2 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 4.2), hull); body.position.y = 0.38; g.add(body);
+  const bow = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.38, 1.35), hull); bow.position.set(0, 0.52, 2.45); g.add(bow);
+  const tip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 0.7), hull); tip.position.set(0, 0.62, 3.2); g.add(tip);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.12, 4.3), stripe); band.position.y = 0.62; g.add(band);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.62, 1.25), glass); cab.position.set(0, 0.95, 0.15); g.add(cab);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 1.3), dark); frame.position.set(0, 0.68, 0.15); g.add(frame);
+  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.55), dark); motor.position.set(0, 0.55, -2.25); g.add(motor);
+  const prop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.32), stripe); prop.position.set(0, 0.28, -2.55); g.add(prop);
+  g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+  return g;
+}
+function boatBuoy(n, last) {
+  const g = new THREE.Group();
+  const col = last ? 0x3ddc6a : 0xff9a1f;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 5.2, 5), mkMat({ color: 0xf7f7f2 })); pole.position.y = 2.6; g.add(pole);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(2.1, 8, 6), mkMat({ color: col })); ball.position.y = 4.2; g.add(ball);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.28, 6, 16), new THREE.MeshBasicMaterial({ color: col })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.4; g.add(ring);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#241c16'; ctx.fillRect(8, 8, 112, 112); ctx.fillStyle = '#fff'; ctx.font = '800 84px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), 64, 70);
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  num.position.y = 7.4; g.add(num); g.userData.num = num;
+  return g;
+}
+function initBoat() {
+  const jet = new THREE.Group();
+  const wood = mkMat({ color: 0xc9843a }), post = mkMat({ color: 0x2a211c });
+  for (let i = 0; i < 6; i++) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 1.3), wood);
+    p.position.set(0, 0.35, i * 1.15); jet.add(p);
+  }
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.7, 0.16), post);
+    c.position.set(s * 1.05, 0.15, 0.4 + i * 1.7); jet.add(c);
+  }
+  jet.position.set(BOAT_JETTY.x, 0, BOAT_JETTY.z); scene.add(jet); BOAT.jetty = jet;
+  BOAT.mesh = boatHull(0xf0c431); scene.add(BOAT.mesh);
+  const cols = [0xe8503a, 0x3d8fe0];
+  BOAT.rivals = [0, 1].map((k) => {
+    const mesh = boatHull(cols[k]); scene.add(mesh);
+    return { mesh, x: BOAT_START.x, z: BOAT_START.z, h: 0, v: 0, i: 0, lap: 0, done: false, time: 0, side: k ? 4 : -4, rate: k ? 1.12 : 0.94 };
+  });
+  BOAT.buoys = BOAT_BUOYS.map(([x, z], i) => {
+    const m = boatBuoy(i + 1, i === BOAT_BUOYS.length - 1);
+    m.position.set(x, 0, z); scene.add(m); return { m, x, z };
+  });
+  const hud = document.createElement('div'); hud.id = 'boatHud'; hud.className = 'hidden'; document.body.appendChild(hud); BOAT.hud = hud;
+  initFoam();
+  if (W.travel && !W.travel.some((t) => String(t[0]).includes('motorówek'))) W.travel.splice(2, 0, ['Wyścig motorówek', BOAT_JETTY.x, BOAT_JETTY.z]);
+  boatPark();
+  boatAudit();
+  window.__boat = BOAT;
+}
+function boatPark() {
+  BOAT.x = BOAT_START.x; BOAT.z = BOAT_START.z; BOAT.h = BOAT_START.h; BOAT.v = 0; BOAT.y = 0.32;
+  BOAT.mesh.position.set(BOAT.x, BOAT.y, BOAT.z); BOAT.mesh.rotation.y = BOAT.h;
+  BOAT.rivals.forEach((r, k) => {
+    r.x = BOAT_START.x + (k ? 4 : -4); r.z = BOAT_START.z + (k ? 3 : -2); r.h = 0; r.v = 0; r.i = 0; r.lap = 0; r.done = false; r.time = 0;
+    r.mesh.position.set(r.x, 0.3, r.z); r.mesh.rotation.y = r.h;
+  });
+}
+function boatNear() { return G.mode === 'foot' && Math.hypot(player.x - BOAT_JETTY.x, player.z - BOAT_JETTY.z) < 6; }
+function boatHint() {
+  if (G.mode === 'boat') return (padOn() ? '△' : isTouch ? 'Wyjdź' : 'E') + ': zejdź na pomost';
+  if (!boatNear()) return '';
+  return (padOn() ? '△' : isTouch ? 'Dotknij' : 'E') + ': wyścig motorówek';
+}
+function boatAction() {
+  if (G.mode !== 'foot' || !boatNear()) return false;
+  boatStart();
+  return true;
+}
+function boatStart() {
+  BOAT.on = true; BOAT.done = false; BOAT.lap = 0; BOAT.i = 0; BOAT.t0 = performance.now(); BOAT.beach = 0;
+  boatPark();
+  G.mode = 'boat'; player.mesh.visible = false;
+  $('touch').classList.add('incar'); $('speedo').classList.add('hidden');
+  BOAT.hud.classList.remove('hidden');
+  if (typeof hideNewsToast === 'function') hideNewsToast();
+  toast('Wyścig motorówek. Dwa okrążenia. △ albo Wyjdź wraca na pomost.', 2400);
+}
+function boatExit() {
+  BOAT.on = false;
+  const x = BOAT_JETTY.x + 3, z = BOAT_JETTY.z - 2;
+  player.x = x; player.z = z; player.y = groundH(x, z); player.h = 0; player.vy = 0; player.onGround = true;
+  player.mesh.visible = true; player.mesh.position.set(x, player.y, z); player.mesh.rotation.set(0, 0, 0);
+  G.mode = 'foot'; G.yaw = 0; G.pitch = -0.22;
+  $('touch').classList.remove('incar');
+  BOAT.hud.classList.add('hidden');
+  boatPark();
+  toast('Jesteś na pomoście.', 1400);
+  return true;
+}
+function boatHud() {
+  if (!BOAT.hud) return;
+  if (!BOAT.on) { BOAT.hud.classList.add('hidden'); return; }
+  const t = BOAT.t0 ? (performance.now() - BOAT.t0) / 1000 : 0;
+  const m = Math.floor(t / 60), s = (t - m * 60).toFixed(1).padStart(4, '0');
+  const prog = (lap, i, x, z) => { const b = BOAT_BUOYS[i], p = BOAT_BUOYS[(i + BOAT_BUOYS.length - 1) % BOAT_BUOYS.length]; const seg = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1; return lap * BOAT_BUOYS.length + i + (1 - Math.min(1, Math.hypot(x - b[0], z - b[1]) / seg)); };
+  const mine = prog(BOAT.lap, BOAT.i, BOAT.x, BOAT.z);
+  const place = 1 + BOAT.rivals.filter((r) => prog(r.lap, r.i, r.x, r.z) > mine).length;
+  BOAT.hud.textContent = 'Miejsce ' + place + '/3 · okrążenie ' + Math.min(BOAT_LAPS, BOAT.lap + 1) + '/' + BOAT_LAPS + ' · ' + m + ':' + s;
+}
+function boatFinish() {
+  if (BOAT.done) return;
+  BOAT.done = true;
+  const my = (performance.now() - BOAT.t0) / 1000;
+  const ahead = BOAT.rivals.filter((r) => r.done && r.time < my).length;
+  const place = ahead + 1;
+  const pay = place === 1 ? 400 : place === 2 ? 180 : 60;
+  if (!SAVE.best) SAVE.best = {};
+  const prev = SAVE.best.boat;
+  if (prev == null || my < prev) SAVE.best.boat = +my.toFixed(2);
+  addMoney(pay, 'motorówki');
+  const label = place === 1 ? '1. MIEJSCE' : place === 2 ? '2. MIEJSCE' : '3. MIEJSCE';
+  banner(label + '\n' + my.toFixed(1).replace('.', ',') + ' s  +' + pay + ' zł', place === 1 ? 'pass' : 'go', 3200);
+  if (typeof checkAchievements === 'function') checkAchievements();
+}
+function boatSteer(me, tx, tz, dt, turn) {
+  const want = Math.atan2(tx - me.x, tz - me.z);
+  let dh = want - me.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+  me.h += clamp(dh, -turn, turn);
+}
+function boatMove(me, dt, accel) {
+  me.v = Math.max(0, Math.min(16, me.v + accel));
+  const nx = me.x + Math.sin(me.h) * me.v * dt, nz = me.z + Math.cos(me.h) * me.v * dt;
+  if (boatWet(nx, nz)) { me.x = nx; me.z = nz; return true; }
+  me.v *= 0.4; return false;
+}
+function updateBoat(dt) {
+  if (!BOAT.on) return;
+  const { f, s } = inputAxes();
+  let thr = f;
+  if (G.pad && G.pad.on) thr = G.pad.rt > 0 ? G.pad.rt : G.pad.lt > 0 ? -0.4 : thr;
+  if (G.touch.gas) thr = 1; if (G.touch.brake) thr = -0.6;
+  let steer = s;
+  if (G.pad && G.pad.on && G.pad.jx) steer = G.pad.jx;
+  if (G.touch.jon) steer = G.touch.jx;
+  BOAT.h += -steer * dt * 1.5;
+  const acc = (thr > 0 ? 10 * thr : -7) * dt - BOAT.v * 0.35 * dt;
+  const wet = boatMove(BOAT, dt, acc);
+  if (!wet) { BOAT.beach += dt; if (BOAT.beach > 1.1) { toast('Za blisko brzegu. Wracasz na pomost.', 1800); boatExit(); return; } }
+  else BOAT.beach = 0;
+  BOAT.y = 0.34 + Math.sin(performance.now() * 0.004) * 0.06;
+  BOAT.mesh.position.set(BOAT.x, BOAT.y, BOAT.z); BOAT.mesh.rotation.y = BOAT.h; BOAT.mesh.rotation.z = -steer * 0.12;
+  player.x = BOAT.x; player.z = BOAT.z;
+  boatFoam(0, BOAT.x, BOAT.z, BOAT.h, BOAT.v);
+  BOAT.rivals.forEach((r, k) => boatFoam(k + 1, r.x, r.z, r.h, r.v));
+  if (!BOAT.done) {
+    const b = BOAT_BUOYS[BOAT.i];
+    if (Math.hypot(BOAT.x - b[0], BOAT.z - b[1]) < 16) {
+      BOAT.i++;
+      if (BOAT.i >= BOAT_BUOYS.length) { BOAT.i = 0; BOAT.lap++; toast('Okrążenie ' + BOAT.lap + '/' + BOAT_LAPS, 1000); if (BOAT.lap >= BOAT_LAPS) boatFinish(); }
+    }
+  }
+  for (const r of BOAT.rivals) {
+    if (r.done) continue;
+    const b = BOAT_BUOYS[r.i];
+    const side = r.side;
+    boatSteer(r, b[0] + Math.cos(r.h) * side * 0.15, b[1], dt, 1.15 * dt);
+    boatMove(r, dt, ((r.rate > 1 ? 17.2 : 13.5) - r.v) * dt);
+    r.mesh.position.set(r.x, 0.32 + Math.sin(performance.now() * 0.003 + r.side) * 0.05, r.z);
+    r.mesh.rotation.y = r.h;
+    if (Math.hypot(r.x - b[0], r.z - b[1]) < 18) {
+      r.i++; if (r.i >= BOAT_BUOYS.length) { r.i = 0; r.lap++; if (r.lap >= BOAT_LAPS) { r.done = true; r.time = (performance.now() - BOAT.t0) / 1000; } }
+    }
+  }
+  for (const b of BOAT.buoys) { if (b.m.userData.num) b.m.userData.num.lookAt(camera.position); }
+  boatHud();
+}
+function boatJournalCard() {
+  const card = document.createElement('div'); card.className = 'jCard';
+  const h = document.createElement('b'); h.textContent = 'Wyścig motorówek'; card.appendChild(h);
+  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = 'Pomost na Jeziorze Tarnobrzeskim'; card.appendChild(who);
+  const best = SAVE.best && SAVE.best.boat;
+  const rec = document.createElement('div'); rec.className = 'jPay'; rec.textContent = best ? 'Rekord ' + best.toFixed(1).replace('.', ',') + ' s' : 'Jeszcze bez rekordu'; card.appendChild(rec);
+  const p = document.createElement('p'); p.textContent = 'Dwa okrążenia wokół boi. Łódź zostaje na wodzie. Zejście albo wyjazd na brzeg wraca na pomost.'; card.appendChild(p);
+  const btns = document.createElement('div'); btns.className = 'jBtns';
+  const gps = document.createElement('button'); gps.type = 'button'; gps.textContent = 'GPS';
+  gps.onclick = () => { navSet(BOAT_JETTY.x, BOAT_JETTY.z, 'Wyścig motorówek', { src: 'place' }); closeJournal(); toast('GPS: Wyścig motorówek', 1400); };
+  btns.appendChild(gps); card.appendChild(btns);
+  return card;
+}
+function drawBoatMinimap(g, sc) {
+  g.save(); g.translate(BOAT_JETTY.x, BOAT_JETTY.z);
+  g.fillStyle = '#1a8a9a'; g.strokeStyle = '#2a211c'; g.lineWidth = 2 / sc;
+  g.beginPath(); g.moveTo(0, -8 / sc); g.lineTo(6 / sc, 6 / sc); g.lineTo(-6 / sc, 6 / sc); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+  if (!BOAT.buoys) return;
+  g.strokeStyle = '#ffb020'; g.lineWidth = 2 / sc;
+  for (const b of BOAT.buoys) { g.beginPath(); g.arc(b.x, b.z, 6 / sc, 0, 7); g.stroke(); }
+}
+
 
 // ======================= HUD =======================
 function updateStreet() {
-  const x = G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'car' ? activeCar.z : player.z;
+  const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   let best = null, bd = 40; const s = W.roadGrid.s;
   W.roadGrid.query(x, z, 40, (i) => {
     const r = W.roads[W.roadGrid.meta[i]]; if (!r.name) return;
@@ -8489,7 +8339,7 @@ function initMinimap() {
   for (const b of W.buildings) { const x = bb(b.ring); add(...x, { t: 3, p: b.ring }); }
 }
 function drawMinimap() {
-  const g = MM.g, S = MM.c.width; const x = G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'car' ? activeCar.z : player.z;
+  const g = MM.g, S = MM.c.width; const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   const R = G.mode === 'car' ? 320 : 170; const sc = S / 2 / R;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#a9bf8d'; g.fillRect(0, 0, S, S);
   const rot = G.yaw + Math.PI; // heading-up
@@ -8506,18 +8356,11 @@ function drawMinimap() {
   g.fillStyle = '#c6b8a6'; for (const it of items[3]) { poly(it.p); g.closePath(); g.fill(); }
   for (const it of items[2]) { g.strokeStyle = it.major ? '#ffd76a' : '#ffffff'; g.lineWidth = Math.max(it.w * 1.2, 3 / sc); poly(it.p); g.stroke(); }
   drawEggMinimap(g, sc);
+  if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, sc);
   g.fillStyle = '#e8503a';
   for (const p of MAP_PINS) {
-    if (p[0] === 'Nurkowanie') continue;
     if (Math.hypot(p[1] - x, p[2] - z) > R * 0.92) continue;
     g.beginPath(); g.arc(p[1], p[2], 6 / sc, 0, 7); g.fill();
-  }
-  if (typeof drawDiveIcon === 'function') {
-    const dx = DIVE_RENT.x - x, dz = DIVE_RENT.z - z, dist = Math.hypot(dx, dz) || 1;
-    const lim = R * 0.78; const k = dist > lim ? lim / dist : 1;
-    g.save(); g.translate(x + dx * k, z + dz * k); drawDiveIcon(g, 12 / sc);
-    if (dist < R * 0.9) { g.fillStyle = '#1b140f'; g.font = 'bold ' + (11 / sc) + 'px Fredoka, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('Nurkowanie', 0, -16 / sc); }
-    g.restore();
   }
   if (typeof drawNavOverlay === 'function') drawNavOverlay(g, sc);
   // cars
@@ -8550,7 +8393,6 @@ const MAP_PINS = [
   ['The Italiana', -119.1, 158.1, '#e2a122'],
   ['Mokrzyszów', 3419, 750, '#45b65a'],
   ['Kościół Wniebowzięcia NMP', -84.2, -69.6, '#f4efe4'],
-  ['Nurkowanie', -1792, 2348, '#1a8a9a'],
 ];
 function initBigMap() {
   const [MINX, MINZ, MAXX, MAXZ] = W.rect; const w = MAXX - MINX, h = MAXZ - MINZ;
@@ -8669,7 +8511,6 @@ function drawBigMap() {
   W.travel.forEach((t, i) => { const x = (t[1] - MINX) * S, y = (t[2] - MINZ) * S; g.fillStyle = t[0][0] === '★' ? '#0a8fa8' : '#123'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillText(String(i + 1), x, y + 1); });
   g.font = 'bold 11px Fredoka, system-ui, sans-serif';
   for (const p of MAP_PINS) {
-    if (p[0] === 'Nurkowanie') continue;
     const x = (p[1] - MINX) * S, y = (p[2] - MINZ) * S;
     g.fillStyle = p[3] || '#e8503a'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill();
     g.lineWidth = 2; g.strokeStyle = '#2a211c'; g.stroke();
@@ -8685,16 +8526,10 @@ function drawBigMap() {
   }
   g.fillStyle = '#2b4a6b'; g.font = 'bold 22px system-ui, sans-serif';
   for (const w of W.water) if (w.name && Math.abs(ringArea(w.ring)) > 200000) { let cx = 0, cz = 0; const n = w.ring.length / 2; for (let i = 0; i < w.ring.length; i += 2) { cx += w.ring[i]; cz += w.ring[i + 1]; } g.fillText(w.name, (cx / n - MINX) * S, (cz / n - MINZ) * S); }
-  g.save(); g.setTransform(S, 0, 0, S, -MINX * S, -MINZ * S); drawMissionMinimap(g, S * 1.6); if (typeof drawNavOverlay === 'function') drawNavOverlay(g, S); g.restore();
+  g.save(); g.setTransform(S, 0, 0, S, -MINX * S, -MINZ * S); drawMissionMinimap(g, S * 1.6); if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, S); if (typeof drawNavOverlay === 'function') drawNavOverlay(g, S); g.restore();
   const px = G.mode === 'car' ? activeCar.x : player.x, pz = G.mode === 'car' ? activeCar.z : player.z; const ph = G.mode === 'car' ? activeCar.h : player.h;
   g.save(); g.translate((px - MINX) * S, (pz - MINZ) * S); g.rotate(Math.PI - ph); g.fillStyle = '#ff3b30'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fill(); g.stroke(); g.restore();
-  if (typeof drawDiveIcon === 'function') {
-    const x = (DIVE_RENT.x - MINX) * S, y = (DIVE_RENT.z - MINZ) * S;
-    g.save(); g.translate(x, y); drawDiveIcon(g, 18);
-    g.font = 'bold 18px Fredoka, system-ui, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff6e4'; g.strokeStyle = '#2a211c'; g.lineWidth = 4;
-    g.strokeText('Nurkowanie', 0, -28); g.fillText('Nurkowanie', 0, -28); g.restore();
-  }
 }
 function openMap() {
   if (!G.started) return;
@@ -8719,7 +8554,7 @@ function initInput() {
     if (G.inRange) { if (e.code === 'Escape' || e.code === 'KeyE') { if (typeof rangeExit === 'function') rangeExit(); } return; }
     if (G.inGarage) { garageKey(e.code); return; }
     if (POL.shop) { if (e.code === 'Digit1') { shopBuy('paint'); return; } if (e.code === 'Digit2') { shopBuy('fix'); return; } if (e.code === 'Escape' || e.code === 'Digit3') { shopClose(); return; } }
-    if (e.code === 'Space' && G.mode === 'foot' && !G.diving) G.jumpReq = true;
+    if (e.code === 'Space' && G.mode === 'foot') G.jumpReq = true;
     if (e.code === 'KeyE' || e.code === 'KeyF') actionE();
     else if (e.code === 'KeyM') { G.mapOpen ? closeMap() : openMap(); }
     else if (e.code === 'KeyJ') { if (!G.mapOpen && !G.inGarage && !POL.shop) openJournal(); }
@@ -8736,7 +8571,7 @@ function initInput() {
     else if (e.code === 'KeyQ' || e.code === 'Comma') radioStep(-1);
     else if (e.code === 'KeyT') radioPower();
     else if (e.code === 'KeyN') toggleNight();
-    else if (e.code === 'KeyC' && !G.diving) G.camZoom = G.camZoom ? 0 : 1;
+    else if (e.code === 'KeyC') G.camZoom = G.camZoom ? 0 : 1;
     else if (e.code === 'Escape') { if (G.mapOpen) closeMap(); else pauseGame(); }
   });
   addEventListener('keyup', (e) => G.keys.delete(e.code));
@@ -8782,7 +8617,7 @@ function startGame() {
   }
 }
 // ---------- kopia zapisu (plik JSON ze wszystkich kluczy gry)
-const SAVE_KEYS = ['gtatbg_save', 'gtatbg_dive', 'gtatbg_egg'];
+const SAVE_KEYS = ['gtatbg_save', 'gtatbg_egg', 'gtatbg_npcmem']; // BUGFIX-DIVE-PERF · DIVE-REMOVED
 const SAVE_FORMAT = 1;
 function saveMsg(text) { const el = $('saveMsg'); if (el) el.textContent = text || ''; }
 function exportSave() {
@@ -8873,7 +8708,7 @@ Object.assign(G, {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z, inB: insideBuildingH(camera.position.x, camera.position.z, camera.position.y), px, pz, near: best };
   },
   radioStep, radioPower, radioPlay, radioStop, setStars, crime, busted, wasted, damageCar, missionStart: (id) => missionStart(MIS.list.find((m) => m.id === id)), missionEnd, addMoney,
-  traffic: () => ({ agents: TR.agents.length, pool: TR.pool.length, peds: TR.peds.filter((p) => p.on).length, pedList: TR.peds.filter((p) => p.on).map((p) => ({ x: p.x, z: p.z, h: p.h, look: p.look, fit: p.fit })), nodes: TR.nodes.length, edges: TR.edges.length, zebras: W.zebras || 0, moved: TR.stats.moved, spawned: TR.stats.spawned, cars: cars.length,
+  traffic: () => ({ agents: TR.agents.length, pool: TR.pool.length, peds: TR.peds.filter((p) => p.on).length, pedList: TR.peds.filter((p) => p.on).map((p) => ({ x: p.x, z: p.z, h: p.h, look: p.look, fit: p.fit })), nodes: TR.nodes.length, edges: TR.edges.length, zebras: W.zebras || 0, moved: TR.stats.moved, spawned: TR.stats.spawned, cars: cars.length, hidden: cars.filter((c) => c.g && !c.pooled && !c.g.visible).length,
     list: TR.agents.map((c) => ({ x: c.x, z: c.z, h: c.h, v: c.ai ? c.ai.v : 0, e: c.ai ? c.ai.e : -1, mode: c.ai ? c.ai.mode : '' })) }),
   police: () => ({ stars: WANT.stars, seen: WANT.seen, evade: WANT.evade, chasers: chasers().length, blocks: POL.blocks.length, foot: POL.foot.filter((p) => p.on).length, bustT: POL.bustT, busted: G.bustedN || 0, footList: POL.foot.filter((p) => p.on).map((p) => Math.round(Math.hypot(p.x - focusXZ().x, p.z - focusXZ().z))), wasted: G.wastedN || 0, cut: !!G.cut, events: POL.events.slice(-10), siren: G.sirenVol || 0,
     list: POL.cars.filter((c) => c.g.visible).map((c) => ({ x: c.x, z: c.z, sp: c.speed, chase: !!c.pai, block: !!c.block, patrol: !!c.patrol, wrecked: !!c.wrecked, hp: Math.round(c.hp || 0), h: c.h, pi: c.pai ? c.pai.pi : -1, pl: c.pai && c.pai.path ? c.pai.path.length / 2 : 0, rev: c.pai ? +(c.pai.rev || 0).toFixed(1) : 0, srch: !!(c.pai && c.pai.search) })) }),
@@ -8895,7 +8730,6 @@ Object.assign(G, {
       return { x: +x.toFixed(1), z: +z.toFixed(1), hit: !!o.hit };
     },
   }),
-  dive: () => ({ on: !!G.diving, x: DIVE.x, y: DIVE.y, z: DIVE.z, o2: DIVE.o2, bag: DIVE.bag.slice(), rent: { ...DIVE_RENT }, n: DIVE_LOOT.length }),
   rings: () => (typeof auditVehicleRings === 'function' ? auditVehicleRings() : null),
   navState: () => ({ on: NAV.on, status: NAV.status, note: NAV.note, instr: NAV.instr, dist: NAV.dist, src: NAV.src, n: NAV.pts ? NAV.pts.length / 2 : 0, plans: NAV.plans, tail: !!NAV.tail, cls: NAV.cls, name: NAV.name, dx: NAV.dx, dz: NAV.dz, sig: NAV.sig, bridges: NAV.bridges || 0, comps: NAV.comps || 0 }),
   navSet: (x, z, name, opt) => navSet(x, z, name, opt || { src: 'place' }), navClear, navAudit, openJournal, closeJournal, openTutor, closeTutor, missionCancel,
