@@ -29,7 +29,60 @@ function boatAudit() {
   if (bad.length) console.warn('BOAT-RACE', bad); else console.log('BOAT-RACE ok', BOAT_BUOYS.length);
   return BOAT.audit;
 }
-function boatHull(color) {
+// COMIC-RIDERS: miękka piana (wspólna tekstura, pula bez alokacji na klatkę).
+const FOAM_N = 120;
+const FOAM = { i: 0, parts: null, mesh: null, dummy: null, last: null };
+function initFoam() {
+  const c = document.createElement('canvas'); c.width = c.height = 48;
+  const ctx = c.getContext('2d');
+  const grd = ctx.createRadialGradient(24, 24, 1, 24, 24, 23);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.4, 'rgba(255,255,255,0.5)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grd; ctx.fillRect(0, 0, 48, 48);
+  const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+  const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.85 });
+  FOAM.mesh = new THREE.InstancedMesh(geo, mat, FOAM_N);
+  FOAM.mesh.frustumCulled = false; FOAM.mesh.castShadow = false; scene.add(FOAM.mesh);
+  FOAM.dummy = new THREE.Object3D();
+  FOAM.parts = [];
+  for (let i = 0; i < FOAM_N; i++) FOAM.parts.push({ x: 0, z: 0, s0: 0.4, life: 0, max: 1, vx: 0, vz: 0, on: 0 });
+  FOAM.last = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }];
+  const z = new THREE.Matrix4().makeScale(0.001, 0.001, 0.001);
+  for (let i = 0; i < FOAM_N; i++) FOAM.mesh.setMatrixAt(i, z);
+}
+function foamPuff(x, z, size, life, vx, vz) {
+  if (!FOAM.parts) return;
+  const p = FOAM.parts[FOAM.i]; FOAM.i = (FOAM.i + 1) % FOAM_N;
+  p.x = x; p.z = z; p.s0 = size; p.life = life; p.max = life; p.vx = vx || 0; p.vz = vz || 0; p.on = 1;
+}
+function foamTick(dt) {
+  if (!FOAM.mesh) return;
+  const d = FOAM.dummy;
+  for (let i = 0; i < FOAM_N; i++) {
+    const p = FOAM.parts[i];
+    if (p.on) { p.life -= dt; p.x += p.vx * dt; p.z += p.vz * dt; if (p.life <= 0) p.on = 0; }
+    const k = p.on ? p.life / p.max : 0;
+    const sc = p.on ? p.s0 * (0.4 + (1 - k) * 1.15) * Math.max(k, 0.02) : 0.001;
+    d.position.set(p.x, 0.14, p.z); d.scale.set(sc, 1, sc * 0.7); d.rotation.set(0, 0, 0); d.updateMatrix();
+    FOAM.mesh.setMatrixAt(i, d.matrix);
+  }
+  FOAM.mesh.instanceMatrix.needsUpdate = true;
+}
+function boatFoam(slot, x, z, h, v) {
+  if (v < 3.5 || !FOAM.last) return;
+  const L = FOAM.last[slot];
+  if (Math.hypot(x - L.x, z - L.z) < 1.25) return;
+  L.x = x; L.z = z;
+  const fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
+  const bx = x - fx * 2.1, bz = z - fz * 2.1;
+  foamPuff(bx, bz, 1.15, 1.25, -fx * 0.3, -fz * 0.3);
+  foamPuff(bx + rx * 0.55, bz + rz * 0.55, 1.45, 1.35, rx * 1.05, rz * 1.05);
+  foamPuff(bx - rx * 0.55, bz - rz * 0.55, 1.45, 1.35, -rx * 1.05, -rz * 1.05);
+  if (v > 9 && slot === 0) foamPuff(x + fx * 2.5, z + fz * 2.5, 0.7, 0.45, fx * 1.2, fz * 1.2);
+}
+function boatHull(color, shirt) {
   const g = new THREE.Group();
   const hull = mkMat({ color }); const dark = mkMat({ color: 0x241c16 }); const glass = mkMat({ color: 0xd7f4ff }); const stripe = mkMat({ color: 0xfff4d2 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 4.2), hull); body.position.y = 0.38; g.add(body);
@@ -40,6 +93,13 @@ function boatHull(color) {
   const frame = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 1.3), dark); frame.position.set(0, 0.68, 0.15); g.add(frame);
   const motor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.55), dark); motor.position.set(0, 0.55, -2.25); g.add(motor);
   const prop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.32), stripe); prop.position.set(0, 0.28, -2.55); g.add(prop);
+  const pilot = comicFig({ shirt: shirt || 0xe8503a, pants: 0x243056, cap: shirt || 0xf6c431 });
+  const pu = pilot.userData;
+  pu.legL.rotation.x = pu.legR.rotation.x = -1.15;
+  pu.armL.rotation.x = pu.armR.rotation.x = -0.85;
+  pu.armL.rotation.z = 0.4; pu.armR.rotation.z = -0.4;
+  pu.head.rotation.y = 0.4;
+  pilot.scale.setScalar(0.5); pilot.position.set(0, 0.78, 0.05); g.add(pilot); g.userData.pilot = pilot;
   g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
   return g;
 }
@@ -67,10 +127,11 @@ function initBoat() {
     c.position.set(s * 1.05, 0.15, 0.4 + i * 1.7); jet.add(c);
   }
   jet.position.set(BOAT_JETTY.x, 0, BOAT_JETTY.z); scene.add(jet); BOAT.jetty = jet;
-  BOAT.mesh = boatHull(0xf0c431); scene.add(BOAT.mesh);
-  const cols = [0xe8503a, 0x3d8fe0];
+  BOAT.mesh = boatHull(0xf0c431, 0xe8503a); scene.add(BOAT.mesh);
+  const cols = [0x3d8fe0, 0x45b65a];
+  const shirts = [0x3d8fe0, 0xf08a2c];
   BOAT.rivals = [0, 1].map((k) => {
-    const mesh = boatHull(cols[k]); scene.add(mesh);
+    const mesh = boatHull(cols[k], shirts[k]); scene.add(mesh);
     return { mesh, x: BOAT_START.x, z: BOAT_START.z, h: 0, v: 0, i: 0, lap: 0, done: false, time: 0, side: k ? 4 : -4, rate: k ? 1.12 : 0.94 };
   });
   BOAT.buoys = BOAT_BUOYS.map(([x, z], i) => {
@@ -78,10 +139,7 @@ function initBoat() {
     m.position.set(x, 0, z); scene.add(m); return { m, x, z };
   });
   const hud = document.createElement('div'); hud.id = 'boatHud'; hud.className = 'hidden'; document.body.appendChild(hud); BOAT.hud = hud;
-  const wakeG = new THREE.CircleGeometry(1.15, 6).rotateX(-Math.PI / 2);
-  BOAT.trail = new THREE.InstancedMesh(wakeG, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, depthWrite: false }), 24);
-  BOAT.trail.frustumCulled = false; scene.add(BOAT.trail);
-  BOAT.trailAt = []; for (let i = 0; i < 24; i++) BOAT.trailAt.push({ x: 0, z: 0, a: 0 });
+  initFoam();
   if (W.travel && !W.travel.some((t) => String(t[0]).includes('motorówek'))) W.travel.splice(2, 0, ['Wyścig motorówek', BOAT_JETTY.x, BOAT_JETTY.z]);
   boatPark();
   boatAudit();
@@ -126,30 +184,6 @@ function boatExit() {
   boatPark();
   toast('Jesteś na pomoście.', 1400);
   return true;
-}
-function boatTrail(slot, x, z, h, v) {
-  if (!BOAT.trail) return;
-  const hist = 4, base = slot * 8;
-  if (v > 3) {
-    const fx = Math.sin(h), fz = Math.cos(h);
-    const p = BOAT.trailAt[base];
-    if (!p.a || Math.hypot(x - p.x, z - p.z) > 1.6) {
-      for (let i = hist - 1; i > 0; i--) { const a = BOAT.trailAt[base + i], b = BOAT.trailAt[base + i - 1]; a.x = b.x; a.z = b.z; a.a = b.a; }
-      p.x = x - fx * 2.4; p.z = z - fz * 2.4; p.a = 1;
-    }
-  }
-  const dummy = BOAT._d || (BOAT._d = new THREE.Object3D());
-  const rx = Math.cos(h), rz = -Math.sin(h);
-  for (let i = 0; i < 8; i++) {
-    const k = i % hist, wing = i < hist ? -1 : 1;
-    const p = BOAT.trailAt[base + k];
-    const spread = 1.15 + k * 0.7;
-    dummy.position.set(p.x - Math.sin(h) * (2.4 + k * 1.05) + rx * spread * wing, 0.2, p.z - Math.cos(h) * (2.4 + k * 1.05) + rz * spread * wing);
-    dummy.scale.setScalar(p.a ? 0.65 + k * 0.16 : 0.001);
-    dummy.updateMatrix(); BOAT.trail.setMatrixAt(base + i, dummy.matrix);
-    if (wing < 0 && p.a) p.a = Math.max(0, p.a - 0.01);
-  }
-  BOAT.trail.instanceMatrix.needsUpdate = true;
 }
 function boatHud() {
   if (!BOAT.hud) return;
@@ -203,13 +237,10 @@ function updateBoat(dt) {
   else BOAT.beach = 0;
   BOAT.y = 0.34 + Math.sin(performance.now() * 0.004) * 0.06;
   BOAT.mesh.position.set(BOAT.x, BOAT.y, BOAT.z); BOAT.mesh.rotation.y = BOAT.h; BOAT.mesh.rotation.z = -steer * 0.12;
+  if (BOAT.mesh.userData.pilot) BOAT.mesh.userData.pilot.userData.body.rotation.z = -steer * 0.45;
   player.x = BOAT.x; player.z = BOAT.z;
-  boatTrail(0, BOAT.x, BOAT.z, BOAT.h, BOAT.v);
-  if (BOAT.v > 4 && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 14) {
-    const fx = Math.sin(BOAT.h), fz = Math.cos(BOAT.h), rx = Math.cos(BOAT.h), rz = -Math.sin(BOAT.h);
-    emitPart(DRV.sparks, BOAT.x + fx * 2.6, 0.45, BOAT.z + fz * 2.6, fx * 1.5, 1.4, fz * 1.5, 0.22, 0.2, 0.04, '#ffffff', 0.9, 6, 0.4);
-  }
-  BOAT.rivals.forEach((r, k) => boatTrail(k + 1, r.x, r.z, r.h, r.v));
+  boatFoam(0, BOAT.x, BOAT.z, BOAT.h, BOAT.v);
+  BOAT.rivals.forEach((r, k) => boatFoam(k + 1, r.x, r.z, r.h, r.v));
   if (!BOAT.done) {
     const b = BOAT_BUOYS[BOAT.i];
     if (Math.hypot(BOAT.x - b[0], BOAT.z - b[1]) < 16) {
@@ -225,6 +256,9 @@ function updateBoat(dt) {
     boatMove(r, dt, ((r.rate > 1 ? 17.2 : 13.5) - r.v) * dt);
     r.mesh.position.set(r.x, 0.32 + Math.sin(performance.now() * 0.003 + r.side) * 0.05, r.z);
     r.mesh.rotation.y = r.h;
+    const lean = (r.h - (r.ph == null ? r.h : r.ph)) / Math.max(dt, 0.016);
+    r.ph = r.h;
+    if (r.mesh.userData.pilot) r.mesh.userData.pilot.userData.body.rotation.z = Math.max(-0.4, Math.min(0.4, -lean * 0.12));
     if (Math.hypot(r.x - b[0], r.z - b[1]) < 18) {
       r.i++; if (r.i >= BOAT_BUOYS.length) { r.i = 0; r.lap++; if (r.lap >= BOAT_LAPS) { r.done = true; r.time = (performance.now() - BOAT.t0) / 1000; } }
     }
