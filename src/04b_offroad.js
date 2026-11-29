@@ -53,7 +53,6 @@ function groundH(x, z, bumps) {
     }
   }
   if (typeof bridgeDeckH === 'function') { const b = bridgeDeckH(x, z); if (b > h) h = b; }
-  if (typeof stuntH === 'function') { const s = stuntH(x, z); if (s > h) h = s; }
   return h;
 }
 function boxBlur(src, nx, nz, r) {
