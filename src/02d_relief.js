@@ -4,7 +4,9 @@
 // zostają na płaskim placu (y≈0) — to wyłącznie scenografia poza krawędzią zabudowy.
 // Wysokości w pliku są względem 160 m n.p.m.; teren podnosi się od krawędzi danych
 // (mask 6000→7800 m), więc w mieście siatka leży dokładnie na y=0.
-const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 4.5, inner: 6000, full: 7800, mesh: null };
+// floor0/floor1: do jakiej odległości dna dolin (ujemne NMT) są podnoszone do poziomu
+// płyty miasta i gdzie łagodnie wracają do prawdziwej wysokości (patrz buildReliefMesh).
+const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 4.5, inner: 6000, full: 7800, floor0: 9000, floor1: 16000, mesh: null };
 
 async function initRelief() {
   let d = null;
@@ -29,7 +31,13 @@ function buildReliefMesh() {
       const edge = Math.max(Math.abs(x), Math.abs(z));
       const t = clamp((edge - RELIEF.inner) / (RELIEF.full - RELIEF.inner), 0, 1);
       const mask = t * t * (3 - 2 * t);
-      const rel = H[j * n + i] || 0;
+      let rel = H[j * n + i] || 0;
+      // NMT schodzi w dolinie Wisły do -27 m wzgl. 160 m. Na krawędzi płyty miasta
+      // dawało to rów ~95-120 m pod miastem i widoczny klif przy krawędzi tła.
+      // Podnosimy dna dolin do poziomu płyty (0) w całym widocznym z miasta zasięgu
+      // (płyta tła ma 12 km, narożnik ~8,5 km), a ujemne wysokości wypuszczamy
+      // dopiero dalej — łagodnym przejściem, więc bez uskoku i bez klifu.
+      if (rel < 0) { const f = clamp((edge - RELIEF.floor0) / (RELIEF.floor1 - RELIEF.floor0), 0, 1); rel *= f * f * (3 - 2 * f); }
       const k = (j * n + i) * 3;
       pos[k] = x; pos[k + 1] = rel * exag * mask; pos[k + 2] = z;
       c.copy(cLow).lerp(cMid, clamp((rel + 10) / 60, 0, 1)).lerp(cHigh, clamp((rel - 40) / 80, 0, 1));
