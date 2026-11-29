@@ -113,6 +113,9 @@ function diveHoldButton(id, key) {
 function diveAction() {
   if (G.diving) return diveTryExit();
   if (G.mode !== 'foot' || Math.hypot(player.x - DIVE_RENT.x, player.z - DIVE_RENT.z) > 4.6) return false;
+  // BUGFIX-DIVE-PERF
+  if (typeof WANT !== 'undefined' && WANT.stars > 0) { toast('Nie możesz nurkować, gdy ściga cię policja!'); return true; }
+  if (typeof MIS !== 'undefined' && MIS.active) { toast('Najpierw skończ misję.'); return true; }
   diveStart();
   return true;
 }
@@ -189,14 +192,14 @@ function diveEnsureWorld() {
   surf.position.y = 0; root.add(surf);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.7, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
   ring.visible = false; ring.frustumCulled = false; root.add(ring); DIVE.splash = ring;
-  const bubG = new THREE.SphereGeometry(0.16, 6, 5);
-  const bubbles = new THREE.InstancedMesh(bubG, new THREE.MeshBasicMaterial({ color: 0xe8fff8, transparent: true, opacity: 0.7, depthWrite: false }), 12);
+  const bubG = new THREE.SphereGeometry(0.07, 5, 4);
+  const bubbles = new THREE.InstancedMesh(bubG, new THREE.MeshBasicMaterial({ color: 0xe8fff8, transparent: true, opacity: 0.4, depthWrite: false }), 6);
   bubbles.instanceMatrix.setUsage(THREE.DynamicDrawUsage); bubbles.frustumCulled = false; root.add(bubbles);
   const diver = makeDiver();
   root.add(diver.g);
   scene.add(root);
   DIVE.world = root; DIVE.rig = diver.g; DIVE.diver = diver; DIVE.bubbles = bubbles; DIVE.bub = [];
-  for (let i = 0; i < 12; i++) DIVE.bub.push({ a: rnd() * 6, r: 0.3 + rnd(), y: rnd() * 2.4 });
+  for (let i = 0; i < 6; i++) DIVE.bub.push({ a: rnd() * 6, r: 0.2 + rnd() * 0.45, y: rnd() * 2.4 });
   DIVE.loot = [];
   DIVE.fogA = new THREE.Color(0x1f8f90); DIVE.fogB = new THREE.Color(0x06343c);
 }
@@ -205,7 +208,7 @@ function divePlaceLoot() {
   if (save.found.length >= DIVE_LOOT.length) { save.found = []; save.seed = (save.seed + 5) % 997 || 5; save.week = Date.now(); diveSave(save); toast('Dno znowu kryje skarby.', 2200); }
   const rnd = diveRnd(save.seed);
   const found = new Set(save.found);
-  for (const old of DIVE.loot) DIVE.world.remove(old.mesh);
+  for (const old of DIVE.loot) diveDropLoot(old.mesh);
   DIVE.loot = [];
   for (const def of DIVE_LOOT) {
     const mesh = new THREE.Group();
@@ -237,6 +240,8 @@ function diveStart() {
   scene.fog = new THREE.Fog(0x14686c, 5, settings.quality === 'low' ? 28 : 42);
   DIVE.bg = scene.background; scene.background = scene.fog.color;
   $('touch').classList.add('dive');
+  document.body.classList.add('diving');
+  DIVE.savedN = diveLoad().found.length;
   $('street').style.visibility = 'hidden';
   const mh = $('mhud'); DIVE.mhudOn = mh && !mh.classList.contains('hidden'); if (mh) mh.classList.add('hidden');
   DIVE.hud.classList.remove('hidden');
@@ -244,9 +249,19 @@ function diveStart() {
   toast('Na powierzchni łapiesz oddech. Skarby oddajesz przy budce.', 2600);
   diveHud();
 }
+function diveDropLoot(mesh) {
+  if (!mesh) return;
+  mesh.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const mat = o.material;
+    if (Array.isArray(mat)) mat.forEach((m) => m && m.dispose && m.dispose());
+    else if (mat && mat.dispose) mat.dispose();
+  });
+  if (mesh.parent) mesh.parent.remove(mesh);
+}
 function diveHud() {
   const air = $('diveAir'); if (air) air.style.width = Math.max(0, DIVE.o2 / DIVE_O2 * 100) + '%';
-  const n = diveLoad().found.length + DIVE.bag.length;
+  const n = (DIVE.savedN || 0) + DIVE.bag.length;
   const el = $('diveLoot'); if (el) el.textContent = 'Skarby: ' + n + '/' + DIVE_LOOT.length;
 }
 function diveTryExit() {
@@ -266,6 +281,7 @@ function diveBank() {
   }
   save.week = save.week || Date.now();
   diveSave(save);
+  DIVE.savedN = save.found.length;
   DIVE.bag = [];
   if (pay) addMoney(pay, 'skarby z jeziora');
   toast('Kasa za skarby: +' + pay + ' zł', 2200);
@@ -294,8 +310,9 @@ function diveStop() {
   $('street').style.visibility = '';
   const mh = $('mhud'); if (mh && DIVE.mhudOn) mh.classList.remove('hidden');
   if (TR && TR.pedMesh) TR.pedMesh.visible = true;
-  for (const c of DIVE.hid || []) if (c.g) c.g.visible = true;
+  for (const c of cars) if (c.g && !c.pooled) c.g.visible = true;
   DIVE.hid = [];
+  document.body.classList.remove('diving');
   scene.background = DIVE.bg || null;
   if (typeof applyFog === 'function') applyFog();
   $('touch').classList.remove('dive');
@@ -394,7 +411,7 @@ function updateDive(dt) {
     const b = DIVE.bub[i]; b.y += dt * (0.7 + (i % 3) * 0.2); if (b.y > 3.2) b.y = 0;
     const lx = DIVE.x - DIVE_RENT.x, lz = DIVE.z - DIVE_RENT.z;
     dummy.position.set(lx + Math.cos(b.a) * b.r, Math.min(-0.2, DIVE.y + 0.3 + b.y), lz + Math.sin(b.a) * b.r);
-    dummy.scale.setScalar(0.7 + b.y * 0.15);
+    dummy.scale.setScalar(0.28 + b.y * 0.04);
     dummy.updateMatrix(); DIVE.bubbles.setMatrixAt(i, dummy.matrix);
   }
   DIVE.bubbles.instanceMatrix.needsUpdate = true;

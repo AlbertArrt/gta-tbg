@@ -283,6 +283,7 @@ function despawnCar(c) {
   if (c.bus) TR.busPool.push(c); else if (c.police) POL.pool.push(c); else TR.pool.push(c); TR.stats.despawned++;
 }
 function updateTraffic(dt) {
+  if (G.diving) return; // BUGFIX-DIVE-PERF: pod wodą nie rodzimy aut, które i tak zostałyby niewidoczne
   const f = focusPos(); const max = trafficMax();
   const busCap = TR.roster ? TR.roster.buses : 1;
   TR.spawnT -= dt; if (TR.spawnT <= 0) { TR.spawnT = 0.35; if (!inOffZone(f.x, f.z)) { const carsN = TR.agents.reduce((n, a) => n + (a.bus ? 0 : 1), 0); const k = carsN < max * 0.5 ? 3 : 1; for (let q = 0; q < k && TR.agents.reduce((n, a) => n + (a.bus ? 0 : 1), 0) < max; q++) spawnAgent(f); } }

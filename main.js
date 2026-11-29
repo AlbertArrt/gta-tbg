@@ -3848,6 +3848,7 @@ function despawnCar(c) {
   if (c.bus) TR.busPool.push(c); else if (c.police) POL.pool.push(c); else TR.pool.push(c); TR.stats.despawned++;
 }
 function updateTraffic(dt) {
+  if (G.diving) return; // BUGFIX-DIVE-PERF: pod wodą nie rodzimy aut, które i tak zostałyby niewidoczne
   const f = focusPos(); const max = trafficMax();
   const busCap = TR.roster ? TR.roster.buses : 1;
   TR.spawnT -= dt; if (TR.spawnT <= 0) { TR.spawnT = 0.35; if (!inOffZone(f.x, f.z)) { const carsN = TR.agents.reduce((n, a) => n + (a.bus ? 0 : 1), 0); const k = carsN < max * 0.5 ? 3 : 1; for (let q = 0; q < k && TR.agents.reduce((n, a) => n + (a.bus ? 0 : 1), 0) < max; q++) spawnAgent(f); } }
@@ -7273,16 +7274,23 @@ const NPC_MOOD_LINE = {
   neutralny: 'Cześć. Masz chwilę na robotę?',
 };
 
+// BUGFIX-DIVE-PERF: jeden formatter i wynik ważny przez sekundę (dawniej nowy Intl na każde wywołanie, 2–3× na dawcę na klatkę).
+let WARSAW_FMT = null;
+let WARSAW_CACHE = { t: 0, h: 0, m: 0 };
 function warsawClock() {
+  const now = Date.now();
+  if (now - WARSAW_CACHE.t < 1000) return WARSAW_CACHE;
   try {
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+    if (!WARSAW_FMT) WARSAW_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const parts = WARSAW_FMT.formatToParts(new Date(now));
     let h = 0, m = 0;
     for (const p of parts) { if (p.type === 'hour') h = parseInt(p.value, 10) || 0; else if (p.type === 'minute') m = parseInt(p.value, 10) || 0; }
-    return { h: ((h % 24) + 24) % 24, m: Math.max(0, Math.min(59, m)) };
+    WARSAW_CACHE = { t: now, h: ((h % 24) + 24) % 24, m: Math.max(0, Math.min(59, m)) };
   } catch (e) {
-    const d = new Date();
-    return { h: d.getHours(), m: d.getMinutes() };
+    const d = new Date(now);
+    WARSAW_CACHE = { t: now, h: d.getHours(), m: d.getMinutes() };
   }
+  return WARSAW_CACHE;
 }
 function npcPhase(m) {
   const c = warsawClock();
@@ -7666,6 +7674,9 @@ function diveHoldButton(id, key) {
 function diveAction() {
   if (G.diving) return diveTryExit();
   if (G.mode !== 'foot' || Math.hypot(player.x - DIVE_RENT.x, player.z - DIVE_RENT.z) > 4.6) return false;
+  // BUGFIX-DIVE-PERF
+  if (typeof WANT !== 'undefined' && WANT.stars > 0) { toast('Nie możesz nurkować, gdy ściga cię policja!'); return true; }
+  if (typeof MIS !== 'undefined' && MIS.active) { toast('Najpierw skończ misję.'); return true; }
   diveStart();
   return true;
 }
@@ -7742,14 +7753,14 @@ function diveEnsureWorld() {
   surf.position.y = 0; root.add(surf);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.7, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
   ring.visible = false; ring.frustumCulled = false; root.add(ring); DIVE.splash = ring;
-  const bubG = new THREE.SphereGeometry(0.16, 6, 5);
-  const bubbles = new THREE.InstancedMesh(bubG, new THREE.MeshBasicMaterial({ color: 0xe8fff8, transparent: true, opacity: 0.7, depthWrite: false }), 12);
+  const bubG = new THREE.SphereGeometry(0.07, 5, 4);
+  const bubbles = new THREE.InstancedMesh(bubG, new THREE.MeshBasicMaterial({ color: 0xe8fff8, transparent: true, opacity: 0.4, depthWrite: false }), 6);
   bubbles.instanceMatrix.setUsage(THREE.DynamicDrawUsage); bubbles.frustumCulled = false; root.add(bubbles);
   const diver = makeDiver();
   root.add(diver.g);
   scene.add(root);
   DIVE.world = root; DIVE.rig = diver.g; DIVE.diver = diver; DIVE.bubbles = bubbles; DIVE.bub = [];
-  for (let i = 0; i < 12; i++) DIVE.bub.push({ a: rnd() * 6, r: 0.3 + rnd(), y: rnd() * 2.4 });
+  for (let i = 0; i < 6; i++) DIVE.bub.push({ a: rnd() * 6, r: 0.2 + rnd() * 0.45, y: rnd() * 2.4 });
   DIVE.loot = [];
   DIVE.fogA = new THREE.Color(0x1f8f90); DIVE.fogB = new THREE.Color(0x06343c);
 }
@@ -7758,7 +7769,7 @@ function divePlaceLoot() {
   if (save.found.length >= DIVE_LOOT.length) { save.found = []; save.seed = (save.seed + 5) % 997 || 5; save.week = Date.now(); diveSave(save); toast('Dno znowu kryje skarby.', 2200); }
   const rnd = diveRnd(save.seed);
   const found = new Set(save.found);
-  for (const old of DIVE.loot) DIVE.world.remove(old.mesh);
+  for (const old of DIVE.loot) diveDropLoot(old.mesh);
   DIVE.loot = [];
   for (const def of DIVE_LOOT) {
     const mesh = new THREE.Group();
@@ -7790,6 +7801,8 @@ function diveStart() {
   scene.fog = new THREE.Fog(0x14686c, 5, settings.quality === 'low' ? 28 : 42);
   DIVE.bg = scene.background; scene.background = scene.fog.color;
   $('touch').classList.add('dive');
+  document.body.classList.add('diving');
+  DIVE.savedN = diveLoad().found.length;
   $('street').style.visibility = 'hidden';
   const mh = $('mhud'); DIVE.mhudOn = mh && !mh.classList.contains('hidden'); if (mh) mh.classList.add('hidden');
   DIVE.hud.classList.remove('hidden');
@@ -7797,9 +7810,19 @@ function diveStart() {
   toast('Na powierzchni łapiesz oddech. Skarby oddajesz przy budce.', 2600);
   diveHud();
 }
+function diveDropLoot(mesh) {
+  if (!mesh) return;
+  mesh.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const mat = o.material;
+    if (Array.isArray(mat)) mat.forEach((m) => m && m.dispose && m.dispose());
+    else if (mat && mat.dispose) mat.dispose();
+  });
+  if (mesh.parent) mesh.parent.remove(mesh);
+}
 function diveHud() {
   const air = $('diveAir'); if (air) air.style.width = Math.max(0, DIVE.o2 / DIVE_O2 * 100) + '%';
-  const n = diveLoad().found.length + DIVE.bag.length;
+  const n = (DIVE.savedN || 0) + DIVE.bag.length;
   const el = $('diveLoot'); if (el) el.textContent = 'Skarby: ' + n + '/' + DIVE_LOOT.length;
 }
 function diveTryExit() {
@@ -7819,6 +7842,7 @@ function diveBank() {
   }
   save.week = save.week || Date.now();
   diveSave(save);
+  DIVE.savedN = save.found.length;
   DIVE.bag = [];
   if (pay) addMoney(pay, 'skarby z jeziora');
   toast('Kasa za skarby: +' + pay + ' zł', 2200);
@@ -7847,8 +7871,9 @@ function diveStop() {
   $('street').style.visibility = '';
   const mh = $('mhud'); if (mh && DIVE.mhudOn) mh.classList.remove('hidden');
   if (TR && TR.pedMesh) TR.pedMesh.visible = true;
-  for (const c of DIVE.hid || []) if (c.g) c.g.visible = true;
+  for (const c of cars) if (c.g && !c.pooled) c.g.visible = true;
   DIVE.hid = [];
+  document.body.classList.remove('diving');
   scene.background = DIVE.bg || null;
   if (typeof applyFog === 'function') applyFog();
   $('touch').classList.remove('dive');
@@ -7947,7 +7972,7 @@ function updateDive(dt) {
     const b = DIVE.bub[i]; b.y += dt * (0.7 + (i % 3) * 0.2); if (b.y > 3.2) b.y = 0;
     const lx = DIVE.x - DIVE_RENT.x, lz = DIVE.z - DIVE_RENT.z;
     dummy.position.set(lx + Math.cos(b.a) * b.r, Math.min(-0.2, DIVE.y + 0.3 + b.y), lz + Math.sin(b.a) * b.r);
-    dummy.scale.setScalar(0.7 + b.y * 0.15);
+    dummy.scale.setScalar(0.28 + b.y * 0.04);
     dummy.updateMatrix(); DIVE.bubbles.setMatrixAt(i, dummy.matrix);
   }
   DIVE.bubbles.instanceMatrix.needsUpdate = true;
@@ -8782,7 +8807,7 @@ function startGame() {
   }
 }
 // ---------- kopia zapisu (plik JSON ze wszystkich kluczy gry)
-const SAVE_KEYS = ['gtatbg_save', 'gtatbg_dive', 'gtatbg_egg'];
+const SAVE_KEYS = ['gtatbg_save', 'gtatbg_dive', 'gtatbg_egg', 'gtatbg_npcmem']; // BUGFIX-DIVE-PERF
 const SAVE_FORMAT = 1;
 function saveMsg(text) { const el = $('saveMsg'); if (el) el.textContent = text || ''; }
 function exportSave() {
@@ -8873,7 +8898,7 @@ Object.assign(G, {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z, inB: insideBuildingH(camera.position.x, camera.position.z, camera.position.y), px, pz, near: best };
   },
   radioStep, radioPower, radioPlay, radioStop, setStars, crime, busted, wasted, damageCar, missionStart: (id) => missionStart(MIS.list.find((m) => m.id === id)), missionEnd, addMoney,
-  traffic: () => ({ agents: TR.agents.length, pool: TR.pool.length, peds: TR.peds.filter((p) => p.on).length, pedList: TR.peds.filter((p) => p.on).map((p) => ({ x: p.x, z: p.z, h: p.h, look: p.look, fit: p.fit })), nodes: TR.nodes.length, edges: TR.edges.length, zebras: W.zebras || 0, moved: TR.stats.moved, spawned: TR.stats.spawned, cars: cars.length,
+  traffic: () => ({ agents: TR.agents.length, pool: TR.pool.length, peds: TR.peds.filter((p) => p.on).length, pedList: TR.peds.filter((p) => p.on).map((p) => ({ x: p.x, z: p.z, h: p.h, look: p.look, fit: p.fit })), nodes: TR.nodes.length, edges: TR.edges.length, zebras: W.zebras || 0, moved: TR.stats.moved, spawned: TR.stats.spawned, cars: cars.length, hidden: cars.filter((c) => c.g && !c.pooled && !c.g.visible).length,
     list: TR.agents.map((c) => ({ x: c.x, z: c.z, h: c.h, v: c.ai ? c.ai.v : 0, e: c.ai ? c.ai.e : -1, mode: c.ai ? c.ai.mode : '' })) }),
   police: () => ({ stars: WANT.stars, seen: WANT.seen, evade: WANT.evade, chasers: chasers().length, blocks: POL.blocks.length, foot: POL.foot.filter((p) => p.on).length, bustT: POL.bustT, busted: G.bustedN || 0, footList: POL.foot.filter((p) => p.on).map((p) => Math.round(Math.hypot(p.x - focusXZ().x, p.z - focusXZ().z))), wasted: G.wastedN || 0, cut: !!G.cut, events: POL.events.slice(-10), siren: G.sirenVol || 0,
     list: POL.cars.filter((c) => c.g.visible).map((c) => ({ x: c.x, z: c.z, sp: c.speed, chase: !!c.pai, block: !!c.block, patrol: !!c.patrol, wrecked: !!c.wrecked, hp: Math.round(c.hp || 0), h: c.h, pi: c.pai ? c.pai.pi : -1, pl: c.pai && c.pai.path ? c.pai.path.length / 2 : 0, rev: c.pai ? +(c.pai.rev || 0).toFixed(1) : 0, srch: !!(c.pai && c.pai.search) })) }),
