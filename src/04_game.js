@@ -69,7 +69,7 @@ async function init() {
   player = { x: 0, z: 0, y: 0, vy: 0, h: 0, mesh: makeWalker({ comic: true, hairStyle: 'cap', shirt: 0xf6d34a, jacket: 0xe8503a, pants: 0x243056, bag: 0xf7f1e4 }), speed: 0, onGround: true };
   scene.add(player.mesh);
   spawnAtRynek();
-  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initStunts === 'function') initStunts(); if (typeof initBoat === 'function') initBoat(); // DIVE-REMOVED
+  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initStunts === 'function') initStunts(); if (typeof initBoat === 'function') initBoat(); if (typeof initWake === 'function') initWake(); // DIVE-REMOVED
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -380,7 +380,11 @@ function updateCamera(dt) {
     camera.position.set(r0[1] + Math.cos(t) * 420, 230, r0[2] + Math.sin(t) * 420); camera.lookAt(r0[1], 0, r0[2]); return;
   }
   let tx, tz, ty, dist, height;
-  if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
+  if (G.mode === 'wake' && typeof WAKE !== 'undefined' && WAKE.on) {
+    tx = WAKE.x; tz = WAKE.z; ty = (WAKE.y || 0.5) + 1.2;
+    dist = 7.4; height = 2.6;
+    if (!G.mouseLooking) { let d = (WAKE.h || 0) - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3); }
+  } else if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
     tx = BOAT.x; tz = BOAT.z; ty = (BOAT.y || 0.4) + 1.1;
     dist = 8.6; height = 3.1;
     if (!G.mouseLooking) { let d = BOAT.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3); }
@@ -447,6 +451,7 @@ function loop() {
     G.gameT = (G.gameT || 0) + dt;
     if (G.inRange) { /* stanowisko trzyma kamerę; miasto dalej żyje */ }
     else if (G.cut) { G.cut.t -= dt; if (G.mode === 'car') updateCar(activeCar, dt, { thr: 0, steer: 0, hand: true }); if (G.cut.t <= 0) { const f = G.cut.fn; G.cut = null; f(); } }
+    else if (G.mode === 'wake' && typeof updateWake === 'function') updateWake(dt);
     else if (G.mode === 'boat' && typeof updateBoat === 'function') updateBoat(dt);
     else if (G.mode === 'foot') updateFoot(dt); else updateCar(activeCar, dt, true);
     updateParked(dt);
@@ -457,15 +462,18 @@ function loop() {
     const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
     const sh = typeof stuntHint === 'function' ? stuntHint() : '';
     const bh = typeof boatHint === 'function' ? boatHint() : '';
-    hint(sh || bh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
-    const lbl = G.mode === 'boat' ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
+    const wh = typeof wakeHint === 'function' ? wakeHint() : '';
+    hint(sh || bh || wh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
+    const lbl = (G.mode === 'boat' || G.mode === 'wake') ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }
   engineTick(rawDt);
   G.updMs = (G.updMs || 0) * 0.95 + (performance.now() - tU) * 0.05;
   updateCamera(dt);
-  const fx = G.started ? (G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x) : camera.position.x;
-  const fz = G.started ? (G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z) : camera.position.z;
+  const focusX = () => G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.x : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x;
+  const focusZ = () => G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.z : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
+  const fx = G.started ? focusX() : camera.position.x;
+  const fz = G.started ? focusZ() : camera.position.z;
   sky.position.copy(camera.position);
   sun.position.set(fx + G.sunDir.x * 250, G.sunDir.y * 250, fz + G.sunDir.z * 250); sun.target.position.set(fx, 0, fz); sun.target.updateMatrixWorld();
   if (activeCar) {

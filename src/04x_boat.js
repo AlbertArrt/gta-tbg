@@ -63,6 +63,10 @@ function initBoat() {
     m.position.set(x, 1.3, z); scene.add(m); return { m, x, z };
   });
   const hud = document.createElement('div'); hud.id = 'boatHud'; hud.className = 'hidden'; document.body.appendChild(hud); BOAT.hud = hud;
+  const wakeG = new THREE.CircleGeometry(0.85, 6).rotateX(-Math.PI / 2);
+  BOAT.trail = new THREE.InstancedMesh(wakeG, new THREE.MeshBasicMaterial({ color: 0xd7f6ff, transparent: true, opacity: 0.42, depthWrite: false }), 24);
+  BOAT.trail.frustumCulled = false; scene.add(BOAT.trail);
+  BOAT.trailAt = []; for (let i = 0; i < 24; i++) BOAT.trailAt.push({ x: 0, z: 0, a: 0 });
   if (W.travel && !W.travel.some((t) => String(t[0]).includes('motorówek'))) W.travel.splice(2, 0, ['Wyścig motorówek', BOAT_JETTY.x, BOAT_JETTY.z]);
   boatPark();
   boatAudit();
@@ -107,12 +111,36 @@ function boatExit() {
   toast('Jesteś na pomoście.', 1400);
   return true;
 }
+function boatTrail(slot, x, z, h, v) {
+  if (!BOAT.trail) return;
+  const n = 8, base = slot * n;
+  if (v > 3) {
+    const fx = Math.sin(h), fz = Math.cos(h);
+    const p = BOAT.trailAt[base];
+    if (!p.a || Math.hypot(x - p.x, z - p.z) > 1.4) {
+      for (let i = n - 1; i > 0; i--) { const a = BOAT.trailAt[base + i], b = BOAT.trailAt[base + i - 1]; a.x = b.x; a.z = b.z; a.a = b.a; }
+      p.x = x - fx * 2.2; p.z = z - fz * 2.2; p.a = 1;
+    }
+  }
+  const dummy = BOAT._d || (BOAT._d = new THREE.Object3D());
+  for (let i = 0; i < n; i++) {
+    const p = BOAT.trailAt[base + i];
+    dummy.position.set(p.x, 0.08, p.z);
+    dummy.scale.setScalar(p.a ? 0.7 + i * 0.18 : 0.001);
+    dummy.updateMatrix(); BOAT.trail.setMatrixAt(base + i, dummy.matrix);
+    if (p.a) p.a = Math.max(0, p.a - 0.012);
+  }
+  BOAT.trail.instanceMatrix.needsUpdate = true;
+}
 function boatHud() {
   if (!BOAT.hud) return;
   if (!BOAT.on) { BOAT.hud.classList.add('hidden'); return; }
   const t = BOAT.t0 ? (performance.now() - BOAT.t0) / 1000 : 0;
   const m = Math.floor(t / 60), s = (t - m * 60).toFixed(1).padStart(4, '0');
-  BOAT.hud.textContent = 'Okrążenie ' + Math.min(BOAT_LAPS, BOAT.lap + 1) + '/' + BOAT_LAPS + ' · boja ' + (BOAT.i + 1) + '/' + BOAT_BUOYS.length + ' · ' + m + ':' + s;
+  const prog = (lap, i, x, z) => { const b = BOAT_BUOYS[i], p = BOAT_BUOYS[(i + BOAT_BUOYS.length - 1) % BOAT_BUOYS.length]; const seg = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1; return lap * BOAT_BUOYS.length + i + (1 - Math.min(1, Math.hypot(x - b[0], z - b[1]) / seg)); };
+  const mine = prog(BOAT.lap, BOAT.i, BOAT.x, BOAT.z);
+  const place = 1 + BOAT.rivals.filter((r) => prog(r.lap, r.i, r.x, r.z) > mine).length;
+  BOAT.hud.textContent = 'Miejsce ' + place + '/3 · okrążenie ' + Math.min(BOAT_LAPS, BOAT.lap + 1) + '/' + BOAT_LAPS + ' · ' + m + ':' + s;
 }
 function boatFinish() {
   if (BOAT.done) return;
@@ -157,10 +185,12 @@ function updateBoat(dt) {
   BOAT.y = 0.34 + Math.sin(performance.now() * 0.004) * 0.06;
   BOAT.mesh.position.set(BOAT.x, BOAT.y, BOAT.z); BOAT.mesh.rotation.y = BOAT.h; BOAT.mesh.rotation.z = -steer * 0.12;
   player.x = BOAT.x; player.z = BOAT.z;
-  if (BOAT.v > 4 && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 10) {
-    const fx = Math.sin(BOAT.h), fz = Math.cos(BOAT.h);
-    emitPart(DRV.sparks, BOAT.x - fx * 2, 0.25, BOAT.z - fz * 2, -fx * 2, 0.6, -fz * 2, 0.22, 0.2, 0.05, '#d6f4ff', 0.7, 6, 0.6);
+  boatTrail(0, BOAT.x, BOAT.z, BOAT.h, BOAT.v);
+  if (BOAT.v > 4 && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 14) {
+    const fx = Math.sin(BOAT.h), fz = Math.cos(BOAT.h), rx = Math.cos(BOAT.h), rz = -Math.sin(BOAT.h);
+    emitPart(DRV.sparks, BOAT.x - fx * 1.6 + rx * 0.7, 0.3, BOAT.z - fz * 1.6 + rz * 0.7, -fx, 0.7, -fz, 0.18, 0.16, 0.04, '#e7fbff', 0.75, 5, 0.55);
   }
+  BOAT.rivals.forEach((r, k) => boatTrail(k + 1, r.x, r.z, r.h, r.v));
   if (!BOAT.done) {
     const b = BOAT_BUOYS[BOAT.i];
     if (Math.hypot(BOAT.x - b[0], BOAT.z - b[1]) < 16) {

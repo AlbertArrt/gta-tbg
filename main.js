@@ -2671,7 +2671,7 @@ async function init() {
   player = { x: 0, z: 0, y: 0, vy: 0, h: 0, mesh: makeWalker({ comic: true, hairStyle: 'cap', shirt: 0xf6d34a, jacket: 0xe8503a, pants: 0x243056, bag: 0xf7f1e4 }), speed: 0, onGround: true };
   scene.add(player.mesh);
   spawnAtRynek();
-  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initStunts === 'function') initStunts(); if (typeof initBoat === 'function') initBoat(); // DIVE-REMOVED
+  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initStunts === 'function') initStunts(); if (typeof initBoat === 'function') initBoat(); if (typeof initWake === 'function') initWake(); // DIVE-REMOVED
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -2982,7 +2982,11 @@ function updateCamera(dt) {
     camera.position.set(r0[1] + Math.cos(t) * 420, 230, r0[2] + Math.sin(t) * 420); camera.lookAt(r0[1], 0, r0[2]); return;
   }
   let tx, tz, ty, dist, height;
-  if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
+  if (G.mode === 'wake' && typeof WAKE !== 'undefined' && WAKE.on) {
+    tx = WAKE.x; tz = WAKE.z; ty = (WAKE.y || 0.5) + 1.2;
+    dist = 7.4; height = 2.6;
+    if (!G.mouseLooking) { let d = (WAKE.h || 0) - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3); }
+  } else if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
     tx = BOAT.x; tz = BOAT.z; ty = (BOAT.y || 0.4) + 1.1;
     dist = 8.6; height = 3.1;
     if (!G.mouseLooking) { let d = BOAT.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3); }
@@ -3049,6 +3053,7 @@ function loop() {
     G.gameT = (G.gameT || 0) + dt;
     if (G.inRange) { /* stanowisko trzyma kamerę; miasto dalej żyje */ }
     else if (G.cut) { G.cut.t -= dt; if (G.mode === 'car') updateCar(activeCar, dt, { thr: 0, steer: 0, hand: true }); if (G.cut.t <= 0) { const f = G.cut.fn; G.cut = null; f(); } }
+    else if (G.mode === 'wake' && typeof updateWake === 'function') updateWake(dt);
     else if (G.mode === 'boat' && typeof updateBoat === 'function') updateBoat(dt);
     else if (G.mode === 'foot') updateFoot(dt); else updateCar(activeCar, dt, true);
     updateParked(dt);
@@ -3059,15 +3064,18 @@ function loop() {
     const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
     const sh = typeof stuntHint === 'function' ? stuntHint() : '';
     const bh = typeof boatHint === 'function' ? boatHint() : '';
-    hint(sh || bh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
-    const lbl = G.mode === 'boat' ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
+    const wh = typeof wakeHint === 'function' ? wakeHint() : '';
+    hint(sh || bh || wh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
+    const lbl = (G.mode === 'boat' || G.mode === 'wake') ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }
   engineTick(rawDt);
   G.updMs = (G.updMs || 0) * 0.95 + (performance.now() - tU) * 0.05;
   updateCamera(dt);
-  const fx = G.started ? (G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x) : camera.position.x;
-  const fz = G.started ? (G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z) : camera.position.z;
+  const focusX = () => G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.x : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x;
+  const focusZ = () => G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.z : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
+  const fx = G.started ? focusX() : camera.position.x;
+  const fz = G.started ? focusZ() : camera.position.z;
   sky.position.copy(camera.position);
   sun.position.set(fx + G.sunDir.x * 250, G.sunDir.y * 250, fz + G.sunDir.z * 250); sun.target.position.set(fx, 0, fz); sun.target.updateMatrixWorld();
   if (activeCar) {
@@ -3506,7 +3514,7 @@ function nearEggButton() {
   if (Math.hypot(player.x - EGG.back.x, player.z - EGG.back.z) < 2.6) return 'back';
   return null;
 }
-function actionE() { if (G.cut) return false; if (G.mode === 'boat' && typeof boatExit === 'function') return boatExit(); if (typeof boatAction === 'function' && boatAction()) return true; if (G.inRange && typeof rangeAction === 'function') return rangeAction(); if (typeof dialogAction === 'function' && dialogAction()) return true; const b = nearEggButton(); if (b === 'go') return eggGo(); if (b === 'back') return eggBack(); if (missionAction()) return true; if (typeof rangeAction === 'function' && rangeAction()) return true; if (typeof garageAction === "function" && garageAction()) return true; if (shopAction()) return true; return enterExit(); }
+function actionE() { if (G.cut) return false; if (G.mode === 'wake' && typeof wakeExit === 'function') return wakeExit(); if (typeof wakeAction === 'function' && wakeAction()) return true; if (G.mode === 'boat' && typeof boatExit === 'function') return boatExit(); if (typeof boatAction === 'function' && boatAction()) return true; if (G.inRange && typeof rangeAction === 'function') return rangeAction(); if (typeof dialogAction === 'function' && dialogAction()) return true; const b = nearEggButton(); if (b === 'go') return eggGo(); if (b === 'back') return eggBack(); if (missionAction()) return true; if (typeof rangeAction === 'function' && rangeAction()) return true; if (typeof garageAction === "function" && garageAction()) return true; if (shopAction()) return true; return enterExit(); }
 function eggGo() {
   discover('trails'); const j = EGG.jeep, s = EGG.jeepSpot;
   j.x = s.x; j.z = s.z; j.h = s.h; j.vx = j.vz = 0; j.y = groundH(j.x, j.z); j.vy = 0; j.sync();
@@ -5379,7 +5387,7 @@ function btnAt(x, y, holdOnly) {
 function bPress(b) {
   b.el.classList.add('active'); buzz(b.kind === 'hold' ? 8 : 12);
   if (b.kind === 'hold') { TP.held[b.key] = (TP.held[b.key] || 0) + 1; G.touch[b.key] = true; return; }
-  if (b.key === 'jump') G.touch.jump = true; else if (b.key === 'enter') actionE(); else if (b.key === 'radio') radioStep(1);
+  if (b.key === 'jump' || b.key === 'wakeJump') G.touch[b.key === 'wakeJump' ? 'wakeJump' : 'jump'] = true; else if (b.key === 'enter') actionE(); else if (b.key === 'radio') radioStep(1);
 }
 function bRelease(b) {
   if (!b) return; if (b.kind === 'hold') { TP.held[b.key] = Math.max(0, (TP.held[b.key] || 0) - 1); if (!TP.held[b.key]) { G.touch[b.key] = false; b.el.classList.remove('active'); } }
@@ -5491,7 +5499,7 @@ function migrateSave() {
   }
   if (!g.cars.length) g.cars.push({ uid: g.next++, model: 'hatch', color: MODELS.hatch.col, up: { engine: 0, brakes: 0, grip: 0, armor: 0, nitro: 0 }, starter: true });
   if (!g.cars.some((r) => r.uid === g.sel)) g.sel = g.cars[0].uid;
-  SAVE.stats = Object.assign({ driftBest: 0, driftCash: 0, jumps: 0, jumpBest: 0, pickups: 0, earned: 0, maxStars: 0, jobs: 0, stuntJumps: 0, stuntFar: 0, stuntPads: 0 }, SAVE.stats || {});
+  SAVE.stats = Object.assign({ driftBest: 0, driftCash: 0, jumps: 0, jumpBest: 0, pickups: 0, earned: 0, maxStars: 0, jobs: 0, stuntJumps: 0, stuntFar: 0, stuntPads: 0, wakeTricks: 0, wake360: 0, wakeRail: 0, wakeBest: 0 }, SAVE.stats || {});
   if (!SAVE.claimed || typeof SAVE.claimed !== 'object' || Array.isArray(SAVE.claimed)) SAVE.claimed = {};
   if (!SAVE.ach || typeof SAVE.ach !== 'object' || Array.isArray(SAVE.ach)) SAVE.ach = {};
   if (typeof SAVE.tut !== 'number') SAVE.tut = 0;
@@ -6509,6 +6517,7 @@ function renderJournal() {
   if (JRN.tab === 'jobs') { if (typeof renderJobsTab === 'function') renderJobsTab(body); return; }
   if ((JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active)) && typeof stuntJournalCard === 'function') body.appendChild(stuntJournalCard());
   if ((JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active)) && typeof boatJournalCard === 'function') body.appendChild(boatJournalCard());
+  if ((JRN.tab === 'open' || (JRN.tab === 'active' && !MIS.active)) && typeof wakeJournalCard === 'function') body.appendChild(wakeJournalCard());
   const rows = MIS.list.filter((m) => (JRN.tab === 'active' ? misBucket(m) === 'active' : JRN.tab === 'done' ? (m.done && misBucket(m) !== 'active') : misBucket(m) === 'open' || misBucket(m) === 'locked'));
   if (JRN.tab === 'active' && MIS.active) {
     const info = document.createElement('div'); info.className = 'jNow';
@@ -7585,6 +7594,10 @@ const ACH_DEFS = [
   { id: 'stunt1', ic: '🛫', n: 'Pierwszy skok', d: 'Skocz z rampy kaskaderskiej', goal: 1, v: () => SAVE.stats.stuntJumps | 0 },
   { id: 'stunt50', ic: '🪂', n: 'Pół setki', d: 'Skocz co najmniej 50 m z rampy', goal: 50, v: () => SAVE.stats.stuntFar | 0 },
   { id: 'stuntAll', ic: '🎪', n: 'Kaskader', d: 'Zalicz każdą rampę', goal: () => (typeof stuntCount === 'function' ? stuntCount() : 1), v: () => SAVE.stats.stuntPads | 0 },
+  { id: 'wake1', ic: '🏄', n: 'Pierwszy trik', d: 'Zrób trik w Wake Parku', goal: 1, v: () => SAVE.stats.wakeTricks | 0 },
+  { id: 'wake360', ic: '🔄', n: 'Pełny obrót', d: 'Wyląduj obrót 360 na wyciągu', goal: 1, v: () => SAVE.stats.wake360 | 0 },
+  { id: 'wakeRail', ic: '🛹', n: 'Szlif', d: 'Przejedź się po szynie', goal: 1, v: () => SAVE.stats.wakeRail | 0 },
+  { id: 'wake10k', ic: '⭐', n: 'Dziesięć tysięcy', d: 'Zdobądź 10 000 pkt w jednej sesji', goal: 10000, v: () => SAVE.stats.wakeBest | 0 },
 ];
 const ACH = { first: true, at: 0 };
 
@@ -7612,10 +7625,13 @@ function checkAchievements() {
   if (!fresh.length) return;
   saveGame();
   if (typeof renderAch === 'function' && $('achBox') && !$('achBox').classList.contains('hidden')) renderAch();
-  if (!quiet) {
+    if (!quiet) {
     const names = fresh.map((d) => d.ic + ' ' + d.n).join(', ');
-    if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 3200);
-    else toast('🏆 Osiągnięcie: ' + names, 3200);
+    const show = () => { if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 2800); else toast('🏆 Osiągnięcie: ' + names, 2800); };
+    const pop = $('stuntPop'), wp = $('wakePop');
+    const busy = (pop && pop.classList.contains('on')) || (wp && wp.classList.contains('on'));
+    if (busy) setTimeout(show, 1800);
+    else show();
   }
 }
 function renderAch() {
@@ -7989,6 +8005,11 @@ function padPoll(rawDt) {
     if (G.inGarage || G.tutor) { // lewo / prawo: krzyżak albo gałka
       if (dx < 0 || lx < -0.6) want.add('ArrowLeft'); if (dx > 0 || lx > 0.6) want.add('ArrowRight');
     }
+  } else if (G.mode === 'wake') {
+    if (b(0)) G.touch.wakeJump = true;             // ✕ skok
+    if (b(2)) G.touch.wakeGrab = true; else G.touch.wakeGrab = false; // □ chwyt
+    if (b(3)) want.add('KeyE');                    // △ zejdź na brzeg
+    if (b(9)) want.add('Escape');
   } else {
     // zwykła gra: te same klawisze co na komputerze
     if (b(0)) want.add('Space');                    // ✕ skok / hamulec ręczny (drift)
@@ -8240,6 +8261,10 @@ function initBoat() {
     m.position.set(x, 1.3, z); scene.add(m); return { m, x, z };
   });
   const hud = document.createElement('div'); hud.id = 'boatHud'; hud.className = 'hidden'; document.body.appendChild(hud); BOAT.hud = hud;
+  const wakeG = new THREE.CircleGeometry(0.85, 6).rotateX(-Math.PI / 2);
+  BOAT.trail = new THREE.InstancedMesh(wakeG, new THREE.MeshBasicMaterial({ color: 0xd7f6ff, transparent: true, opacity: 0.42, depthWrite: false }), 24);
+  BOAT.trail.frustumCulled = false; scene.add(BOAT.trail);
+  BOAT.trailAt = []; for (let i = 0; i < 24; i++) BOAT.trailAt.push({ x: 0, z: 0, a: 0 });
   if (W.travel && !W.travel.some((t) => String(t[0]).includes('motorówek'))) W.travel.splice(2, 0, ['Wyścig motorówek', BOAT_JETTY.x, BOAT_JETTY.z]);
   boatPark();
   boatAudit();
@@ -8284,12 +8309,36 @@ function boatExit() {
   toast('Jesteś na pomoście.', 1400);
   return true;
 }
+function boatTrail(slot, x, z, h, v) {
+  if (!BOAT.trail) return;
+  const n = 8, base = slot * n;
+  if (v > 3) {
+    const fx = Math.sin(h), fz = Math.cos(h);
+    const p = BOAT.trailAt[base];
+    if (!p.a || Math.hypot(x - p.x, z - p.z) > 1.4) {
+      for (let i = n - 1; i > 0; i--) { const a = BOAT.trailAt[base + i], b = BOAT.trailAt[base + i - 1]; a.x = b.x; a.z = b.z; a.a = b.a; }
+      p.x = x - fx * 2.2; p.z = z - fz * 2.2; p.a = 1;
+    }
+  }
+  const dummy = BOAT._d || (BOAT._d = new THREE.Object3D());
+  for (let i = 0; i < n; i++) {
+    const p = BOAT.trailAt[base + i];
+    dummy.position.set(p.x, 0.08, p.z);
+    dummy.scale.setScalar(p.a ? 0.7 + i * 0.18 : 0.001);
+    dummy.updateMatrix(); BOAT.trail.setMatrixAt(base + i, dummy.matrix);
+    if (p.a) p.a = Math.max(0, p.a - 0.012);
+  }
+  BOAT.trail.instanceMatrix.needsUpdate = true;
+}
 function boatHud() {
   if (!BOAT.hud) return;
   if (!BOAT.on) { BOAT.hud.classList.add('hidden'); return; }
   const t = BOAT.t0 ? (performance.now() - BOAT.t0) / 1000 : 0;
   const m = Math.floor(t / 60), s = (t - m * 60).toFixed(1).padStart(4, '0');
-  BOAT.hud.textContent = 'Okrążenie ' + Math.min(BOAT_LAPS, BOAT.lap + 1) + '/' + BOAT_LAPS + ' · boja ' + (BOAT.i + 1) + '/' + BOAT_BUOYS.length + ' · ' + m + ':' + s;
+  const prog = (lap, i, x, z) => { const b = BOAT_BUOYS[i], p = BOAT_BUOYS[(i + BOAT_BUOYS.length - 1) % BOAT_BUOYS.length]; const seg = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1; return lap * BOAT_BUOYS.length + i + (1 - Math.min(1, Math.hypot(x - b[0], z - b[1]) / seg)); };
+  const mine = prog(BOAT.lap, BOAT.i, BOAT.x, BOAT.z);
+  const place = 1 + BOAT.rivals.filter((r) => prog(r.lap, r.i, r.x, r.z) > mine).length;
+  BOAT.hud.textContent = 'Miejsce ' + place + '/3 · okrążenie ' + Math.min(BOAT_LAPS, BOAT.lap + 1) + '/' + BOAT_LAPS + ' · ' + m + ':' + s;
 }
 function boatFinish() {
   if (BOAT.done) return;
@@ -8334,10 +8383,12 @@ function updateBoat(dt) {
   BOAT.y = 0.34 + Math.sin(performance.now() * 0.004) * 0.06;
   BOAT.mesh.position.set(BOAT.x, BOAT.y, BOAT.z); BOAT.mesh.rotation.y = BOAT.h; BOAT.mesh.rotation.z = -steer * 0.12;
   player.x = BOAT.x; player.z = BOAT.z;
-  if (BOAT.v > 4 && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 10) {
-    const fx = Math.sin(BOAT.h), fz = Math.cos(BOAT.h);
-    emitPart(DRV.sparks, BOAT.x - fx * 2, 0.25, BOAT.z - fz * 2, -fx * 2, 0.6, -fz * 2, 0.22, 0.2, 0.05, '#d6f4ff', 0.7, 6, 0.6);
+  boatTrail(0, BOAT.x, BOAT.z, BOAT.h, BOAT.v);
+  if (BOAT.v > 4 && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 14) {
+    const fx = Math.sin(BOAT.h), fz = Math.cos(BOAT.h), rx = Math.cos(BOAT.h), rz = -Math.sin(BOAT.h);
+    emitPart(DRV.sparks, BOAT.x - fx * 1.6 + rx * 0.7, 0.3, BOAT.z - fz * 1.6 + rz * 0.7, -fx, 0.7, -fz, 0.18, 0.16, 0.04, '#e7fbff', 0.75, 5, 0.55);
   }
+  BOAT.rivals.forEach((r, k) => boatTrail(k + 1, r.x, r.z, r.h, r.v));
   if (!BOAT.done) {
     const b = BOAT_BUOYS[BOAT.i];
     if (Math.hypot(BOAT.x - b[0], BOAT.z - b[1]) < 16) {
@@ -8383,10 +8434,265 @@ function drawBoatMinimap(g, sc) {
   for (const b of BOAT.buoys) { g.beginPath(); g.arc(b.x, b.z, 6 / sc, 0, 7); g.stroke(); }
 }
 
+// WAKE-PARK
+// Wyciąg linowy na Jeziorze Tarnobrzeskim: pętla na wodzie, rider na desce,
+// skoki i triki. Własne proste bryły, kamera pościgowa, bez cudzych assetów.
+const WAKE_SHORE = { x: -1160, z: 4050 };
+const WAKE_LOOP = [[-1750, 3900], [-1380, 3900], [-1380, 4250], [-1750, 4250]];
+const WAKE_TIME = 120;
+const WAKE = { on: false, s: 0, side: 0, y: 0.45, vy: 0, air: false, spin: 0, pitch: 0, grab: false, score: 0, combo: 1, left: WAKE_TIME, lock: 0, grind: 0, paid: false, path: null, obs: [] };
+
+function wakeBuildPath() {
+  const seg = []; let total = 0;
+  for (let i = 0; i < WAKE_LOOP.length; i++) {
+    const a = WAKE_LOOP[i], b = WAKE_LOOP[(i + 1) % WAKE_LOOP.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    seg.push({ a, b, L, s0: total }); total += L;
+  }
+  WAKE.path = { seg, total };
+}
+function wakeAt(dist) {
+  const P = WAKE.path; let s = ((dist % P.total) + P.total) % P.total;
+  for (let i = 0; i < P.seg.length; i++) {
+    const g = P.seg[i];
+    if (s <= g.s0 + g.L || i === P.seg.length - 1) {
+      const t = Math.min(1, (s - g.s0) / g.L);
+      const x = g.a[0] + (g.b[0] - g.a[0]) * t, z = g.a[1] + (g.b[1] - g.a[1]) * t;
+      const fx = (g.b[0] - g.a[0]) / g.L, fz = (g.b[1] - g.a[1]) / g.L;
+      return { x, z, fx, fz, nx: -fz, nz: fx };
+    }
+  }
+  return { x: WAKE_LOOP[0][0], z: WAKE_LOOP[0][1], fx: 1, fz: 0, nx: 0, nz: 1 };
+}
+function wakePos(dist, side) {
+  const p = wakeAt(dist);
+  return { x: p.x + p.nx * side, z: p.z + p.nz * side, h: Math.atan2(p.fx, p.fz), nx: p.nx, nz: p.nz, fx: p.fx, fz: p.fz };
+}
+function wakeAudit() {
+  const bad = [];
+  const P = WAKE.path;
+  for (let s = 0; s < P.total; s += 20) {
+    for (const side of [0, -7.5, 7.5]) {
+      const p = wakePos(s, side);
+      if (typeof waterAt !== 'function' || (waterAt(p.x, p.z) !== 'deep' && waterAt(p.x, p.z) !== 'shallow')) { bad.push({ s: Math.round(s), side, x: Math.round(p.x), z: Math.round(p.z) }); break; }
+    }
+  }
+  if (typeof waterAt === 'function' && waterAt(WAKE_SHORE.x, WAKE_SHORE.z) === 'deep') bad.push({ why: 'brzeg', x: WAKE_SHORE.x, z: WAKE_SHORE.z });
+  const jet = Math.hypot(WAKE_SHORE.x + 1792, WAKE_SHORE.z - 2364);
+  WAKE.audit = { ok: bad.length === 0, bad: bad.slice(0, 6), n: bad.length, shore: jet };
+  if (bad.length) console.warn('WAKE-PARK', WAKE.audit); else console.log('WAKE-PARK ok', Math.round(P.total), 'm');
+  return WAKE.audit;
+}
+function wakeMast(x, z) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 8, 6), mkMat({ color: 0x2a211c }));
+  pole.position.y = 4; g.add(pole);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.35, 0.8), mkMat({ color: 0xf0c431 }));
+  cap.position.y = 8; g.add(cap);
+  g.position.set(x, 0, z); scene.add(g);
+}
+function wakeRiderMesh() {
+  const g = new THREE.Group();
+  const suit = mkMat({ color: 0x17657c }), skin = mkMat({ color: 0xf0c9a0 }), board = mkMat({ color: 0xf0c431 }), dark = mkMat({ color: 0x2a211c });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 1.25), board); deck.position.y = 0.08; g.add(deck); g.userData.board = deck;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.28), suit); body.position.y = 0.55; g.add(body); g.userData.body = body;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), skin); head.position.y = 0.98; g.add(head);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.08), suit); arm.position.set(0.16, 0.85, 0.05); g.add(arm);
+  g.userData.handle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.06), dark);
+  g.add(g.userData.handle);
+  scene.add(g); return g;
+}
+function initWake() {
+  wakeBuildPath();
+  WAKE_LOOP.forEach(([x, z]) => wakeMast(x, z));
+  wakeMast(-1565, 4075);
+  const pts = [];
+  for (let s = 0; s <= WAKE.path.total; s += 14) { const p = wakeAt(s); pts.push(p.x, 7.2, p.z); }
+  const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: 0x2a211c }));
+  scene.add(line); WAKE.cable = line;
+  WAKE.carrier = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.7), mkMat({ color: 0xe8503a })); scene.add(WAKE.carrier);
+  WAKE.rider = wakeRiderMesh();
+  const obst = [
+    { id: 'k1', kind: 'kicker', s: 160, side: 0 },
+    { id: 'box', kind: 'box', s: 420, side: 4.2 },
+    { id: 'k2', kind: 'kicker', s: 700, side: -2 },
+    { id: 'rail', kind: 'rail', s: 980, side: -4.2 },
+  ];
+  const yel = mkMat({ color: 0xf0c431 }), dark = mkMat({ color: 0x2a211c });
+  for (const o of obst) {
+    const p = wakePos(o.s, o.side);
+    const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.h;
+    if (o.kind === 'kicker') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.7, 2.4), yel); m.position.y = 0.35; m.rotation.x = -0.35; g.add(m);
+    } else if (o.kind === 'box') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 1.6), dark); m.position.y = 0.28; g.add(m);
+    } else {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.35, 3.2), dark); m.position.y = 0.4; g.add(m);
+    }
+    scene.add(g); o.mesh = g; o.used = false; WAKE.obs.push(o);
+  }
+  const hud = document.createElement('div'); hud.id = 'wakeHud'; hud.className = 'hidden'; document.body.appendChild(hud); WAKE.hud = hud;
+  if (W.travel && !W.travel.some((t) => String(t[0]).includes('Wake Park'))) W.travel.splice(3, 0, ['Wake Park TBG', WAKE_SHORE.x, WAKE_SHORE.z]);
+  wakeAudit();
+  window.__wake = WAKE;
+}
+function wakeNear() { return G.mode === 'foot' && Math.hypot(player.x - WAKE_SHORE.x, player.z - WAKE_SHORE.z) < 6; }
+function wakeHint() {
+  if (G.mode === 'wake') return '';
+  if (!wakeNear()) return '';
+  return (padOn() ? '△' : isTouch ? 'Dotknij' : 'E') + ': Wake Park TBG';
+}
+function wakeAction() {
+  if (G.mode !== 'foot' || !wakeNear()) return false;
+  wakeStart(); return true;
+}
+function wakeStart() {
+  WAKE.on = true; WAKE.s = 0; WAKE.side = 0; WAKE.y = 0.45; WAKE.vy = 0; WAKE.air = false;
+  WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false; WAKE.score = 0; WAKE.combo = 1; WAKE.left = WAKE_TIME; WAKE.lock = 0; WAKE.grind = 0; WAKE.paid = false;
+  for (const o of WAKE.obs) o.used = false;
+  G.mode = 'wake'; player.mesh.visible = false;
+  $('touch').classList.add('wake');
+  WAKE.hud.classList.remove('hidden');
+  toast('Wyciąg rusza. Lewo/prawo, SKOK, w powietrzu CHWYT. 2 minuty.', 2400);
+}
+function wakeExit() {
+  if (!WAKE.paid && WAKE.score > 0) wakeBank();
+  WAKE.on = false;
+  const x = WAKE_SHORE.x, z = WAKE_SHORE.z;
+  player.x = x; player.z = z; player.y = groundH(x, z); player.h = Math.PI / 2; player.vy = 0; player.onGround = true;
+  player.mesh.visible = true; player.mesh.position.set(x, player.y, z); player.mesh.rotation.set(0, player.h, 0);
+  G.mode = 'foot'; G.yaw = player.h; G.pitch = -0.22;
+  $('touch').classList.remove('wake');
+  WAKE.hud.classList.add('hidden');
+  if (WAKE.rider) WAKE.rider.visible = false;
+  toast('Jesteś na brzegu Wake Parku.', 1400);
+  return true;
+}
+function wakeBank() {
+  WAKE.paid = true;
+  const cash = Math.max(0, Math.round(WAKE.score / 25));
+  if (!SAVE.stats) SAVE.stats = {};
+  if (!SAVE.best) SAVE.best = {};
+  SAVE.stats.wakeBest = Math.max(SAVE.stats.wakeBest | 0, Math.round(WAKE.score));
+  SAVE.best.wake = SAVE.stats.wakeBest;
+  if (cash) addMoney(cash, 'wake park'); else saveGame();
+  banner('KONIEC SESJI\n' + Math.round(WAKE.score) + ' pkt  +' + cash + ' zł', 'pass', 2800);
+  if (typeof checkAchievements === 'function') checkAchievements();
+}
+function wakePop(text) {
+  let el = $('wakePop');
+  if (!el) { el = document.createElement('div'); el.id = 'wakePop'; document.body.appendChild(el); }
+  el.textContent = text; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+}
+function wakeAward(name, pts) {
+  const gain = Math.round(pts * WAKE.combo);
+  WAKE.score += gain; WAKE.combo = Math.min(8, WAKE.combo + 1);
+  if (!SAVE.stats) SAVE.stats = {};
+  SAVE.stats.wakeTricks = (SAVE.stats.wakeTricks | 0) + 1;
+  wakePop(name + '  +' + gain);
+  if (typeof checkAchievements === 'function') checkAchievements();
+}
+function wakeFall() {
+  WAKE.air = false; WAKE.y = 0.45; WAKE.vy = 0; WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false; WAKE.combo = 1; WAKE.lock = 0.7; WAKE.grind = 0;
+  wakePop('UPADEK');
+}
+function wakeHud() {
+  if (!WAKE.hud) return;
+  const t = Math.max(0, WAKE.left);
+  const m = Math.floor(t / 60), s = Math.floor(t % 60);
+  WAKE.hud.textContent = 'Czas ' + m + ':' + String(s).padStart(2, '0') + ' · ' + Math.round(WAKE.score) + ' pkt · x' + WAKE.combo;
+}
+function updateWake(dt) {
+  if (!WAKE.on) return;
+  if (!WAKE.paid) {
+    WAKE.left -= dt;
+    if (WAKE.left <= 0) { WAKE.left = 0; wakeBank(); }
+  }
+  if (WAKE.lock > 0) WAKE.lock -= dt;
+  const speed = WAKE.paid ? 0 : 13.5;
+  WAKE.s += speed * dt;
+  const { f, s } = inputAxes();
+  let sideIn = s;
+  if (G.touch.jon) sideIn = G.touch.jx;
+  if (G.pad && G.pad.on && G.pad.jx) sideIn = G.pad.jx;
+  if (!WAKE.air && WAKE.lock <= 0) WAKE.side = Math.max(-7.5, Math.min(7.5, WAKE.side + sideIn * dt * 7));
+  const jump = G.keys.has('Space') || G.touch.wakeJump || G.touch.jump;
+  G.touch.wakeJump = false; G.touch.jump = false;
+  const p = wakePos(WAKE.s, WAKE.side);
+  let kicked = false;
+  for (const o of WAKE.obs) {
+    let ds = WAKE.s - o.s; ds = ((ds % WAKE.path.total) + WAKE.path.total) % WAKE.path.total; if (ds > WAKE.path.total / 2) ds -= WAKE.path.total;
+    const near = Math.abs(ds) < 7 && Math.abs(WAKE.side - o.side) < (o.kind === 'kicker' ? 3 : 1.5);
+    if (o.kind === 'kicker' && near && !WAKE.air && jump) { WAKE.air = true; WAKE.vy = 8.5; kicked = true; }
+    if (o.kind === 'box' && near && !o.used && !WAKE.air) { o.used = true; wakeAward('SKRZYNKA', 150); }
+    if (o.kind === 'rail') {
+      if (near && !WAKE.air) { WAKE.grind += dt; if (WAKE.grind > 0.55 && !o.used) { o.used = true; if (!SAVE.stats) SAVE.stats = {}; SAVE.stats.wakeRail = 1; wakeAward('SZYNA', 400); } }
+      else { WAKE.grind = 0; if (Math.abs(ds) > 12) o.used = false; }
+    } else if (!near && Math.abs(ds) > 14) o.used = false;
+  }
+  if (!kicked && jump && !WAKE.air && WAKE.lock <= 0 && !WAKE.paid) { WAKE.air = true; WAKE.vy = 6.2; WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false; }
+  if (WAKE.air) {
+    WAKE.vy -= 13 * dt; WAKE.y += WAKE.vy * dt;
+    WAKE.spin += -sideIn * dt * 4.2;
+    WAKE.pitch += -f * dt * 3.4;
+    if (G.touch.wakeGrab || G.keys.has('KeyF')) WAKE.grab = true;
+    if (WAKE.y <= 0.45) {
+      WAKE.y = 0.45; WAKE.air = false;
+      const spinDeg = Math.abs(WAKE.spin) * 180 / Math.PI;
+      const flat = Math.abs(Math.atan2(Math.sin(WAKE.pitch), Math.cos(WAKE.pitch))) < 0.7;
+      if (!flat) wakeFall();
+      else if (WAKE.lock <= 0) {
+        let name = '', pts = 40;
+        if (spinDeg >= 500) { name = '540'; pts = 450; if (!SAVE.stats) SAVE.stats = {}; SAVE.stats.wake360 = 1; }
+        else if (spinDeg >= 300) { name = '360'; pts = 250; if (!SAVE.stats) SAVE.stats = {}; SAVE.stats.wake360 = 1; }
+        else if (spinDeg >= 140) { name = '180'; pts = 100; }
+        if (Math.abs(WAKE.pitch) > 2.2) { name = (name ? name + ' ' : '') + 'SALTO'; pts += 300; }
+        if (WAKE.grab) { name = (name ? name + ' ' : '') + 'CHWYT'; pts += 80; }
+        if (name) wakeAward(name, pts);
+      }
+      WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false;
+    }
+  }
+  const cpos = wakeAt(WAKE.s);
+  const rp = wakePos(WAKE.s, WAKE.side);
+  WAKE.x = rp.x; WAKE.z = rp.z; WAKE.h = rp.h; WAKE.yaw = rp.h;
+  player.x = rp.x; player.z = rp.z;
+  WAKE.carrier.position.set(cpos.x, 7.1, cpos.z);
+  const rider = WAKE.rider; rider.visible = true;
+  rider.position.set(rp.x, WAKE.y, rp.z);
+  rider.rotation.y = rp.h + (WAKE.air ? WAKE.spin : 0);
+  rider.rotation.z = WAKE.air ? 0 : -WAKE.side * 0.06;
+  rider.rotation.x = WAKE.air ? WAKE.pitch : 0;
+  if (rider.userData.body) rider.userData.body.position.y = WAKE.air ? 0.62 : 0.5;
+  if (Math.abs(sideIn) > 0.35 && !WAKE.air && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 8) {
+    emitPart(DRV.sparks, rp.x, 0.3, rp.z, rp.nx * sideIn * 2, 0.8, rp.nz * sideIn * 2, 0.16, 0.15, 0.04, '#e7fbff', 0.65, 5, 0.5);
+  }
+  wakeHud();
+}
+function wakeJournalCard() {
+  const card = document.createElement('div'); card.className = 'jCard';
+  const h = document.createElement('b'); h.textContent = 'Wake Park TBG'; card.appendChild(h);
+  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = 'Wyciąg na Jeziorze Tarnobrzeskim'; card.appendChild(who);
+  const best = SAVE.stats && SAVE.stats.wakeBest;
+  const rec = document.createElement('div'); rec.className = 'jPay'; rec.textContent = best ? 'Rekord ' + best + ' pkt' : 'Sesja 2:00'; card.appendChild(rec);
+  const p = document.createElement('p'); p.textContent = 'Lina ciągnie deskę. Lewo i prawo, SKOK z progu, w powietrzu obrót, salto i CHWYT. Szyna daje szlif.'; card.appendChild(p);
+  const btns = document.createElement('div'); btns.className = 'jBtns';
+  const gps = document.createElement('button'); gps.type = 'button'; gps.textContent = 'GPS';
+  gps.onclick = () => { navSet(WAKE_SHORE.x, WAKE_SHORE.z, 'Wake Park TBG', { src: 'place' }); closeJournal(); toast('GPS: Wake Park TBG', 1400); };
+  btns.appendChild(gps); card.appendChild(btns);
+  return card;
+}
+function drawWakeMinimap(g, sc) {
+  g.save(); g.translate(WAKE_SHORE.x, WAKE_SHORE.z);
+  g.fillStyle = '#e8503a'; g.strokeStyle = '#2a211c'; g.lineWidth = 2 / sc;
+  g.beginPath(); g.arc(0, 0, 7 / sc, 0, 7); g.fill(); g.stroke();
+  g.restore();
+}
+
 
 // ======================= HUD =======================
 function updateStreet() {
-  const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
+  const x = G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.x : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.z : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   let best = null, bd = 40; const s = W.roadGrid.s;
   W.roadGrid.query(x, z, 40, (i) => {
     const r = W.roads[W.roadGrid.meta[i]]; if (!r.name) return;
@@ -8423,7 +8729,7 @@ function initMinimap() {
   for (const b of W.buildings) { const x = bb(b.ring); add(...x, { t: 3, p: b.ring }); }
 }
 function drawMinimap() {
-  const g = MM.g, S = MM.c.width; const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
+  const g = MM.g, S = MM.c.width; const x = G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.x : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'wake' && typeof WAKE !== 'undefined' ? WAKE.z : G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   const R = G.mode === 'car' ? 320 : 170; const sc = S / 2 / R;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#a9bf8d'; g.fillRect(0, 0, S, S);
   const rot = G.yaw + Math.PI; // heading-up
@@ -8442,6 +8748,7 @@ function drawMinimap() {
   drawEggMinimap(g, sc);
   if (typeof drawStuntMinimap === 'function') drawStuntMinimap(g, sc);
   if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, sc);
+  if (typeof drawWakeMinimap === 'function') drawWakeMinimap(g, sc);
   g.fillStyle = '#e8503a';
   for (const p of MAP_PINS) {
     if (Math.hypot(p[1] - x, p[2] - z) > R * 0.92) continue;
@@ -8611,7 +8918,7 @@ function drawBigMap() {
   }
   g.fillStyle = '#2b4a6b'; g.font = 'bold 22px system-ui, sans-serif';
   for (const w of W.water) if (w.name && Math.abs(ringArea(w.ring)) > 200000) { let cx = 0, cz = 0; const n = w.ring.length / 2; for (let i = 0; i < w.ring.length; i += 2) { cx += w.ring[i]; cz += w.ring[i + 1]; } g.fillText(w.name, (cx / n - MINX) * S, (cz / n - MINZ) * S); }
-  g.save(); g.setTransform(S, 0, 0, S, -MINX * S, -MINZ * S); drawMissionMinimap(g, S * 1.6); if (typeof drawStuntMinimap === 'function') drawStuntMinimap(g, S); if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, S); if (typeof drawNavOverlay === 'function') drawNavOverlay(g, S); g.restore();
+  g.save(); g.setTransform(S, 0, 0, S, -MINX * S, -MINZ * S); drawMissionMinimap(g, S * 1.6); if (typeof drawStuntMinimap === 'function') drawStuntMinimap(g, S); if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, S); if (typeof drawWakeMinimap === 'function') drawWakeMinimap(g, S); if (typeof drawNavOverlay === 'function') drawNavOverlay(g, S); g.restore();
   const px = G.mode === 'car' ? activeCar.x : player.x, pz = G.mode === 'car' ? activeCar.z : player.z; const ph = G.mode === 'car' ? activeCar.h : player.h;
   g.save(); g.translate((px - MINX) * S, (pz - MINZ) * S); g.rotate(Math.PI - ph); g.fillStyle = '#ff3b30'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fill(); g.stroke(); g.restore();

@@ -24,6 +24,10 @@ const ACH_DEFS = [
   { id: 'stunt1', ic: '🛫', n: 'Pierwszy skok', d: 'Skocz z rampy kaskaderskiej', goal: 1, v: () => SAVE.stats.stuntJumps | 0 },
   { id: 'stunt50', ic: '🪂', n: 'Pół setki', d: 'Skocz co najmniej 50 m z rampy', goal: 50, v: () => SAVE.stats.stuntFar | 0 },
   { id: 'stuntAll', ic: '🎪', n: 'Kaskader', d: 'Zalicz każdą rampę', goal: () => (typeof stuntCount === 'function' ? stuntCount() : 1), v: () => SAVE.stats.stuntPads | 0 },
+  { id: 'wake1', ic: '🏄', n: 'Pierwszy trik', d: 'Zrób trik w Wake Parku', goal: 1, v: () => SAVE.stats.wakeTricks | 0 },
+  { id: 'wake360', ic: '🔄', n: 'Pełny obrót', d: 'Wyląduj obrót 360 na wyciągu', goal: 1, v: () => SAVE.stats.wake360 | 0 },
+  { id: 'wakeRail', ic: '🛹', n: 'Szlif', d: 'Przejedź się po szynie', goal: 1, v: () => SAVE.stats.wakeRail | 0 },
+  { id: 'wake10k', ic: '⭐', n: 'Dziesięć tysięcy', d: 'Zdobądź 10 000 pkt w jednej sesji', goal: 10000, v: () => SAVE.stats.wakeBest | 0 },
 ];
 const ACH = { first: true, at: 0 };
 
@@ -51,10 +55,13 @@ function checkAchievements() {
   if (!fresh.length) return;
   saveGame();
   if (typeof renderAch === 'function' && $('achBox') && !$('achBox').classList.contains('hidden')) renderAch();
-  if (!quiet) {
+    if (!quiet) {
     const names = fresh.map((d) => d.ic + ' ' + d.n).join(', ');
-    if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 3200);
-    else toast('🏆 Osiągnięcie: ' + names, 3200);
+    const show = () => { if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 2800); else toast('🏆 Osiągnięcie: ' + names, 2800); };
+    const pop = $('stuntPop'), wp = $('wakePop');
+    const busy = (pop && pop.classList.contains('on')) || (wp && wp.classList.contains('on'));
+    if (busy) setTimeout(show, 1800);
+    else show();
   }
 }
 function renderAch() {
