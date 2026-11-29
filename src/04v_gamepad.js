@@ -103,7 +103,7 @@ function padPoll(rawDt) {
     }
   } else {
     // zwykła gra: te same klawisze co na komputerze
-    if (b(0)) want.add('Space');                    // ✕ skok / hamulec ręczny (drift) / nurkuj w górę
+    if (b(0)) want.add('Space');                    // ✕ skok / hamulec ręczny (drift)
     if (b(1) || b(10)) want.add('ShiftLeft');       // ○ lub L3: bieg / nitro
     if (b(2)) want.add('KeyJ');                     // □ dziennik misji
     if (b(3)) want.add('KeyE');                     // △ wsiądź / wysiądź / akcja
@@ -111,8 +111,6 @@ function padPoll(rawDt) {
     if (b(8)) want.add('KeyM');                     // Select: mapa
     if (b(9)) want.add('Escape');                   // Start: pauza
     if (b(11)) want.add('KeyC');                    // R3: kamera (zbliżenie)
-    if (G.diving && P.lt > 0.3) want.add('KeyC');   // pod wodą L2 = w dół
-    if (G.diving && P.rt > 0.3) want.add('Space');  // pod wodą R2 = w górę
     // prawa gałka: kamera
     if (G.started && !G.paused && (rx || ry)) {
       const cx = rx * Math.abs(rx), cy = ry * Math.abs(ry);

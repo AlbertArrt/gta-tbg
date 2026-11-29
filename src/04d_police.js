@@ -1,7 +1,7 @@
 
 // ======================= WANTED LEVEL, POLICE, DAMAGE, LAKIERNIA, MONEY =======================
 const SAVE = { money: 100, done: {}, best: {} };
-(function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } })();
+(function loadSave() { try { const s = JSON.parse(localStorage.getItem('gtatbg_save') || 'null'); if (s && typeof s.money === 'number') Object.assign(SAVE, s); } catch (e) { /* ignore */ } try { localStorage.removeItem('gtatbg_dive'); } catch (e) { /* DIVE-REMOVED */ } })();
 function saveGame() { try { localStorage.setItem('gtatbg_save', JSON.stringify(SAVE)); } catch (e) { /* ignore */ } }
 function addMoney(n, why) {
   if (n > 0 && SAVE.stats) SAVE.stats.earned = (SAVE.stats.earned | 0) + Math.round(n);
@@ -56,7 +56,6 @@ function starsHud() {
   w.classList.toggle('active', WANT.stars > 0);
 }
 function banner(txt, cls, ms = 2600) {
-  if (G.diving) return; // BUGFIX-DIVE-PERF: pod wodą nie ma banerów misji
   const b = $('banner'); b.textContent = txt; b.className = cls || ''; clearTimeout(banner._t);
   banner._t = setTimeout(() => b.classList.add('hidden'), ms);
 }
