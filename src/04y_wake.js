@@ -2,7 +2,7 @@
 // Wyciąg linowy na Jeziorze Tarnobrzeskim: pętla na wodzie, rider na desce,
 // skoki i triki. Własne proste bryły, kamera pościgowa, bez cudzych assetów.
 const WAKE_SHORE = { x: -1160, z: 4050 };
-const WAKE_LOOP = [[-1750, 3900], [-1380, 3900], [-1380, 4250], [-1750, 4250]];
+const WAKE_LOOP = [[-1572, 4032], [-1502, 4032], [-1502, 4068], [-1572, 4068]];
 const WAKE_TIME = 120;
 const WAKE = { on: false, s: 0, side: 0, y: 0.45, vy: 0, air: false, spin: 0, pitch: 0, grab: false, score: 0, combo: 1, left: WAKE_TIME, lock: 0, grind: 0, paid: false, path: null, obs: [] };
 
@@ -49,50 +49,79 @@ function wakeAudit() {
 }
 function wakeMast(x, z) {
   const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 8, 6), mkMat({ color: 0x2a211c }));
-  pole.position.y = 4; g.add(pole);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.35, 0.8), mkMat({ color: 0xf0c431 }));
-  cap.position.y = 8; g.add(cap);
+  const yel = mkMat({ color: 0xffd23a }), red = mkMat({ color: 0xe23b2f });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 13, 6), yel);
+  pole.position.y = 6.5; g.add(pole);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.1, 6), red);
+  band.position.y = 9.2; g.add(band);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.6), red);
+  cap.position.y = 13.1; g.add(cap);
   g.position.set(x, 0, z); scene.add(g);
 }
 function wakeRiderMesh() {
   const g = new THREE.Group();
-  const suit = mkMat({ color: 0x17657c }), skin = mkMat({ color: 0xf0c9a0 }), board = mkMat({ color: 0xf0c431 }), dark = mkMat({ color: 0x2a211c });
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 1.25), board); deck.position.y = 0.08; g.add(deck); g.userData.board = deck;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.28), suit); body.position.y = 0.55; g.add(body); g.userData.body = body;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), skin); head.position.y = 0.98; g.add(head);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.08), suit); arm.position.set(0.16, 0.85, 0.05); g.add(arm);
-  g.userData.handle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.06), dark);
-  g.add(g.userData.handle);
+  const suit = mkMat({ color: 0x14708a }), skin = mkMat({ color: 0xf0c9a0 }), board = mkMat({ color: 0xffd23a }), red = mkMat({ color: 0xe23b2f }), dark = mkMat({ color: 0x241c16 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 1.85), board); deck.position.y = 0.1; g.add(deck); g.userData.board = deck;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 1.9), red); stripe.position.y = 0.12; g.add(stripe);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.34), suit); body.position.y = 0.72; g.add(body); g.userData.body = body;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), skin); head.position.y = 1.28; g.add(head);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.12), suit); armL.position.set(-0.28, 1.05, 0.22); armL.rotation.x = -0.8; g.add(armL);
+  const armR = armL.clone(); armR.position.x = 0.28; g.add(armR);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.08), dark); handle.position.set(0, 1.22, 0.48); g.add(handle); g.userData.handle = handle;
   scene.add(g); return g;
+}
+function wakeRope(mesh, ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const len = Math.hypot(dx, dy, dz) || 0.01;
+  mesh.scale.set(1, len, 1);
+  mesh.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+  mesh.quaternion.setFromUnitVectors(WAKE.up, WAKE.dir.set(dx / len, dy / len, dz / len));
 }
 function initWake() {
   wakeBuildPath();
+  WAKE.up = new THREE.Vector3(0, 1, 0); WAKE.dir = new THREE.Vector3();
   WAKE_LOOP.forEach(([x, z]) => wakeMast(x, z));
-  wakeMast(-1565, 4075);
-  const pts = [];
-  for (let s = 0; s <= WAKE.path.total; s += 14) { const p = wakeAt(s); pts.push(p.x, 7.2, p.z); }
-  const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: 0x2a211c }));
-  scene.add(line); WAKE.cable = line;
-  WAKE.carrier = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.7), mkMat({ color: 0xe8503a })); scene.add(WAKE.carrier);
+  wakeMast(-1537, 4068);
+  const curvePts = [];
+  for (let s = 0; s < WAKE.path.total; s += 8) { const p = wakeAt(s); curvePts.push(new THREE.Vector3(p.x, 12.4, p.z)); }
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvePts, true), 64, 0.14, 5, true), mkMat({ color: 0x1c1c1c }));
+  scene.add(tube); WAKE.cable = tube;
+  WAKE.carrier = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.55, 1.5), mkMat({ color: 0xe23b2f })); scene.add(WAKE.carrier);
+  WAKE.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 4), mkMat({ color: 0x2a211c })); scene.add(WAKE.rope);
   WAKE.rider = wakeRiderMesh();
+  const dash = new THREE.BoxGeometry(0.15, 0.04, 1.6);
+  WAKE.waves = new THREE.InstancedMesh(dash, new THREE.MeshBasicMaterial({ color: 0x0c6284 }), 36);
+  WAKE.waves.frustumCulled = false; scene.add(WAKE.waves); WAKE._d = new THREE.Object3D();
+  const tree = mkMat({ color: 0x2f8a3a }), trunk = mkMat({ color: 0x6b4423 });
+  for (let i = 0; i < 9; i++) {
+    const x = -1135, z = 3988 + i * 16;
+    if (typeof waterAt === 'function' && waterAt(x, z) === 'deep') continue;
+    const g = new THREE.Group();
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 1.4, 5), trunk); t.position.y = 0.7; g.add(t);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.2, 6), tree); c.position.y = 2.6; g.add(c);
+    g.position.set(x, 0, z); scene.add(g);
+  }
   const obst = [
-    { id: 'k1', kind: 'kicker', s: 160, side: 0 },
-    { id: 'box', kind: 'box', s: 420, side: 4.2 },
-    { id: 'k2', kind: 'kicker', s: 700, side: -2 },
-    { id: 'rail', kind: 'rail', s: 980, side: -4.2 },
+    { id: 'k1', kind: 'kicker', s: 38, side: 0 },
+    { id: 'box', kind: 'box', s: 92, side: 2.4 },
+    { id: 'k2', kind: 'kicker', s: 142, side: -1.2 },
+    { id: 'rail', kind: 'rail', s: 184, side: -2.4 },
   ];
-  const yel = mkMat({ color: 0xf0c431 }), dark = mkMat({ color: 0x2a211c });
+  const yel = mkMat({ color: 0xffd23a }), dark = mkMat({ color: 0x241c16 }), red = mkMat({ color: 0xe23b2f }), arrowM = new THREE.MeshBasicMaterial({ color: 0xfff36a });
   for (const o of obst) {
     const p = wakePos(o.s, o.side);
     const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.h;
     if (o.kind === 'kicker') {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.7, 2.4), yel); m.position.y = 0.35; m.rotation.x = -0.35; g.add(m);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.35, 4.2), yel); m.position.y = 0.55; m.rotation.x = -0.42; g.add(m);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.2, 0.45), dark); stripe.position.set(0, 0.9, 0.4); g.add(stripe);
     } else if (o.kind === 'box') {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 1.6), dark); m.position.y = 0.28; g.add(m);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.15, 2.8), red); m.position.y = 0.58; g.add(m);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.16, 2.9), yel); top.position.y = 1.2; g.add(top);
     } else {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.35, 3.2), dark); m.position.y = 0.4; g.add(m);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.55, 7.5), dark); m.position.y = 0.7; g.add(m);
+      const shine = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 7.6), yel); shine.position.y = 1.02; g.add(shine);
     }
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.3, 4), arrowM); arrow.position.y = o.kind === 'rail' ? 2.6 : 3.1; g.add(arrow); o.arrow = arrow;
     scene.add(g); o.mesh = g; o.used = false; WAKE.obs.push(o);
   }
   const hud = document.createElement('div'); hud.id = 'wakeHud'; hud.className = 'hidden'; document.body.appendChild(hud); WAKE.hud = hud;
@@ -111,12 +140,13 @@ function wakeAction() {
   wakeStart(); return true;
 }
 function wakeStart() {
-  WAKE.on = true; WAKE.s = 0; WAKE.side = 0; WAKE.y = 0.45; WAKE.vy = 0; WAKE.air = false;
+  WAKE.on = true; WAKE.s = 16; WAKE.side = 0; WAKE.y = 0.45; WAKE.vy = 0; WAKE.air = false;
   WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false; WAKE.score = 0; WAKE.combo = 1; WAKE.left = WAKE_TIME; WAKE.lock = 0; WAKE.grind = 0; WAKE.paid = false;
   for (const o of WAKE.obs) o.used = false;
   G.mode = 'wake'; player.mesh.visible = false;
   $('touch').classList.add('wake');
   WAKE.hud.classList.remove('hidden');
+  if (typeof hideNewsToast === 'function') hideNewsToast();
   toast('Wyciąg rusza. Lewo/prawo, SKOK, w powietrzu CHWYT. 2 minuty.', 2400);
 }
 function wakeExit() {
@@ -186,7 +216,7 @@ function updateWake(dt) {
   let kicked = false;
   for (const o of WAKE.obs) {
     let ds = WAKE.s - o.s; ds = ((ds % WAKE.path.total) + WAKE.path.total) % WAKE.path.total; if (ds > WAKE.path.total / 2) ds -= WAKE.path.total;
-    const near = Math.abs(ds) < 7 && Math.abs(WAKE.side - o.side) < (o.kind === 'kicker' ? 3 : 1.5);
+    const near = Math.abs(ds) < (o.kind === 'kicker' ? 9 : 6) && Math.abs(WAKE.side - o.side) < (o.kind === 'kicker' ? 3.2 : 1.8);
     if (o.kind === 'kicker' && near && !WAKE.air && jump) { WAKE.air = true; WAKE.vy = 8.5; kicked = true; }
     if (o.kind === 'box' && near && !o.used && !WAKE.air) { o.used = true; wakeAward('SKRZYNKA', 150); }
     if (o.kind === 'rail') {
@@ -201,7 +231,9 @@ function updateWake(dt) {
     WAKE.pitch += -f * dt * 3.4;
     if (G.touch.wakeGrab || G.keys.has('KeyF')) WAKE.grab = true;
     if (WAKE.y <= 0.45) {
+      const wasAir = WAKE.air;
       WAKE.y = 0.45; WAKE.air = false;
+      if (wasAir) WAKE.splash = 8;
       const spinDeg = Math.abs(WAKE.spin) * 180 / Math.PI;
       const flat = Math.abs(Math.atan2(Math.sin(WAKE.pitch), Math.cos(WAKE.pitch))) < 0.7;
       if (!flat) wakeFall();
@@ -217,19 +249,44 @@ function updateWake(dt) {
       WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false;
     }
   }
-  const cpos = wakeAt(WAKE.s);
+  const cpos = wakeAt(WAKE.s + 8);
   const rp = wakePos(WAKE.s, WAKE.side);
   WAKE.x = rp.x; WAKE.z = rp.z; WAKE.h = rp.h; WAKE.yaw = rp.h;
   player.x = rp.x; player.z = rp.z;
-  WAKE.carrier.position.set(cpos.x, 7.1, cpos.z);
+  WAKE.carrier.position.set(cpos.x, 12.2, cpos.z);
   const rider = WAKE.rider; rider.visible = true;
   rider.position.set(rp.x, WAKE.y, rp.z);
   rider.rotation.y = rp.h + (WAKE.air ? WAKE.spin : 0);
-  rider.rotation.z = WAKE.air ? 0 : -WAKE.side * 0.06;
-  rider.rotation.x = WAKE.air ? WAKE.pitch : 0;
-  if (rider.userData.body) rider.userData.body.position.y = WAKE.air ? 0.62 : 0.5;
-  if (Math.abs(sideIn) > 0.35 && !WAKE.air && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 8) {
-    emitPart(DRV.sparks, rp.x, 0.3, rp.z, rp.nx * sideIn * 2, 0.8, rp.nz * sideIn * 2, 0.16, 0.15, 0.04, '#e7fbff', 0.65, 5, 0.5);
+  rider.rotation.z = WAKE.air ? Math.sin(WAKE.spin) * 0.15 : -Math.max(-0.55, Math.min(0.55, WAKE.side * 0.09));
+  rider.rotation.x = WAKE.air ? WAKE.pitch : (Math.abs(sideIn) > 0.2 ? 0.18 : 0);
+  if (rider.userData.body) rider.userData.body.position.y = WAKE.air ? 0.86 : (Math.abs(sideIn) > 0.2 ? 0.62 : 0.74);
+  if (rider.userData.board) rider.userData.board.rotation.z = WAKE.air ? WAKE.spin * 0.5 : 0;
+  rider.updateMatrixWorld();
+  if (rider.userData.handle && WAKE.rope) {
+    if (!WAKE.hand) WAKE.hand = new THREE.Vector3();
+    rider.userData.handle.getWorldPosition(WAKE.hand);
+    wakeRope(WAKE.rope, WAKE.hand.x, WAKE.hand.y, WAKE.hand.z, cpos.x, 12.15, cpos.z);
+  }
+  if (WAKE.waves) {
+    const dummy = WAKE._d, step = 6.5, ox = (WAKE.s * 2.2) % step;
+    for (let i = 0; i < 36; i++) {
+      const gx = (i % 6) - 2.5, gz = Math.floor(i / 6) - 1;
+      const lx = gx * step, lz = gz * step + ox;
+      dummy.position.set(rp.x + rp.nx * lx + rp.fx * lz, 0.07, rp.z + rp.nz * lx + rp.fz * lz);
+      dummy.rotation.set(0, rp.h, 0); dummy.scale.set(1, 1, 0.7 + ((i * 3) % 5) * 0.12);
+      dummy.updateMatrix(); WAKE.waves.setMatrixAt(i, dummy.matrix);
+    }
+    WAKE.waves.instanceMatrix.needsUpdate = true;
+  }
+  for (const o of WAKE.obs) if (o.arrow) o.arrow.position.y = (o.kind === 'rail' ? 2.5 : 2.9) + Math.sin(performance.now() * 0.006 + o.s) * 0.25;
+  if (typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks) {
+    if (!WAKE.air && Math.random() < dt * (Math.abs(sideIn) > 0.15 ? 22 : 8)) {
+      emitPart(DRV.sparks, rp.x - rp.fx * 0.8, 0.25, rp.z - rp.fz * 0.8, -rp.fx * 2 + rp.nx * sideIn, 1.1, -rp.fz * 2 + rp.nz * sideIn, 0.2, 0.2, 0.05, '#ffffff', 0.9, 7, 0.45);
+    }
+    if (WAKE.splash > 0) {
+      emitPart(DRV.sparks, rp.x, 0.3, rp.z, (Math.random() - 0.5) * 3, 2.2, (Math.random() - 0.5) * 3, 0.28, 0.22, 0.05, '#ffffff', 0.95, 8, 0.4);
+      WAKE.splash--;
+    }
   }
   wakeHud();
 }

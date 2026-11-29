@@ -9,7 +9,9 @@ let renderer, scene, camera, sky, hemi, sun, headlight, player, cars = [], activ
 const clock = new THREE.Clock();
 const FOG_DAY = new THREE.Color(TOON ? '#cfe6f7' : '#bcd3e6'), FOG_NIGHT = new THREE.Color('#0b1424');
 
-function toast(msg, ms = 1400) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
+function sessionBusy() { return G.mode === 'wake' || G.mode === 'boat' || (G.mode === 'car' && typeof STUNT !== 'undefined' && STUNT.air); }
+function toast(msg, ms = 1400) { if (sessionBusy() && /Nowość/.test(msg || '')) return; const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
+function hideNewsToast() { const t = $('toast'); if (t && /Nowość/.test(t.textContent || '')) { t.style.opacity = 0; clearTimeout(toast._t); } }
 function hint(msg) { const h = $('hint'); if (msg) { h.textContent = msg; h.style.display = 'block'; } else h.style.display = 'none'; }
 
 function applyQuality() {
@@ -379,12 +381,28 @@ function updateCamera(dt) {
     const t = performance.now() * 0.00005; const r0 = W.travel[0];
     camera.position.set(r0[1] + Math.cos(t) * 420, 230, r0[2] + Math.sin(t) * 420); camera.lookAt(r0[1], 0, r0[2]); return;
   }
+  if ((G.mode === 'wake' && typeof WAKE !== 'undefined' && WAKE.on) || (G.mode === 'boat' && typeof BOAT !== 'undefined' && BOAT.on)) {
+    const wake = G.mode === 'wake';
+    const h = wake ? (WAKE.h || 0) : BOAT.h;
+    const x = wake ? WAKE.x : BOAT.x, z = wake ? WAKE.z : BOAT.z, y = wake ? (WAKE.y || 0.5) : (BOAT.y || 0.4);
+    const fx = Math.sin(h), fz = Math.cos(h);
+    const back = wake ? 7.2 : 11, up = wake ? 2.5 : 3.2, ahead = wake ? 16 : 18, side = wake ? 1.35 : 1.5;
+    if (!G.mouseLooking) { let d = h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 4); }
+    const yaw = G.mouseLooking ? G.yaw : h;
+    const bx = Math.sin(yaw), bz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    camera.position.set(x - bx * back + rx * side, y + up, z - bz * back + rz * side);
+    camera.lookAt(x + fx * ahead, y + (wake ? 2.4 : 1.15), z + fz * ahead);
+    const fov = 68; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+    return;
+  }
+  if (G.mode === 'car' && activeCar && typeof STUNT !== 'undefined' && STUNT.air) {
+    const c = activeCar, fx = Math.sin(c.h), fz = Math.cos(c.h);
+    camera.position.set(c.x - fx * 9.5, (c.y || 0) + 4.4, c.z - fz * 9.5);
+    camera.lookAt(c.x + fx * 8, (c.y || 0) + 1.3, c.z + fz * 8);
+    return;
+  }
   let tx, tz, ty, dist, height;
-  if (G.mode === 'wake' && typeof WAKE !== 'undefined' && WAKE.on) {
-    tx = WAKE.x; tz = WAKE.z; ty = (WAKE.y || 0.5) + 1.2;
-    dist = 7.4; height = 2.6;
-    if (!G.mouseLooking) { let d = (WAKE.h || 0) - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3); }
-  } else if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
+  if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
     tx = BOAT.x; tz = BOAT.z; ty = (BOAT.y || 0.4) + 1.1;
     dist = 8.6; height = 3.1;
     if (!G.mouseLooking) { let d = BOAT.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3); }

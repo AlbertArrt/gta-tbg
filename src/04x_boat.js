@@ -31,12 +31,28 @@ function boatAudit() {
 }
 function boatHull(color) {
   const g = new THREE.Group();
-  const hull = mkMat({ color }); const dark = mkMat({ color: 0x2a211c }); const glass = mkMat({ color: 0xcfefff });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 3.4), hull); body.position.y = 0.28; g.add(body);
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 0.9), hull); nose.position.set(0, 0.42, 1.7); g.add(nose);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 1.1), glass); cab.position.set(0, 0.7, 0.15); g.add(cab);
-  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, 0.45), dark); motor.position.set(0, 0.4, -1.75); g.add(motor);
+  const hull = mkMat({ color }); const dark = mkMat({ color: 0x241c16 }); const glass = mkMat({ color: 0xd7f4ff }); const stripe = mkMat({ color: 0xfff4d2 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 4.2), hull); body.position.y = 0.38; g.add(body);
+  const bow = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.38, 1.35), hull); bow.position.set(0, 0.52, 2.45); g.add(bow);
+  const tip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 0.7), hull); tip.position.set(0, 0.62, 3.2); g.add(tip);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.12, 4.3), stripe); band.position.y = 0.62; g.add(band);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.62, 1.25), glass); cab.position.set(0, 0.95, 0.15); g.add(cab);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 1.3), dark); frame.position.set(0, 0.68, 0.15); g.add(frame);
+  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.55), dark); motor.position.set(0, 0.55, -2.25); g.add(motor);
+  const prop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.32), stripe); prop.position.set(0, 0.28, -2.55); g.add(prop);
   g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+  return g;
+}
+function boatBuoy(n, last) {
+  const g = new THREE.Group();
+  const col = last ? 0x3ddc6a : 0xff9a1f;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 5.2, 5), mkMat({ color: 0xf7f7f2 })); pole.position.y = 2.6; g.add(pole);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(2.1, 8, 6), mkMat({ color: col })); ball.position.y = 4.2; g.add(ball);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.28, 6, 16), new THREE.MeshBasicMaterial({ color: col })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.4; g.add(ring);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#241c16'; ctx.fillRect(8, 8, 112, 112); ctx.fillStyle = '#fff'; ctx.font = '800 84px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), 64, 70);
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  num.position.y = 7.4; g.add(num); g.userData.num = num;
   return g;
 }
 function initBoat() {
@@ -55,16 +71,15 @@ function initBoat() {
   const cols = [0xe8503a, 0x3d8fe0];
   BOAT.rivals = [0, 1].map((k) => {
     const mesh = boatHull(cols[k]); scene.add(mesh);
-    return { mesh, x: BOAT_START.x, z: BOAT_START.z, h: 0, v: 0, i: 0, lap: 0, done: false, time: 0, side: k ? 7 : -7, rate: k ? 0.92 : 0.84 };
+    return { mesh, x: BOAT_START.x, z: BOAT_START.z, h: 0, v: 0, i: 0, lap: 0, done: false, time: 0, side: k ? 4 : -4, rate: k ? 1.12 : 0.94 };
   });
-  const ringGeo = new THREE.TorusGeometry(5.5, 0.35, 6, 18);
   BOAT.buoys = BOAT_BUOYS.map(([x, z], i) => {
-    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: i === BOAT_BUOYS.length - 1 ? 0x44ff66 : 0xffa020 }));
-    m.position.set(x, 1.3, z); scene.add(m); return { m, x, z };
+    const m = boatBuoy(i + 1, i === BOAT_BUOYS.length - 1);
+    m.position.set(x, 0, z); scene.add(m); return { m, x, z };
   });
   const hud = document.createElement('div'); hud.id = 'boatHud'; hud.className = 'hidden'; document.body.appendChild(hud); BOAT.hud = hud;
-  const wakeG = new THREE.CircleGeometry(0.85, 6).rotateX(-Math.PI / 2);
-  BOAT.trail = new THREE.InstancedMesh(wakeG, new THREE.MeshBasicMaterial({ color: 0xd7f6ff, transparent: true, opacity: 0.42, depthWrite: false }), 24);
+  const wakeG = new THREE.CircleGeometry(1.15, 6).rotateX(-Math.PI / 2);
+  BOAT.trail = new THREE.InstancedMesh(wakeG, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, depthWrite: false }), 24);
   BOAT.trail.frustumCulled = false; scene.add(BOAT.trail);
   BOAT.trailAt = []; for (let i = 0; i < 24; i++) BOAT.trailAt.push({ x: 0, z: 0, a: 0 });
   if (W.travel && !W.travel.some((t) => String(t[0]).includes('motorówek'))) W.travel.splice(2, 0, ['Wyścig motorówek', BOAT_JETTY.x, BOAT_JETTY.z]);
@@ -76,7 +91,7 @@ function boatPark() {
   BOAT.x = BOAT_START.x; BOAT.z = BOAT_START.z; BOAT.h = BOAT_START.h; BOAT.v = 0; BOAT.y = 0.32;
   BOAT.mesh.position.set(BOAT.x, BOAT.y, BOAT.z); BOAT.mesh.rotation.y = BOAT.h;
   BOAT.rivals.forEach((r, k) => {
-    r.x = BOAT_START.x + (k ? 5 : -5); r.z = BOAT_START.z - 6; r.h = 0; r.v = 0; r.i = 0; r.lap = 0; r.done = false; r.time = 0;
+    r.x = BOAT_START.x + (k ? 4 : -4); r.z = BOAT_START.z + (k ? 3 : -2); r.h = 0; r.v = 0; r.i = 0; r.lap = 0; r.done = false; r.time = 0;
     r.mesh.position.set(r.x, 0.3, r.z); r.mesh.rotation.y = r.h;
   });
 }
@@ -97,6 +112,7 @@ function boatStart() {
   G.mode = 'boat'; player.mesh.visible = false;
   $('touch').classList.add('incar'); $('speedo').classList.add('hidden');
   BOAT.hud.classList.remove('hidden');
+  if (typeof hideNewsToast === 'function') hideNewsToast();
   toast('Wyścig motorówek. Dwa okrążenia. △ albo Wyjdź wraca na pomost.', 2400);
 }
 function boatExit() {
@@ -113,22 +129,25 @@ function boatExit() {
 }
 function boatTrail(slot, x, z, h, v) {
   if (!BOAT.trail) return;
-  const n = 8, base = slot * n;
+  const hist = 4, base = slot * 8;
   if (v > 3) {
     const fx = Math.sin(h), fz = Math.cos(h);
     const p = BOAT.trailAt[base];
-    if (!p.a || Math.hypot(x - p.x, z - p.z) > 1.4) {
-      for (let i = n - 1; i > 0; i--) { const a = BOAT.trailAt[base + i], b = BOAT.trailAt[base + i - 1]; a.x = b.x; a.z = b.z; a.a = b.a; }
-      p.x = x - fx * 2.2; p.z = z - fz * 2.2; p.a = 1;
+    if (!p.a || Math.hypot(x - p.x, z - p.z) > 1.6) {
+      for (let i = hist - 1; i > 0; i--) { const a = BOAT.trailAt[base + i], b = BOAT.trailAt[base + i - 1]; a.x = b.x; a.z = b.z; a.a = b.a; }
+      p.x = x - fx * 2.4; p.z = z - fz * 2.4; p.a = 1;
     }
   }
   const dummy = BOAT._d || (BOAT._d = new THREE.Object3D());
-  for (let i = 0; i < n; i++) {
-    const p = BOAT.trailAt[base + i];
-    dummy.position.set(p.x, 0.08, p.z);
-    dummy.scale.setScalar(p.a ? 0.7 + i * 0.18 : 0.001);
+  const rx = Math.cos(h), rz = -Math.sin(h);
+  for (let i = 0; i < 8; i++) {
+    const k = i % hist, wing = i < hist ? -1 : 1;
+    const p = BOAT.trailAt[base + k];
+    const spread = 1.15 + k * 0.7;
+    dummy.position.set(p.x - Math.sin(h) * (2.4 + k * 1.05) + rx * spread * wing, 0.2, p.z - Math.cos(h) * (2.4 + k * 1.05) + rz * spread * wing);
+    dummy.scale.setScalar(p.a ? 0.65 + k * 0.16 : 0.001);
     dummy.updateMatrix(); BOAT.trail.setMatrixAt(base + i, dummy.matrix);
-    if (p.a) p.a = Math.max(0, p.a - 0.012);
+    if (wing < 0 && p.a) p.a = Math.max(0, p.a - 0.01);
   }
   BOAT.trail.instanceMatrix.needsUpdate = true;
 }
@@ -188,7 +207,7 @@ function updateBoat(dt) {
   boatTrail(0, BOAT.x, BOAT.z, BOAT.h, BOAT.v);
   if (BOAT.v > 4 && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 14) {
     const fx = Math.sin(BOAT.h), fz = Math.cos(BOAT.h), rx = Math.cos(BOAT.h), rz = -Math.sin(BOAT.h);
-    emitPart(DRV.sparks, BOAT.x - fx * 1.6 + rx * 0.7, 0.3, BOAT.z - fz * 1.6 + rz * 0.7, -fx, 0.7, -fz, 0.18, 0.16, 0.04, '#e7fbff', 0.75, 5, 0.55);
+    emitPart(DRV.sparks, BOAT.x + fx * 2.6, 0.45, BOAT.z + fz * 2.6, fx * 1.5, 1.4, fz * 1.5, 0.22, 0.2, 0.04, '#ffffff', 0.9, 6, 0.4);
   }
   BOAT.rivals.forEach((r, k) => boatTrail(k + 1, r.x, r.z, r.h, r.v));
   if (!BOAT.done) {
@@ -203,14 +222,14 @@ function updateBoat(dt) {
     const b = BOAT_BUOYS[r.i];
     const side = r.side;
     boatSteer(r, b[0] + Math.cos(r.h) * side * 0.15, b[1], dt, 1.15 * dt);
-    boatMove(r, dt, (11 * r.rate - r.v) * dt);
+    boatMove(r, dt, ((r.rate > 1 ? 17.2 : 13.5) - r.v) * dt);
     r.mesh.position.set(r.x, 0.32 + Math.sin(performance.now() * 0.003 + r.side) * 0.05, r.z);
     r.mesh.rotation.y = r.h;
     if (Math.hypot(r.x - b[0], r.z - b[1]) < 18) {
       r.i++; if (r.i >= BOAT_BUOYS.length) { r.i = 0; r.lap++; if (r.lap >= BOAT_LAPS) { r.done = true; r.time = (performance.now() - BOAT.t0) / 1000; } }
     }
   }
-  for (const b of BOAT.buoys) b.m.rotation.y += dt * 0.4;
+  for (const b of BOAT.buoys) { if (b.m.userData.num) b.m.userData.num.lookAt(camera.position); }
   boatHud();
 }
 function boatJournalCard() {

@@ -3224,7 +3224,9 @@ let renderer, scene, camera, sky, hemi, sun, headlight, player, cars = [], activ
 const clock = new THREE.Clock();
 const FOG_DAY = new THREE.Color(TOON ? '#cfe6f7' : '#bcd3e6'), FOG_NIGHT = new THREE.Color('#0b1424');
 
-function toast(msg, ms = 1400) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
+function sessionBusy() { return G.mode === 'wake' || G.mode === 'boat' || (G.mode === 'car' && typeof STUNT !== 'undefined' && STUNT.air); }
+function toast(msg, ms = 1400) { if (sessionBusy() && /Nowość/.test(msg || '')) return; const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
+function hideNewsToast() { const t = $('toast'); if (t && /Nowość/.test(t.textContent || '')) { t.style.opacity = 0; clearTimeout(toast._t); } }
 function hint(msg) { const h = $('hint'); if (msg) { h.textContent = msg; h.style.display = 'block'; } else h.style.display = 'none'; }
 
 function applyQuality() {
@@ -3594,12 +3596,28 @@ function updateCamera(dt) {
     const t = performance.now() * 0.00005; const r0 = W.travel[0];
     camera.position.set(r0[1] + Math.cos(t) * 420, 230, r0[2] + Math.sin(t) * 420); camera.lookAt(r0[1], 0, r0[2]); return;
   }
+  if ((G.mode === 'wake' && typeof WAKE !== 'undefined' && WAKE.on) || (G.mode === 'boat' && typeof BOAT !== 'undefined' && BOAT.on)) {
+    const wake = G.mode === 'wake';
+    const h = wake ? (WAKE.h || 0) : BOAT.h;
+    const x = wake ? WAKE.x : BOAT.x, z = wake ? WAKE.z : BOAT.z, y = wake ? (WAKE.y || 0.5) : (BOAT.y || 0.4);
+    const fx = Math.sin(h), fz = Math.cos(h);
+    const back = wake ? 7.2 : 11, up = wake ? 2.5 : 3.2, ahead = wake ? 16 : 18, side = wake ? 1.35 : 1.5;
+    if (!G.mouseLooking) { let d = h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 4); }
+    const yaw = G.mouseLooking ? G.yaw : h;
+    const bx = Math.sin(yaw), bz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    camera.position.set(x - bx * back + rx * side, y + up, z - bz * back + rz * side);
+    camera.lookAt(x + fx * ahead, y + (wake ? 2.4 : 1.15), z + fz * ahead);
+    const fov = 68; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+    return;
+  }
+  if (G.mode === 'car' && activeCar && typeof STUNT !== 'undefined' && STUNT.air) {
+    const c = activeCar, fx = Math.sin(c.h), fz = Math.cos(c.h);
+    camera.position.set(c.x - fx * 9.5, (c.y || 0) + 4.4, c.z - fz * 9.5);
+    camera.lookAt(c.x + fx * 8, (c.y || 0) + 1.3, c.z + fz * 8);
+    return;
+  }
   let tx, tz, ty, dist, height;
-  if (G.mode === 'wake' && typeof WAKE !== 'undefined' && WAKE.on) {
-    tx = WAKE.x; tz = WAKE.z; ty = (WAKE.y || 0.5) + 1.2;
-    dist = 7.4; height = 2.6;
-    if (!G.mouseLooking) { let d = (WAKE.h || 0) - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3); }
-  } else if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
+  if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
     tx = BOAT.x; tz = BOAT.z; ty = (BOAT.y || 0.4) + 1.1;
     dist = 8.6; height = 3.1;
     if (!G.mouseLooking) { let d = BOAT.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3); }
@@ -8760,6 +8778,7 @@ function stuntAir(c, dt) {
   if (!STUNT.air) {
     const ramp = STUNT.lip;
     STUNT.air = { t: 0, x: c.x, z: c.z, y0: c.y || 0, maxY: c.y || 0, pitch: 0, roll: 0, ramp };
+    if (typeof hideNewsToast === 'function') hideNewsToast();
     if (ramp) { const spd = Math.hypot(c.vx, c.vz); if (spd > 8) c.vy = Math.max(c.vy || 0, Math.min(16, spd * 0.38 + 4)); }
   }
   const A = STUNT.air; A.t += dt; A.maxY = Math.max(A.maxY, c.y || 0);
@@ -8842,12 +8861,28 @@ function boatAudit() {
 }
 function boatHull(color) {
   const g = new THREE.Group();
-  const hull = mkMat({ color }); const dark = mkMat({ color: 0x2a211c }); const glass = mkMat({ color: 0xcfefff });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 3.4), hull); body.position.y = 0.28; g.add(body);
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 0.9), hull); nose.position.set(0, 0.42, 1.7); g.add(nose);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 1.1), glass); cab.position.set(0, 0.7, 0.15); g.add(cab);
-  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, 0.45), dark); motor.position.set(0, 0.4, -1.75); g.add(motor);
+  const hull = mkMat({ color }); const dark = mkMat({ color: 0x241c16 }); const glass = mkMat({ color: 0xd7f4ff }); const stripe = mkMat({ color: 0xfff4d2 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 4.2), hull); body.position.y = 0.38; g.add(body);
+  const bow = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.38, 1.35), hull); bow.position.set(0, 0.52, 2.45); g.add(bow);
+  const tip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 0.7), hull); tip.position.set(0, 0.62, 3.2); g.add(tip);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.12, 4.3), stripe); band.position.y = 0.62; g.add(band);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.62, 1.25), glass); cab.position.set(0, 0.95, 0.15); g.add(cab);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 1.3), dark); frame.position.set(0, 0.68, 0.15); g.add(frame);
+  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.55), dark); motor.position.set(0, 0.55, -2.25); g.add(motor);
+  const prop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.32), stripe); prop.position.set(0, 0.28, -2.55); g.add(prop);
   g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+  return g;
+}
+function boatBuoy(n, last) {
+  const g = new THREE.Group();
+  const col = last ? 0x3ddc6a : 0xff9a1f;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 5.2, 5), mkMat({ color: 0xf7f7f2 })); pole.position.y = 2.6; g.add(pole);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(2.1, 8, 6), mkMat({ color: col })); ball.position.y = 4.2; g.add(ball);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.28, 6, 16), new THREE.MeshBasicMaterial({ color: col })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.4; g.add(ring);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#241c16'; ctx.fillRect(8, 8, 112, 112); ctx.fillStyle = '#fff'; ctx.font = '800 84px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), 64, 70);
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  num.position.y = 7.4; g.add(num); g.userData.num = num;
   return g;
 }
 function initBoat() {
@@ -8866,16 +8901,15 @@ function initBoat() {
   const cols = [0xe8503a, 0x3d8fe0];
   BOAT.rivals = [0, 1].map((k) => {
     const mesh = boatHull(cols[k]); scene.add(mesh);
-    return { mesh, x: BOAT_START.x, z: BOAT_START.z, h: 0, v: 0, i: 0, lap: 0, done: false, time: 0, side: k ? 7 : -7, rate: k ? 0.92 : 0.84 };
+    return { mesh, x: BOAT_START.x, z: BOAT_START.z, h: 0, v: 0, i: 0, lap: 0, done: false, time: 0, side: k ? 4 : -4, rate: k ? 1.12 : 0.94 };
   });
-  const ringGeo = new THREE.TorusGeometry(5.5, 0.35, 6, 18);
   BOAT.buoys = BOAT_BUOYS.map(([x, z], i) => {
-    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: i === BOAT_BUOYS.length - 1 ? 0x44ff66 : 0xffa020 }));
-    m.position.set(x, 1.3, z); scene.add(m); return { m, x, z };
+    const m = boatBuoy(i + 1, i === BOAT_BUOYS.length - 1);
+    m.position.set(x, 0, z); scene.add(m); return { m, x, z };
   });
   const hud = document.createElement('div'); hud.id = 'boatHud'; hud.className = 'hidden'; document.body.appendChild(hud); BOAT.hud = hud;
-  const wakeG = new THREE.CircleGeometry(0.85, 6).rotateX(-Math.PI / 2);
-  BOAT.trail = new THREE.InstancedMesh(wakeG, new THREE.MeshBasicMaterial({ color: 0xd7f6ff, transparent: true, opacity: 0.42, depthWrite: false }), 24);
+  const wakeG = new THREE.CircleGeometry(1.15, 6).rotateX(-Math.PI / 2);
+  BOAT.trail = new THREE.InstancedMesh(wakeG, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, depthWrite: false }), 24);
   BOAT.trail.frustumCulled = false; scene.add(BOAT.trail);
   BOAT.trailAt = []; for (let i = 0; i < 24; i++) BOAT.trailAt.push({ x: 0, z: 0, a: 0 });
   if (W.travel && !W.travel.some((t) => String(t[0]).includes('motorówek'))) W.travel.splice(2, 0, ['Wyścig motorówek', BOAT_JETTY.x, BOAT_JETTY.z]);
@@ -8887,7 +8921,7 @@ function boatPark() {
   BOAT.x = BOAT_START.x; BOAT.z = BOAT_START.z; BOAT.h = BOAT_START.h; BOAT.v = 0; BOAT.y = 0.32;
   BOAT.mesh.position.set(BOAT.x, BOAT.y, BOAT.z); BOAT.mesh.rotation.y = BOAT.h;
   BOAT.rivals.forEach((r, k) => {
-    r.x = BOAT_START.x + (k ? 5 : -5); r.z = BOAT_START.z - 6; r.h = 0; r.v = 0; r.i = 0; r.lap = 0; r.done = false; r.time = 0;
+    r.x = BOAT_START.x + (k ? 4 : -4); r.z = BOAT_START.z + (k ? 3 : -2); r.h = 0; r.v = 0; r.i = 0; r.lap = 0; r.done = false; r.time = 0;
     r.mesh.position.set(r.x, 0.3, r.z); r.mesh.rotation.y = r.h;
   });
 }
@@ -8908,6 +8942,7 @@ function boatStart() {
   G.mode = 'boat'; player.mesh.visible = false;
   $('touch').classList.add('incar'); $('speedo').classList.add('hidden');
   BOAT.hud.classList.remove('hidden');
+  if (typeof hideNewsToast === 'function') hideNewsToast();
   toast('Wyścig motorówek. Dwa okrążenia. △ albo Wyjdź wraca na pomost.', 2400);
 }
 function boatExit() {
@@ -8924,22 +8959,25 @@ function boatExit() {
 }
 function boatTrail(slot, x, z, h, v) {
   if (!BOAT.trail) return;
-  const n = 8, base = slot * n;
+  const hist = 4, base = slot * 8;
   if (v > 3) {
     const fx = Math.sin(h), fz = Math.cos(h);
     const p = BOAT.trailAt[base];
-    if (!p.a || Math.hypot(x - p.x, z - p.z) > 1.4) {
-      for (let i = n - 1; i > 0; i--) { const a = BOAT.trailAt[base + i], b = BOAT.trailAt[base + i - 1]; a.x = b.x; a.z = b.z; a.a = b.a; }
-      p.x = x - fx * 2.2; p.z = z - fz * 2.2; p.a = 1;
+    if (!p.a || Math.hypot(x - p.x, z - p.z) > 1.6) {
+      for (let i = hist - 1; i > 0; i--) { const a = BOAT.trailAt[base + i], b = BOAT.trailAt[base + i - 1]; a.x = b.x; a.z = b.z; a.a = b.a; }
+      p.x = x - fx * 2.4; p.z = z - fz * 2.4; p.a = 1;
     }
   }
   const dummy = BOAT._d || (BOAT._d = new THREE.Object3D());
-  for (let i = 0; i < n; i++) {
-    const p = BOAT.trailAt[base + i];
-    dummy.position.set(p.x, 0.08, p.z);
-    dummy.scale.setScalar(p.a ? 0.7 + i * 0.18 : 0.001);
+  const rx = Math.cos(h), rz = -Math.sin(h);
+  for (let i = 0; i < 8; i++) {
+    const k = i % hist, wing = i < hist ? -1 : 1;
+    const p = BOAT.trailAt[base + k];
+    const spread = 1.15 + k * 0.7;
+    dummy.position.set(p.x - Math.sin(h) * (2.4 + k * 1.05) + rx * spread * wing, 0.2, p.z - Math.cos(h) * (2.4 + k * 1.05) + rz * spread * wing);
+    dummy.scale.setScalar(p.a ? 0.65 + k * 0.16 : 0.001);
     dummy.updateMatrix(); BOAT.trail.setMatrixAt(base + i, dummy.matrix);
-    if (p.a) p.a = Math.max(0, p.a - 0.012);
+    if (wing < 0 && p.a) p.a = Math.max(0, p.a - 0.01);
   }
   BOAT.trail.instanceMatrix.needsUpdate = true;
 }
@@ -8999,7 +9037,7 @@ function updateBoat(dt) {
   boatTrail(0, BOAT.x, BOAT.z, BOAT.h, BOAT.v);
   if (BOAT.v > 4 && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 14) {
     const fx = Math.sin(BOAT.h), fz = Math.cos(BOAT.h), rx = Math.cos(BOAT.h), rz = -Math.sin(BOAT.h);
-    emitPart(DRV.sparks, BOAT.x - fx * 1.6 + rx * 0.7, 0.3, BOAT.z - fz * 1.6 + rz * 0.7, -fx, 0.7, -fz, 0.18, 0.16, 0.04, '#e7fbff', 0.75, 5, 0.55);
+    emitPart(DRV.sparks, BOAT.x + fx * 2.6, 0.45, BOAT.z + fz * 2.6, fx * 1.5, 1.4, fz * 1.5, 0.22, 0.2, 0.04, '#ffffff', 0.9, 6, 0.4);
   }
   BOAT.rivals.forEach((r, k) => boatTrail(k + 1, r.x, r.z, r.h, r.v));
   if (!BOAT.done) {
@@ -9014,14 +9052,14 @@ function updateBoat(dt) {
     const b = BOAT_BUOYS[r.i];
     const side = r.side;
     boatSteer(r, b[0] + Math.cos(r.h) * side * 0.15, b[1], dt, 1.15 * dt);
-    boatMove(r, dt, (11 * r.rate - r.v) * dt);
+    boatMove(r, dt, ((r.rate > 1 ? 17.2 : 13.5) - r.v) * dt);
     r.mesh.position.set(r.x, 0.32 + Math.sin(performance.now() * 0.003 + r.side) * 0.05, r.z);
     r.mesh.rotation.y = r.h;
     if (Math.hypot(r.x - b[0], r.z - b[1]) < 18) {
       r.i++; if (r.i >= BOAT_BUOYS.length) { r.i = 0; r.lap++; if (r.lap >= BOAT_LAPS) { r.done = true; r.time = (performance.now() - BOAT.t0) / 1000; } }
     }
   }
-  for (const b of BOAT.buoys) b.m.rotation.y += dt * 0.4;
+  for (const b of BOAT.buoys) { if (b.m.userData.num) b.m.userData.num.lookAt(camera.position); }
   boatHud();
 }
 function boatJournalCard() {
@@ -9051,7 +9089,7 @@ function drawBoatMinimap(g, sc) {
 // Wyciąg linowy na Jeziorze Tarnobrzeskim: pętla na wodzie, rider na desce,
 // skoki i triki. Własne proste bryły, kamera pościgowa, bez cudzych assetów.
 const WAKE_SHORE = { x: -1160, z: 4050 };
-const WAKE_LOOP = [[-1750, 3900], [-1380, 3900], [-1380, 4250], [-1750, 4250]];
+const WAKE_LOOP = [[-1572, 4032], [-1502, 4032], [-1502, 4068], [-1572, 4068]];
 const WAKE_TIME = 120;
 const WAKE = { on: false, s: 0, side: 0, y: 0.45, vy: 0, air: false, spin: 0, pitch: 0, grab: false, score: 0, combo: 1, left: WAKE_TIME, lock: 0, grind: 0, paid: false, path: null, obs: [] };
 
@@ -9098,50 +9136,79 @@ function wakeAudit() {
 }
 function wakeMast(x, z) {
   const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 8, 6), mkMat({ color: 0x2a211c }));
-  pole.position.y = 4; g.add(pole);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.35, 0.8), mkMat({ color: 0xf0c431 }));
-  cap.position.y = 8; g.add(cap);
+  const yel = mkMat({ color: 0xffd23a }), red = mkMat({ color: 0xe23b2f });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 13, 6), yel);
+  pole.position.y = 6.5; g.add(pole);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.1, 6), red);
+  band.position.y = 9.2; g.add(band);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.6), red);
+  cap.position.y = 13.1; g.add(cap);
   g.position.set(x, 0, z); scene.add(g);
 }
 function wakeRiderMesh() {
   const g = new THREE.Group();
-  const suit = mkMat({ color: 0x17657c }), skin = mkMat({ color: 0xf0c9a0 }), board = mkMat({ color: 0xf0c431 }), dark = mkMat({ color: 0x2a211c });
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 1.25), board); deck.position.y = 0.08; g.add(deck); g.userData.board = deck;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.28), suit); body.position.y = 0.55; g.add(body); g.userData.body = body;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), skin); head.position.y = 0.98; g.add(head);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.08), suit); arm.position.set(0.16, 0.85, 0.05); g.add(arm);
-  g.userData.handle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.06), dark);
-  g.add(g.userData.handle);
+  const suit = mkMat({ color: 0x14708a }), skin = mkMat({ color: 0xf0c9a0 }), board = mkMat({ color: 0xffd23a }), red = mkMat({ color: 0xe23b2f }), dark = mkMat({ color: 0x241c16 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 1.85), board); deck.position.y = 0.1; g.add(deck); g.userData.board = deck;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 1.9), red); stripe.position.y = 0.12; g.add(stripe);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.34), suit); body.position.y = 0.72; g.add(body); g.userData.body = body;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), skin); head.position.y = 1.28; g.add(head);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.12), suit); armL.position.set(-0.28, 1.05, 0.22); armL.rotation.x = -0.8; g.add(armL);
+  const armR = armL.clone(); armR.position.x = 0.28; g.add(armR);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.08), dark); handle.position.set(0, 1.22, 0.48); g.add(handle); g.userData.handle = handle;
   scene.add(g); return g;
+}
+function wakeRope(mesh, ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const len = Math.hypot(dx, dy, dz) || 0.01;
+  mesh.scale.set(1, len, 1);
+  mesh.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+  mesh.quaternion.setFromUnitVectors(WAKE.up, WAKE.dir.set(dx / len, dy / len, dz / len));
 }
 function initWake() {
   wakeBuildPath();
+  WAKE.up = new THREE.Vector3(0, 1, 0); WAKE.dir = new THREE.Vector3();
   WAKE_LOOP.forEach(([x, z]) => wakeMast(x, z));
-  wakeMast(-1565, 4075);
-  const pts = [];
-  for (let s = 0; s <= WAKE.path.total; s += 14) { const p = wakeAt(s); pts.push(p.x, 7.2, p.z); }
-  const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: 0x2a211c }));
-  scene.add(line); WAKE.cable = line;
-  WAKE.carrier = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.7), mkMat({ color: 0xe8503a })); scene.add(WAKE.carrier);
+  wakeMast(-1537, 4068);
+  const curvePts = [];
+  for (let s = 0; s < WAKE.path.total; s += 8) { const p = wakeAt(s); curvePts.push(new THREE.Vector3(p.x, 12.4, p.z)); }
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvePts, true), 64, 0.14, 5, true), mkMat({ color: 0x1c1c1c }));
+  scene.add(tube); WAKE.cable = tube;
+  WAKE.carrier = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.55, 1.5), mkMat({ color: 0xe23b2f })); scene.add(WAKE.carrier);
+  WAKE.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 4), mkMat({ color: 0x2a211c })); scene.add(WAKE.rope);
   WAKE.rider = wakeRiderMesh();
+  const dash = new THREE.BoxGeometry(0.15, 0.04, 1.6);
+  WAKE.waves = new THREE.InstancedMesh(dash, new THREE.MeshBasicMaterial({ color: 0x0c6284 }), 36);
+  WAKE.waves.frustumCulled = false; scene.add(WAKE.waves); WAKE._d = new THREE.Object3D();
+  const tree = mkMat({ color: 0x2f8a3a }), trunk = mkMat({ color: 0x6b4423 });
+  for (let i = 0; i < 9; i++) {
+    const x = -1135, z = 3988 + i * 16;
+    if (typeof waterAt === 'function' && waterAt(x, z) === 'deep') continue;
+    const g = new THREE.Group();
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 1.4, 5), trunk); t.position.y = 0.7; g.add(t);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.2, 6), tree); c.position.y = 2.6; g.add(c);
+    g.position.set(x, 0, z); scene.add(g);
+  }
   const obst = [
-    { id: 'k1', kind: 'kicker', s: 160, side: 0 },
-    { id: 'box', kind: 'box', s: 420, side: 4.2 },
-    { id: 'k2', kind: 'kicker', s: 700, side: -2 },
-    { id: 'rail', kind: 'rail', s: 980, side: -4.2 },
+    { id: 'k1', kind: 'kicker', s: 38, side: 0 },
+    { id: 'box', kind: 'box', s: 92, side: 2.4 },
+    { id: 'k2', kind: 'kicker', s: 142, side: -1.2 },
+    { id: 'rail', kind: 'rail', s: 184, side: -2.4 },
   ];
-  const yel = mkMat({ color: 0xf0c431 }), dark = mkMat({ color: 0x2a211c });
+  const yel = mkMat({ color: 0xffd23a }), dark = mkMat({ color: 0x241c16 }), red = mkMat({ color: 0xe23b2f }), arrowM = new THREE.MeshBasicMaterial({ color: 0xfff36a });
   for (const o of obst) {
     const p = wakePos(o.s, o.side);
     const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.h;
     if (o.kind === 'kicker') {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.7, 2.4), yel); m.position.y = 0.35; m.rotation.x = -0.35; g.add(m);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.35, 4.2), yel); m.position.y = 0.55; m.rotation.x = -0.42; g.add(m);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.2, 0.45), dark); stripe.position.set(0, 0.9, 0.4); g.add(stripe);
     } else if (o.kind === 'box') {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 1.6), dark); m.position.y = 0.28; g.add(m);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.15, 2.8), red); m.position.y = 0.58; g.add(m);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.16, 2.9), yel); top.position.y = 1.2; g.add(top);
     } else {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.35, 3.2), dark); m.position.y = 0.4; g.add(m);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.55, 7.5), dark); m.position.y = 0.7; g.add(m);
+      const shine = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 7.6), yel); shine.position.y = 1.02; g.add(shine);
     }
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.3, 4), arrowM); arrow.position.y = o.kind === 'rail' ? 2.6 : 3.1; g.add(arrow); o.arrow = arrow;
     scene.add(g); o.mesh = g; o.used = false; WAKE.obs.push(o);
   }
   const hud = document.createElement('div'); hud.id = 'wakeHud'; hud.className = 'hidden'; document.body.appendChild(hud); WAKE.hud = hud;
@@ -9160,12 +9227,13 @@ function wakeAction() {
   wakeStart(); return true;
 }
 function wakeStart() {
-  WAKE.on = true; WAKE.s = 0; WAKE.side = 0; WAKE.y = 0.45; WAKE.vy = 0; WAKE.air = false;
+  WAKE.on = true; WAKE.s = 16; WAKE.side = 0; WAKE.y = 0.45; WAKE.vy = 0; WAKE.air = false;
   WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false; WAKE.score = 0; WAKE.combo = 1; WAKE.left = WAKE_TIME; WAKE.lock = 0; WAKE.grind = 0; WAKE.paid = false;
   for (const o of WAKE.obs) o.used = false;
   G.mode = 'wake'; player.mesh.visible = false;
   $('touch').classList.add('wake');
   WAKE.hud.classList.remove('hidden');
+  if (typeof hideNewsToast === 'function') hideNewsToast();
   toast('Wyciąg rusza. Lewo/prawo, SKOK, w powietrzu CHWYT. 2 minuty.', 2400);
 }
 function wakeExit() {
@@ -9235,7 +9303,7 @@ function updateWake(dt) {
   let kicked = false;
   for (const o of WAKE.obs) {
     let ds = WAKE.s - o.s; ds = ((ds % WAKE.path.total) + WAKE.path.total) % WAKE.path.total; if (ds > WAKE.path.total / 2) ds -= WAKE.path.total;
-    const near = Math.abs(ds) < 7 && Math.abs(WAKE.side - o.side) < (o.kind === 'kicker' ? 3 : 1.5);
+    const near = Math.abs(ds) < (o.kind === 'kicker' ? 9 : 6) && Math.abs(WAKE.side - o.side) < (o.kind === 'kicker' ? 3.2 : 1.8);
     if (o.kind === 'kicker' && near && !WAKE.air && jump) { WAKE.air = true; WAKE.vy = 8.5; kicked = true; }
     if (o.kind === 'box' && near && !o.used && !WAKE.air) { o.used = true; wakeAward('SKRZYNKA', 150); }
     if (o.kind === 'rail') {
@@ -9250,7 +9318,9 @@ function updateWake(dt) {
     WAKE.pitch += -f * dt * 3.4;
     if (G.touch.wakeGrab || G.keys.has('KeyF')) WAKE.grab = true;
     if (WAKE.y <= 0.45) {
+      const wasAir = WAKE.air;
       WAKE.y = 0.45; WAKE.air = false;
+      if (wasAir) WAKE.splash = 8;
       const spinDeg = Math.abs(WAKE.spin) * 180 / Math.PI;
       const flat = Math.abs(Math.atan2(Math.sin(WAKE.pitch), Math.cos(WAKE.pitch))) < 0.7;
       if (!flat) wakeFall();
@@ -9266,19 +9336,44 @@ function updateWake(dt) {
       WAKE.spin = 0; WAKE.pitch = 0; WAKE.grab = false;
     }
   }
-  const cpos = wakeAt(WAKE.s);
+  const cpos = wakeAt(WAKE.s + 8);
   const rp = wakePos(WAKE.s, WAKE.side);
   WAKE.x = rp.x; WAKE.z = rp.z; WAKE.h = rp.h; WAKE.yaw = rp.h;
   player.x = rp.x; player.z = rp.z;
-  WAKE.carrier.position.set(cpos.x, 7.1, cpos.z);
+  WAKE.carrier.position.set(cpos.x, 12.2, cpos.z);
   const rider = WAKE.rider; rider.visible = true;
   rider.position.set(rp.x, WAKE.y, rp.z);
   rider.rotation.y = rp.h + (WAKE.air ? WAKE.spin : 0);
-  rider.rotation.z = WAKE.air ? 0 : -WAKE.side * 0.06;
-  rider.rotation.x = WAKE.air ? WAKE.pitch : 0;
-  if (rider.userData.body) rider.userData.body.position.y = WAKE.air ? 0.62 : 0.5;
-  if (Math.abs(sideIn) > 0.35 && !WAKE.air && typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks && Math.random() < dt * 8) {
-    emitPart(DRV.sparks, rp.x, 0.3, rp.z, rp.nx * sideIn * 2, 0.8, rp.nz * sideIn * 2, 0.16, 0.15, 0.04, '#e7fbff', 0.65, 5, 0.5);
+  rider.rotation.z = WAKE.air ? Math.sin(WAKE.spin) * 0.15 : -Math.max(-0.55, Math.min(0.55, WAKE.side * 0.09));
+  rider.rotation.x = WAKE.air ? WAKE.pitch : (Math.abs(sideIn) > 0.2 ? 0.18 : 0);
+  if (rider.userData.body) rider.userData.body.position.y = WAKE.air ? 0.86 : (Math.abs(sideIn) > 0.2 ? 0.62 : 0.74);
+  if (rider.userData.board) rider.userData.board.rotation.z = WAKE.air ? WAKE.spin * 0.5 : 0;
+  rider.updateMatrixWorld();
+  if (rider.userData.handle && WAKE.rope) {
+    if (!WAKE.hand) WAKE.hand = new THREE.Vector3();
+    rider.userData.handle.getWorldPosition(WAKE.hand);
+    wakeRope(WAKE.rope, WAKE.hand.x, WAKE.hand.y, WAKE.hand.z, cpos.x, 12.15, cpos.z);
+  }
+  if (WAKE.waves) {
+    const dummy = WAKE._d, step = 6.5, ox = (WAKE.s * 2.2) % step;
+    for (let i = 0; i < 36; i++) {
+      const gx = (i % 6) - 2.5, gz = Math.floor(i / 6) - 1;
+      const lx = gx * step, lz = gz * step + ox;
+      dummy.position.set(rp.x + rp.nx * lx + rp.fx * lz, 0.07, rp.z + rp.nz * lx + rp.fz * lz);
+      dummy.rotation.set(0, rp.h, 0); dummy.scale.set(1, 1, 0.7 + ((i * 3) % 5) * 0.12);
+      dummy.updateMatrix(); WAKE.waves.setMatrixAt(i, dummy.matrix);
+    }
+    WAKE.waves.instanceMatrix.needsUpdate = true;
+  }
+  for (const o of WAKE.obs) if (o.arrow) o.arrow.position.y = (o.kind === 'rail' ? 2.5 : 2.9) + Math.sin(performance.now() * 0.006 + o.s) * 0.25;
+  if (typeof emitPart === 'function' && typeof DRV !== 'undefined' && DRV.sparks) {
+    if (!WAKE.air && Math.random() < dt * (Math.abs(sideIn) > 0.15 ? 22 : 8)) {
+      emitPart(DRV.sparks, rp.x - rp.fx * 0.8, 0.25, rp.z - rp.fz * 0.8, -rp.fx * 2 + rp.nx * sideIn, 1.1, -rp.fz * 2 + rp.nz * sideIn, 0.2, 0.2, 0.05, '#ffffff', 0.9, 7, 0.45);
+    }
+    if (WAKE.splash > 0) {
+      emitPart(DRV.sparks, rp.x, 0.3, rp.z, (Math.random() - 0.5) * 3, 2.2, (Math.random() - 0.5) * 3, 0.28, 0.22, 0.05, '#ffffff', 0.95, 8, 0.4);
+      WAKE.splash--;
+    }
   }
   wakeHud();
 }

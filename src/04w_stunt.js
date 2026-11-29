@@ -110,6 +110,7 @@ function stuntAir(c, dt) {
   if (!STUNT.air) {
     const ramp = STUNT.lip;
     STUNT.air = { t: 0, x: c.x, z: c.z, y0: c.y || 0, maxY: c.y || 0, pitch: 0, roll: 0, ramp };
+    if (typeof hideNewsToast === 'function') hideNewsToast();
     if (ramp) { const spd = Math.hypot(c.vx, c.vz); if (spd > 8) c.vy = Math.max(c.vy || 0, Math.min(16, spd * 0.38 + 4)); }
   }
   const A = STUNT.air; A.t += dt; A.maxY = Math.max(A.maxY, c.y || 0);
