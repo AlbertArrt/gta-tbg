@@ -4,7 +4,7 @@
 // zostają na płaskim placu (y≈0) — to wyłącznie scenografia poza krawędzią zabudowy.
 // Wysokości w pliku są względem 160 m n.p.m.; teren podnosi się od krawędzi danych
 // (mask 6000→7800 m), więc w mieście siatka leży dokładnie na y=0.
-const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 2, inner: 6000, full: 7800, mesh: null };
+const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 4.5, inner: 6000, full: 7800, mesh: null };
 
 async function initRelief() {
   let d = null;

@@ -2111,7 +2111,7 @@ function buildDominicanChurch(scene, ring, cx, cz) {
 // zostają na płaskim placu (y≈0) — to wyłącznie scenografia poza krawędzią zabudowy.
 // Wysokości w pliku są względem 160 m n.p.m.; teren podnosi się od krawędzi danych
 // (mask 6000→7800 m), więc w mieście siatka leży dokładnie na y=0.
-const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 2, inner: 6000, full: 7800, mesh: null };
+const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 4.5, inner: 6000, full: 7800, mesh: null };
 
 async function initRelief() {
   let d = null;
@@ -2619,12 +2619,12 @@ function applyQuality() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pr));
   renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows;
   scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } });
-  camera.far = Math.max(q.dist + 600, 46000); camera.updateProjectionMatrix();
+  camera.far = Math.max(q.dist + 600, 70000); camera.updateProjectionMatrix();
   applyFog(); if (renderer && camera) initPost();
   if (W.treeGroup && W.treeDensity !== q.trees) { W.treeDensity = q.trees; buildTrees(q.trees); }
   onResize();
 }
-function applyFog() { const q = QUALITY[settings.quality]; scene.fog = new THREE.Fog(G.night ? FOG_NIGHT : FOG_DAY, q.dist * (TOON ? 0.36 : 0.45), Math.max(q.dist, 30000)); }
+function applyFog() { const q = QUALITY[settings.quality]; scene.fog = new THREE.Fog(G.night ? FOG_NIGHT : FOG_DAY, q.dist * (TOON ? 0.36 : 0.45), Math.max(q.dist, 60000)); }
 function applyTime() {
   const n = G.night;
   sky.material.uniforms.top.value.set(n ? '#050b18' : (TOON ? '#6fb7ff' : '#3f7fc4'));
@@ -2655,7 +2655,7 @@ async function init() {
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 46000);
+  camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 70000);
   setLoad(0.05, 'Wczytywanie danych OpenStreetMap…');
   const data = await loadData();
   setLoad(0.15, 'Teren i zieleń…'); await nextFrame();
