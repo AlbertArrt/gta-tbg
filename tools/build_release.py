@@ -30,6 +30,7 @@ def build_single(main):
     libs = (ROOT / "vendor" / "game-libs.js").read_bytes()
     icon = (ROOT / "icon.svg").read_bytes()
     data = (ROOT / "data" / "tarnobrzeg.json").read_text(encoding="utf-8")
+    dem = (ROOT / "data" / "tarnobrzeg_dem.json").read_text(encoding="utf-8")
     # drop external assets; the single file carries them inline
     index = index.replace('<link rel="manifest" href="manifest.webmanifest">\n', "")
     index = index.replace('<link rel="icon" href="icon.svg" type="image/svg+xml">\n', "")
@@ -40,7 +41,9 @@ def build_single(main):
     importmap = '<script type="importmap">{"imports":{"three":"data:text/javascript;base64,' + base64.b64encode(three).decode("ascii") + '","' + './vendor/game-libs.js' + '":"data:text/javascript;base64,' + base64.b64encode(libs).decode("ascii") + '"}}</script>\n'
     inject = icon_tag + "<style>\n" + css + "</style>\n" + importmap
     index = index.replace("</head>", inject + "</head>", 1)
-    module = '<script id="mapdata" type="application/json">' + data + "</script>\n<script type=\"module\">\n" + main + "</script>\n"
+    module = ('<script id="mapdata" type="application/json">' + data + "</script>\n"
+              + '<script id="demdata" type="application/json">' + dem + "</script>\n"
+              + '<script type="module">\n' + main + "</script>\n")
     index = index.replace('<script type="module" src="./main.js"></script>\n', module)
     out = ROOT / "gta-tbg-single.html"
     out.write_text(index, encoding="utf-8")
@@ -51,7 +54,7 @@ def build_zip():
     names = [
         "index.html", "main.js", "style.css", "manifest.webmanifest", "icon.svg", "sw.js",
         "icon-192.png", "icon-512.png", "icon-512-maskable.png", "apple-touch-icon.png",
-        "data/tarnobrzeg.json",
+        "data/tarnobrzeg.json", "data/tarnobrzeg_dem.json",
         "fonts/fredoka-400.woff", "fonts/fredoka-600.woff", "fonts/fredoka-700.woff", "fonts/OFL-Fredoka.txt",
         "vendor/three.module.min.js", "vendor/game-libs.js",
     ]

@@ -16,6 +16,7 @@ const CORE = [
   './icon-512-maskable.png',
   './apple-touch-icon.png',
   './data/tarnobrzeg.json',
+  './data/tarnobrzeg_dem.json',
   './fonts/fredoka-400.woff',
   './fonts/fredoka-600.woff',
   './fonts/fredoka-700.woff',
