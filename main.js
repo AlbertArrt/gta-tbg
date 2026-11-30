@@ -2113,11 +2113,12 @@ function buildDominicanChurch(scene, ring, cx, cz) {
 // (mask 6000→7800 m), więc w mieście siatka leży dokładnie na y=0.
 // floor0/floor1: do jakiej odległości dna dolin (ujemne NMT) są podnoszone do poziomu
 // płyty miasta i gdzie łagodnie wracają do prawdziwej wysokości (patrz buildReliefMesh).
-// exag / exagFar: pionowe przeskalowanie rzeźby przy mieście i w oddali (1 = skala 1:1).
+// exag / exagFar: pionowe przeskalowanie rzeźby przy mieście i w oddali.
 // Stałe 4.5 dla całych 80 km dawało na 30-40 km wzgórza po 1.6 km wysokości, czyli góry;
-// od exagR0 do exagR1 przeskalowanie łagodnie spada, więc dalsze pasma wracają do realnych
-// 200-360 m, a bliska okolica miasta zostaje bez zmian.
-const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 4.5, exagFar: 1.0, exagR0: 9000, exagR1: 28000, inner: 6000, full: 7800, floor0: 9000, floor1: 16000, mesh: null };
+// od exagR0 do exagR1 przeskalowanie łagodnie spada do 1.8, więc dalsze pasma mają
+// 450-650 m zamiast 1.6 km (nadal czytelny grzbiet, ale nie góry), a bliska i średnia
+// okolica miasta zostaje bez zmian.
+const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 4.5, exagFar: 1.8, exagR0: 12000, exagR1: 34000, inner: 6000, full: 7800, floor0: 9000, floor1: 16000, mesh: null };
 
 async function initRelief() {
   let d = null;
@@ -2142,7 +2143,7 @@ function buildReliefMesh() {
       const edge = Math.max(Math.abs(x), Math.abs(z));
       const t = clamp((edge - RELIEF.inner) / (RELIEF.full - RELIEF.inner), 0, 1);
       const mask = t * t * (3 - 2 * t);
-      // Kalibracja pionowa zależna od odległości: 4.5 przy mieście, 1.0 od 28 km.
+      // Kalibracja pionowa zależna od odległości: 4.5 przy mieście, 1.8 od 34 km.
       const r = Math.hypot(x, z);
       const te = clamp((r - RELIEF.exagR0) / (RELIEF.exagR1 - RELIEF.exagR0), 0, 1);
       const exagD = RELIEF.exag + (RELIEF.exagFar - RELIEF.exag) * te * te * (3 - 2 * te);
