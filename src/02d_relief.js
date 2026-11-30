@@ -6,7 +6,11 @@
 // (mask 6000→7800 m), więc w mieście siatka leży dokładnie na y=0.
 // floor0/floor1: do jakiej odległości dna dolin (ujemne NMT) są podnoszone do poziomu
 // płyty miasta i gdzie łagodnie wracają do prawdziwej wysokości (patrz buildReliefMesh).
-const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 4.5, inner: 6000, full: 7800, floor0: 9000, floor1: 16000, mesh: null };
+// exag / exagFar: pionowe przeskalowanie rzeźby przy mieście i w oddali (1 = skala 1:1).
+// Stałe 4.5 dla całych 80 km dawało na 30-40 km wzgórza po 1.6 km wysokości, czyli góry;
+// od exagR0 do exagR1 przeskalowanie łagodnie spada, więc dalsze pasma wracają do realnych
+// 200-360 m, a bliska okolica miasta zostaje bez zmian.
+const RELIEF = { n: 0, step: 500, base: 160, h: null, exag: 4.5, exagFar: 1.0, exagR0: 9000, exagR1: 28000, inner: 6000, full: 7800, floor0: 9000, floor1: 16000, mesh: null };
 
 async function initRelief() {
   let d = null;
@@ -31,6 +35,10 @@ function buildReliefMesh() {
       const edge = Math.max(Math.abs(x), Math.abs(z));
       const t = clamp((edge - RELIEF.inner) / (RELIEF.full - RELIEF.inner), 0, 1);
       const mask = t * t * (3 - 2 * t);
+      // Kalibracja pionowa zależna od odległości: 4.5 przy mieście, 1.0 od 28 km.
+      const r = Math.hypot(x, z);
+      const te = clamp((r - RELIEF.exagR0) / (RELIEF.exagR1 - RELIEF.exagR0), 0, 1);
+      const exagD = RELIEF.exag + (RELIEF.exagFar - RELIEF.exag) * te * te * (3 - 2 * te);
       let rel = H[j * n + i] || 0;
       // NMT schodzi w dolinie Wisły do -27 m wzgl. 160 m. Na krawędzi płyty miasta
       // dawało to rów ~95-120 m pod miastem i widoczny klif przy krawędzi tła.
@@ -39,7 +47,7 @@ function buildReliefMesh() {
       // dopiero dalej — łagodnym przejściem, więc bez uskoku i bez klifu.
       if (rel < 0) { const f = clamp((edge - RELIEF.floor0) / (RELIEF.floor1 - RELIEF.floor0), 0, 1); rel *= f * f * (3 - 2 * f); }
       const k = (j * n + i) * 3;
-      pos[k] = x; pos[k + 1] = rel * exag * mask; pos[k + 2] = z;
+      pos[k] = x; pos[k + 1] = rel * exagD * mask; pos[k + 2] = z;
       c.copy(cLow).lerp(cMid, clamp((rel + 10) / 60, 0, 1)).lerp(cHigh, clamp((rel - 40) / 80, 0, 1));
       const nz = vnoise(x / 850 + 31.7, z / 850 - 12.1);
       c.offsetHSL(0, 0, (nz - 0.5) * 0.05);
