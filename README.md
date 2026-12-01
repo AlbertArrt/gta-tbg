@@ -11,19 +11,18 @@ Przeglądarkowa gra 3D z otwartym światem, której mapą jest **Tarnobrzeg**. M
 > Zleceniodawcy misji mają prostą rutynę według czasu lokalnego (Europe/Warsaw): 7:00–22:00 stoją na posterunku, na chwilę odchodzą kilka metrów, w nocy są senni, ale nadal da się z nimi pogadać. Pamiętają kilka ostatnich spotkań w tej przeglądarce i witają inaczej, gdy są zadowoleni albo źli (`NPC-ROUTINE`).
 > Nie ma sygnalizacji świetlnej: skrzyżowania są niesygnalizowane, a auta z ruchu przejeżdżają je bez zatrzymywania. Słupy (`TRAFFIC-LIGHTS`) zostały usunięte, bo nie stały na swoich miejscach.
 > Drzewa mają pnie, o które można stuknąć (`TREE-COLLIDE`). Głęboka woda zatrzymuje auto („Auto nie pływa!”) i pieszych. Wąski ciek i brzeg jeziora to płycizna: jedzie się wolno, z pluskiem (`WATER-BLOCK`, `SHALLOWS`). Mosty z OSM mają pomost i poręcze (`BRIDGES`).
-> Na plaży Jeziora Tarnobrzeskiego jest wypożyczalnia sprzętu nurkowego. Pod wodą szuka się skarbów (`DIVE-TREASURE`). Powietrze się kończy, a zebrane rzeczy lądują w kasie dopiero po wynurzeniu przy budce.
 
 ## Jak uruchomić
 
 ### 1. Jeden plik, offline (także na Androidzie)
-Otwórz plik **`gta-tbg-single.html`**. Ma ok. 2,9 MB i zawiera całą grę: silnik, dane mapy i grafikę.
+Otwórz plik **`gta-tbg-single.html`**. Ma ok. 3,7 MB i zawiera całą grę: silnik, dane mapy i grafikę.
 - **Komputer:** kliknij plik dwa razy. Otworzy się Chrome, Edge albo Firefox.
 - **Android:** skopiuj plik do telefonu, na przykład do folderu *Pobrane*. Następnie otwórz go w Chrome (Menedżer plików → Otwórz za pomocą → Chrome) albo wpisz w pasku adresu `file:///sdcard/Download/gta-tbg-single.html`.
 - Do gry nie jest potrzebny internet. Wyjątkiem jest radio, które działa tylko online.
 
 ### 2. Folder na serwerze statycznym
+W katalogu z plikiem `index.html` (korzeń tego repozytorium):
 ```bash
-cd tarnobrzeg-3d
 python3 -m http.server 8000
 # otwórz http://localhost:8000
 ```
@@ -38,12 +37,19 @@ main.js
 style.css
 manifest.webmanifest
 icon.svg
+sw.js
+icon-192.png
+icon-512.png
+icon-512-maskable.png
+apple-touch-icon.png
 data/tarnobrzeg.json
+data/tarnobrzeg_dem.json
 fonts/fredoka-400.woff
 fonts/fredoka-600.woff
 fonts/fredoka-700.woff
 fonts/OFL-Fredoka.txt
 vendor/three.module.min.js
+vendor/game-libs.js
 ```
 
 1. `git add . && git commit -m "GTA TBG" && git push`
@@ -60,7 +66,7 @@ Plik `gta-tbg-single.html` nie jest potrzebny na Pages. Wystarczy do gry offline
 | Mysz (kliknij ekran) | rozglądanie się |
 | Shift | bieg (pieszo) / **nitro** (w aucie, po kupieniu w garażu) |
 | Spacja | skok (pieszo) / hamulec ręczny i **drift → kasa** (w aucie) |
-| E (lub F) | Wsiądź / Wysiądź, **porwij auto z ruchu** (kierowca ucieka), rozmowa ze zleceniodawcą misji, przyjęcie misji, **wejście do garażu**. Na telefonie ten sam przycisk nazywa się Wsiądź albo Wysiądź. |
+| E (lub F) | Wsiądź / Wysiądź, **porwij auto z ruchu** (kierowca ucieka), rozmowa ze zleceniodawcą misji, przyjęcie misji, **wejście do garażu**, **wyścig motorówek** przy pomoście. Na telefonie ten sam przycisk nazywa się Wsiądź, Wysiądź albo AKCJA. |
 | Esc | zamknięcie okna misji / lakierni, pauza / menu |
 | 1 / 2 | w lakierni: przemaluj (100 zł) / napraw (50 zł) |
 | 1 – 4, ← → | w garażu: zakładki (Moje auta / Salon / Tuning / Lakier) i wybór auta |
@@ -80,10 +86,10 @@ DualShock 3/4, DualSense, Xbox i inne. Pad wykrywa się po naciśnięciu dowolne
 |---|---|
 | Lewa gałka / krzyżak | chodzenie · skręt w aucie (analogowy) |
 | Prawa gałka | kamera · na strzelnicy celownik |
-| R2 / L2 | auto: gaz / hamulec i wsteczny · pod wodą: w górę / w dół |
+| R2 / L2 | auto: gaz / hamulec i wsteczny |
 | ✕ | skok · hamulec ręczny (drift) · strzał na strzelnicy · w menu START |
 | ○ lub L3 | bieg / nitro · zamyka okna |
-| △ | Wsiądź / Wysiądź, akcja (misja, teleport, garaż, lakiernia, nurkowanie) |
+| △ | Wsiądź / Wysiądź, akcja (misja, teleport, garaż, lakiernia, wyścig motorówek) |
 | □ | dziennik misji |
 | L1 / R1 | radio poprzednia / następna · w garażu zakładki |
 | Select / Start | mapa / pauza |
@@ -105,6 +111,7 @@ Kod: `src/04v_gamepad.js` (odpytywanie co klatkę, przyciski → te same zdarzen
   - ok. 10 000 budynków z wysokością z OSM albo z oszacowaną wysokością;
   - ok. 5 500 odcinków dróg, chodniki z krawężnikami, przejścia dla pieszych (zebry), Wisła, jeziora, parki, lasy i ok. 45 000 drzew.
   - Obszar to ok. 9,2 × 9,2 km (50.522–50.605 N, 21.605–21.735 E): centrum, Dzików, Serbinów, Mokrzyszów, Siarkowiec oraz Jezioro Tarnobrzeskie.
+- **Rzeźba terenu z NMT:** za krawędzią miasta widać przewyższenia z NMT 1 m GUGiK (PL-EVRF2007-NH). `tools/fetch_dem.py` pobiera punkty co 500 m i zapisuje siatkę 161×161 (80×80 km, wysokości względem 160 m n.p.m.) do `data/tarnobrzeg_dem.json`. Rysuje ją `src/02d_relief.js`. To tylko scenografia: dopóki od środka mapy nie odejdzie się o więcej niż 6 km na osi wschód–zachód albo północ–południe, siatka leży na płycie miasta (y = 0). Miasto, drogi, budynki i kolizje zostają płaskie. Strefa off-road nad jeziorem ma osobny, proceduralny teren (`src/04b_offroad.js`) i nie korzysta z tej siatki.
 - **Styl komiksowy** (Ustawienia → *Styl*): kontury, ciepłe cieniowanie „cel”, jasnoniebieskie niebo, kolorowe elewacje, czerwone dachówki, płaskie dachy z nadbudówkami, limonkowa trawa, ciemny asfalt z białymi pasami, puszyste drzewa i żywopłoty, czcionka Fredoka.
 - **Elewacje (komiks):** jeden atlas na wszystkie ściany (FASADA-ATLAS), bez nowych plików z sieci. Każde piętro ma okna i gzyms, narożniki mają boniowanie, a parter przy ulicy głównej (albo sklep z OSM) dostaje witrynę z czerwonym pasem. W centrum nad ścianą jest też cienka krawędź dachu. Bloki dostają kilka płyt balkonów. Domy ze stromym dachem mają komin.
 - **Kościół Wniebowzięcia NMP:** przy Placu Bartosza Głowackiego, na śladzie kościoła dominikanów z OSM (ok. 84 m na zachód i 70 m na południe od środka Rynku). Nawa, wieża z otworami dzwonnicy, tarcze zegara, iglica i krzyż. Obrys budynku zostaje kolizją. To własny model komiksowy, nie siatka z zewnątrz.
@@ -246,6 +253,14 @@ Kilka etapów na jedną robotę: odbiór, dojazd, dostawa, czasem pościg. Dzien
 
 Poprawka AI: radiowóz po przeliczeniu trasy nie zawraca już do skrzyżowania, które właśnie minął.
 
+## 🚤 Wyścig motorówek
+Przy plaży Jeziora Tarnobrzeskiego, na pomoście obok ratownika, jest wyścig motorówek (`src/04x_boat.js`).
+- **Start:** podejdź pieszo do pomostu i naciśnij **E** albo **F**. Na padzie **△**. Na telefonie ten sam przycisk akcji na dole ekranu (Wsiądź albo AKCJA; podpowiedź mówi „Dotknij”).
+- **Trasa:** 2 okrążenia wokół 4 boi. Płyną z tobą 2 rywale. Łódź zostaje na wodzie.
+- **Nagroda za metę:** 400 zł za 1. miejsce, 180 zł za 2., 60 zł za 3. Najlepszy czas zostaje w przeglądarce (`localStorage`, klucz `gtatbg_save`, pole `best.boat`) i widać go w dzienniku.
+- Gaz i skręt są jak w aucie. Na padzie R2 daje gaz, a L2 hamuje. Łódź nie cofa. Zejście tym samym przyciskiem (na telefonie napis zmienia się na Wyjdź) albo zbyt długie wyjście na brzeg wraca na pomost.
+- Na liście szybkiej podróży (mapa M) i w dzienniku jest punkt „Wyścig motorówek” (zakładka Dostępne, a bez trwającej misji także Aktywna). Z dziennika da się włączyć GPS na pomost.
+
 ## 🤫 Sekret: trasy off-road
 Na placu w centrum stoi **pomnik Bartosza Głowackiego**. Jego pozycja pochodzi z OSM (`historic=memorial`, „Pomnik Bartosza Głowackiego”). Obok pomnika świeci niebieski przycisk.
 - **Aktywacja:** podejdź pieszo do przycisku i naciśnij **E** albo dotknij **TELEPORT**. Gra przeniesie cię razem z **terenówką 4×4** na **trasy off-road nad Jeziorem Tarnobrzeskim**, które leży ok. 3–5 km na południowy zachód od centrum.
@@ -257,29 +272,41 @@ Na placu w centrum stoi **pomnik Bartosza Głowackiego**. Jego pozycja pochodzi 
 
 ## Struktura plików
 ```
-index.html, style.css, main.js    – gra (main.js = połączone pliki src/0*.js)
-manifest.webmanifest, icon.svg     – PWA / ikona
+index.html, style.css, main.js     – gra (main.js = połączone pliki src/0*.js)
+sw.js                              – service worker (PWA, gra z serwera działa offline)
+manifest.webmanifest, icon.svg     – PWA
+icon-192.png, icon-512.png, icon-512-maskable.png, apple-touch-icon.png – ikony PWA
 vendor/three.module.min.js         – three.js r160
+vendor/game-libs.js                – nipplejs, Yuka, three-mesh-bvh
 data/tarnobrzeg.json               – przetworzone dane OSM (ok. 1,7 MB)
-gta-tbg-single.html                – wersja w jednym pliku, offline
+data/tarnobrzeg_dem.json           – siatka NMT co 500 m
+gta-tbg-single.html                – wersja w jednym pliku, offline (ok. 3,7 MB)
 src/                               – kod źródłowy w częściach
-tools/                             – skrypty przetwarzania OSM i budowania wersji w jednym pliku
+tools/                             – fetch_dem.py, build_release.py i testy dymne
 screenshots/                       – zrzuty ekranu z testów
 ```
 
 ### Odtworzenie danych
-Pliki `.osm.pbf` województw podkarpackiego i świętokrzyskiego pochodzą z [Geofabrik](https://download.geofabrik.de/europe/poland.html). Następnie wykonaj:
+Pliki `.osm.pbf` województw podkarpackiego i świętokrzyskiego, z których powstało `data/tarnobrzeg.json`, pochodzą z [Geofabrik](https://download.geofabrik.de/europe/poland.html). Skryptów `tools/extract_bbox.py` i `tools/process_osm.py` nie ma w repozytorium, więc mapy OSM nie da się tu złożyć od zera. Gotowy `data/tarnobrzeg.json` jest już w środku.
+
+Siatkę wysokości i paczkę wydania buduje się tak:
 ```bash
-pip install osmium
-python3 tools/extract_bbox.py podkarpackie-latest.osm.pbf raw/tarnobrzeg.osm.pbf
-python3 tools/extract_bbox.py swietokrzyskie-latest.osm.pbf raw/swietokrzyskie.osm.pbf
-python3 tools/process_osm.py raw/tarnobrzeg.osm.pbf raw/swietokrzyskie.osm.pbf data/tarnobrzeg.json
+python3 tools/fetch_dem.py
+# NMT 1 m z API GUGiK (GetHByPointList) -> data/tarnobrzeg_dem.json, siatka co 500 m; potrzebuje sieci
 python3 tools/build_release.py
 # składa src/0*.js -> main.js, gta-tbg-single.html i gta-tbg-web.zip
 ```
 
+### Testy dymne
+W `tools/` są trzy skrypty Playwright (`playwright-core`). Serwer gry ma słuchać na `http://127.0.0.1:8765`. `smoke_game.mjs` bierze ten adres domyślnie (nadpisuje go zmienna `BASE`). `smoke_panel.mjs` i `smoke_buildings.mjs` mają go wpisany na sztywno. Wszystkie trzy importują Playwright z zaszytej ścieżki `/tmp/pw/node_modules/playwright-core/index.js`.
+```bash
+node tools/smoke_game.mjs
+node tools/smoke_panel.mjs
+node tools/smoke_buildings.mjs
+```
+
 ## Ograniczenia
-- Teren jest płaski. Jedynym wyjątkiem jest proceduralnie pagórkowata strefa off-road nad jeziorem.
+- Miasto, drogi, budynki i kolizje są płaskie. Rzeźba z NMT za krawędzią zabudowy to tylko obraz: nie da się po niej jechać ani na nią wejść. Pagórki, po których da się jeździć, zostają w proceduralnej strefie off-road nad jeziorem.
 - Wysokość części budynków jest oszacowana na podstawie liczby pięter, typu budynku albo jego powierzchni. Budynki są uproszczonymi bryłami. Wstawki pierzei i dodatkowe bryły na pustych działkach są umowne: zamykają dziury w widoku, nie odtwarzają prawdziwej zabudowy.
 
 - Ruch uliczny i policja to uproszczone AI (bez świateł drogowych); auta AI korzystają z uproszczonego grafu skrzyżowań.
