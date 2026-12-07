@@ -19,19 +19,26 @@ const NPC_MOOD_LINE = {
 
 // BUGFIX-DIVE-PERF: jeden formatter i wynik ważny przez sekundę (dawniej nowy Intl na każde wywołanie, 2–3× na dawcę na klatkę).
 let WARSAW_FMT = null;
-let WARSAW_CACHE = { t: 0, h: 0, m: 0 };
+let WARSAW_CACHE = { t: 0, y: 2026, mo: 1, d: 1, h: 0, m: 0, s: 0, offset: 1 };
 function warsawClock() {
   const now = Date.now();
   if (now - WARSAW_CACHE.t < 1000) return WARSAW_CACHE;
   try {
-    if (!WARSAW_FMT) WARSAW_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    if (!WARSAW_FMT) WARSAW_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset' });
     const parts = WARSAW_FMT.formatToParts(new Date(now));
-    let h = 0, m = 0;
-    for (const p of parts) { if (p.type === 'hour') h = parseInt(p.value, 10) || 0; else if (p.type === 'minute') m = parseInt(p.value, 10) || 0; }
-    WARSAW_CACHE = { t: now, h: ((h % 24) + 24) % 24, m: Math.max(0, Math.min(59, m)) };
+    const v = {};
+    for (const p of parts) v[p.type] = p.value;
+    const off = /GMT([+-]\d+(?::\d+)?)?/.exec(v.timeZoneName || '');
+    let offset = 1;
+    if (off && off[1]) { const [oh, om] = off[1].split(':'); offset = parseInt(oh, 10) + (om ? parseInt(om, 10) / 60 : 0) * Math.sign(parseInt(oh, 10) || 1); }
+    WARSAW_CACHE = {
+      t: now, y: parseInt(v.year, 10) || 2026, mo: parseInt(v.month, 10) || 1, d: parseInt(v.day, 10) || 1,
+      h: ((parseInt(v.hour, 10) || 0) % 24 + 24) % 24, m: Math.max(0, Math.min(59, parseInt(v.minute, 10) || 0)),
+      s: Math.max(0, Math.min(59, parseInt(v.second, 10) || 0)), offset,
+    };
   } catch (e) {
     const d = new Date(now);
-    WARSAW_CACHE = { t: now, h: d.getHours(), m: d.getMinutes() };
+    WARSAW_CACHE = { t: now, y: d.getFullYear(), mo: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), offset: -d.getTimezoneOffset() / 60 };
   }
   return WARSAW_CACHE;
 }

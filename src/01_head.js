@@ -5,9 +5,12 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = (id) => document.getElementById(id);
 const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
-const DEFAULTS = { quality: isTouch ? 'low' : 'med', autoQuality: true, time: 'day', sens: 1, fps: false, style: isTouch ? 'lite' : 'full', station: 0, radioAuto: true, radioVol: 0.8, steerSens: 1, btnScale: 1, leftHanded: false, vibrate: true, sfxVol: 0.7 };
+const DEFAULTS = { quality: isTouch ? 'low' : 'med', autoQuality: true, time: 'auto', sens: 1, fps: false, style: isTouch ? 'lite' : 'full', station: 0, radioAuto: true, radioVol: 0.8, steerSens: 1, btnScale: 1, leftHanded: false, vibrate: true, sfxVol: 0.7 };
 let settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tb3d-settings') || '{}')); } catch (e) { /* storage unavailable */ }
+// Pora dnia: auto = prawdziwa godzina w Tarnobrzegu. Stare zapisy day/night zostają
+// jako wybór ręczny; nieznana wartość (np. po cofnięciu paczki A) bezpiecznie wraca do dnia.
+if (!['auto', 'day', 'dusk', 'night'].includes(settings.time)) settings.time = 'day';
 const saveSettings = () => { try { localStorage.setItem('tb3d-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } };
 const QUALITY = {
   low: { pr: 1.0, edge: 200, dist: 420, shadows: false, trees: 0.3, aa: false },

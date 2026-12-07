@@ -68,6 +68,7 @@ select{font:inherit;background:#13304d;color:#fff;border:1px solid #ffffff40;bor
 #minimap{width:100%;height:100%}
 #compass{position:absolute;left:50%;top:4px;transform:translateX(-50%);font-weight:800;font-size:13px;color:#c00;text-shadow:0 0 3px #fff}
 #street{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(10,20,35,.72);padding:7px 18px;border-radius:20px;font-weight:700;font-size:16px;max-width:44vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#clock{position:absolute;left:14px;top:222px;background:rgba(10,20,35,.72);color:#fff;padding:4px 12px;border-radius:14px;font-weight:700;font-size:13px;white-space:nowrap}
 @media (max-width:1000px){#street{top:58px;max-width:min(44vw,360px)}#toast{top:96px}}
 #speedo{position:absolute;right:18px;bottom:40px;width:140px;height:140px}
 #speedGauge{position:absolute;inset:0}
@@ -121,6 +122,7 @@ body.pad #touch{display:none!important}
 .mapHead button{min-height:40px}
 @media (max-width:700px),(max-height:500px){
   #minimapWrap{width:120px;height:120px;left:8px;top:8px}
+  #clock{left:8px;top:136px;font-size:11px;padding:3px 9px}
   #nippleZone{top:132px;width:42%}
   #street{font-size:12px;top:56px;left:auto;right:8px;transform:none;max-width:calc(100vw - 148px);padding:4px 12px;text-align:center}
   #speedo{transform:scale(.75);transform-origin:right bottom;right:8px;bottom:auto;top:62px}
@@ -497,7 +499,7 @@ select:disabled{opacity:.55;cursor:not-allowed}
         </label>
         <div id="styleNote" class="muted"></div>
         <label>Pora dnia
-          <select id="selTime"><option value="day">Dzień</option><option value="night">Noc</option></select>
+          <select id="selTime"><option value="auto">Automatycznie (prawdziwa godzina)</option><option value="day">Dzień</option><option value="dusk">Zmierzch</option><option value="night">Noc</option></select>
         </label>
         <label>Czułość kamery (mysz / dotyk) <input id="rngSens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
         <label>Czułość sterowania (joystick) <input id="rngSteer" type="range" min="0.5" max="2" step="0.05" value="1"></label>
@@ -531,6 +533,7 @@ select:disabled{opacity:.55;cursor:not-allowed}
   <div id="hud" class="hidden">
     <div id="minimapWrap"><canvas id="minimap" width="200" height="200"></canvas><div id="compass">N</div></div>
     <div id="street">—</div>
+    <div id="clock">Tarnobrzeg --:--</div>
     <div id="speedo" class="hidden"><div id="speedVal">0</div><div class="unit">km/h</div><canvas id="speedGauge" width="140" height="140"></canvas></div>
     <div id="hint"></div>
     <div id="toast"></div>
@@ -539,7 +542,7 @@ select:disabled{opacity:.55;cursor:not-allowed}
       <button id="btnRadio" title="Radio (Q/R – stacje, T – wł./wył.)">📻</button>
       <button id="btnJournal" title="Dziennik misji (J)">📒</button>
       <button id="btnMap" title="Mapa (M)">🗺️</button>
-      <button id="btnNight" title="Dzień / noc (N)">🌙</button>
+      <button id="btnNight" title="Pora dnia (N)">🕐</button>
       <button id="btnPause" title="Menu (Esc)">⏸</button>
     </div>
     <div id="radioPanel" class="hidden">
@@ -607,9 +610,12 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = (id) => document.getElementById(id);
 const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
-const DEFAULTS = { quality: isTouch ? 'low' : 'med', autoQuality: true, time: 'day', sens: 1, fps: false, style: isTouch ? 'lite' : 'full', station: 0, radioAuto: true, radioVol: 0.8, steerSens: 1, btnScale: 1, leftHanded: false, vibrate: true, sfxVol: 0.7 };
+const DEFAULTS = { quality: isTouch ? 'low' : 'med', autoQuality: true, time: 'auto', sens: 1, fps: false, style: isTouch ? 'lite' : 'full', station: 0, radioAuto: true, radioVol: 0.8, steerSens: 1, btnScale: 1, leftHanded: false, vibrate: true, sfxVol: 0.7 };
 let settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tb3d-settings') || '{}')); } catch (e) { /* storage unavailable */ }
+// Pora dnia: auto = prawdziwa godzina w Tarnobrzegu. Stare zapisy day/night zostają
+// jako wybór ręczny; nieznana wartość (np. po cofnięciu paczki A) bezpiecznie wraca do dnia.
+if (!['auto', 'day', 'dusk', 'night'].includes(settings.time)) settings.time = 'day';
 const saveSettings = () => { try { localStorage.setItem('tb3d-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } };
 const QUALITY = {
   low: { pr: 1.0, edge: 200, dist: 420, shadows: false, trees: 0.3, aa: false },
@@ -1062,7 +1068,8 @@ function initPost() {
   POST.rt = new THREE.WebGLRenderTarget(sz.x, sz.y, opt);
   const uPx = { value: new THREE.Vector2(1 / sz.x, 1 / sz.y) };
   POST.exp = { value: 1 };
-  const uniforms = { tCol: { value: POST.rt.texture }, uExp: POST.exp, uPx, uNear: { value: camera.near }, uFar: { value: camera.far }, uCol: { value: OUTLINE_COL.clone() }, uK: { value: 1 } };
+  POST.uSat = { value: 1.15 }; POST.uWarm = { value: 0 }; POST.uVig = { value: 0.2 }; POST.uSplit = { value: 0.35 };
+  const uniforms = { tCol: { value: POST.rt.texture }, uExp: POST.exp, uSat: POST.uSat, uWarm: POST.uWarm, uVig: POST.uVig, uSplit: POST.uSplit, uPx, uNear: { value: camera.near }, uFar: { value: camera.far }, uCol: { value: OUTLINE_COL.clone() }, uK: { value: 1 } };
   if (dt) uniforms.tDep = { value: dt };
   const edgeBody = edge ? `
         float zc = lin(texture2D(tDep, vUv).x);
@@ -1075,16 +1082,24 @@ function initPost() {
   POST.mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tCol; ${edge ? 'uniform sampler2D tDep; uniform vec2 uPx; uniform float uNear; uniform float uFar; uniform vec3 uCol; uniform float uK;' : ''} uniform float uExp; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tCol; ${edge ? 'uniform sampler2D tDep; uniform vec2 uPx; uniform float uNear; uniform float uFar; uniform vec3 uCol; uniform float uK;' : ''} uniform float uExp; uniform float uSat; uniform float uWarm; uniform float uVig; uniform float uSplit; varying vec2 vUv;
       ${edge ? 'float lin(float d){ return uNear * uFar / (uFar - d * (uFar - uNear)); }' : ''}
       void main(){
         vec3 c = texture2D(tCol, vUv).rgb;
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = max(mix(vec3(l), c, 1.15), 0.0);
-        c *= vec3(1.07, 1.02, 0.93) * uExp;
+        c = max(mix(vec3(l), c, uSat), 0.0);
+        c *= mix(vec3(1.07, 1.02, 0.93), vec3(1.13, 1.03, 0.86), uWarm) * uExp;
+        // split toning: cienie lekko granatowe, światła lekko ciepłe (mocniej o zmierzchu)
+        float l2 = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+        c += (vec3(-0.012, 0.0, 0.035) * (1.0 - l2) + vec3(0.03, 0.012, -0.02) * l2) * uSplit;
+        // miękkie zwijanie prześwietleń: lampy nie wypalają się do czystej bieli
+        c = c / (1.0 + max(c - 1.0, 0.0) * 0.35);
         float vig = smoothstep(0.42, 1.05, length((vUv - 0.5) * vec2(1.2, 1.0)));
-        c *= mix(1.0, 0.8, vig);
+        c *= mix(1.0, 1.0 - uVig, vig);
         ${edgeBody}
+        // lekki dithering przeciw pasmom kolorów na niebie
+        float dith = fract(sin(dot(vUv * vec2(1234.5, 987.6), vec2(12.9898, 78.233))) * 43758.5453);
+        c += (dith - 0.5) / 255.0;
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -1095,6 +1110,7 @@ function initPost() {
   }
   if (POST.quad) POST.scene.remove(POST.quad);
   POST.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), POST.mat); POST.quad.frustumCulled = false; POST.scene.add(POST.quad);
+  if (typeof applyTime === 'function') applyTime(); // świeże uniformy dostają bieżącą porę dnia
 }
 function resizePost() {
   if (!POST.on || !POST.rt) return; const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -1109,7 +1125,7 @@ function renderFrame() {
   }
   if (POST.on) {
     if (POST.edge) { POST.mat.uniforms.uNear.value = camera.near; POST.mat.uniforms.uFar.value = camera.far; }
-    if (POST.exp) POST.exp.value = G.night ? 1.14 : 1.0;
+    if (POST.exp) POST.exp.value = G.postExp === undefined ? (G.night ? 1.14 : 1.0) : G.postExp;
     renderer.setRenderTarget(POST.rt); renderer.render(scene, camera);
     G.sceneCalls = renderer.info.render.calls; G.sceneTris = renderer.info.render.triangles;
     renderer.setRenderTarget(null); renderer.render(POST.scene, POST.cam);
@@ -3222,7 +3238,7 @@ function buildBusBody(c, color) {
 
 // ======================= GAME =======================
 const G = {
-  mode: 'foot', started: false, paused: true, night: settings.time === 'night', camZoom: 0, collisions: 0, fps: 0, street: '',
+  mode: 'foot', started: false, paused: true, night: settings.time === 'night' || settings.time === 'dusk', phase: 0, sunT: 0.5, dayness: 1, duskness: 0, timeLabel: '', camZoom: 0, collisions: 0, fps: 0, street: '',
   yaw: 0, pitch: -0.22, keys: new Set(), pad: { on: false, jx: 0, jy: 0, rx: 0, ry: 0, lt: 0, rt: 0 }, touch: { jx: 0, jy: 0, gas: false, brake: false, hand: false, run: false, jump: false },
 };
 window.__tb = G;
@@ -3245,27 +3261,107 @@ function applyQuality() {
   if (W.treeGroup && W.treeDensity !== q.trees) { W.treeDensity = q.trees; buildTrees(q.trees); }
   onResize();
 }
-function applyFog() { const q = QUALITY[settings.quality]; scene.fog = new THREE.Fog(G.night ? FOG_NIGHT : FOG_DAY, q.dist * (TOON ? 0.36 : 0.45), Math.max(q.dist, 60000)); }
+// ======================= PORA DNIA (paczka A) =======================
+// auto: prawdziwa data/godzina w Tarnobrzegu (Europe/Warsaw, ten sam zegar co rutyna NPC)
+// + przybliżony wschód/zachód słońca dla 50.57N 21.68E, liczony lokalnie, bez sieci.
+// Faza jest ciągła: dayness 1 = dzień, 0 = noc; duskness = siła zmierzchu/świtu.
+const TBG_LAT = 50.57, TBG_LON = 21.68;
+const _smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function solarTimes(y, mo, d, offset) {
+  const start = Date.UTC(y, 0, 0), doy = Math.floor((Date.UTC(y, mo - 1, d) - start) / 86400000);
+  const rad = Math.PI / 180;
+  const decl = -23.44 * Math.cos(rad * (360 / 365) * (doy + 10));
+  const cosH = clamp(-Math.tan(TBG_LAT * rad) * Math.tan(decl * rad), -1, 1);
+  const halfDay = Math.acos(cosH) / rad * 4; // minuty od południa słonecznego
+  const B = rad * (360 / 365) * (doy - 81);
+  const eqTime = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+  const noon = 720 - 4 * (TBG_LON - 15 * offset) - eqTime;
+  return { sunrise: noon - halfDay, sunset: noon + halfDay, noon };
+}
+function dayPhaseAt(y, mo, d, mins, offset) {
+  const st = solarTimes(y, mo, d, offset);
+  const dayness = _smooth(st.sunrise - 40, st.sunrise + 50, mins) * (1 - _smooth(st.sunset - 50, st.sunset + 40, mins));
+  const g = (c) => Math.exp(-(((mins - c) / 55) ** 2));
+  const duskness = clamp(Math.max(g(st.sunrise), g(st.sunset)), 0, 1);
+  const sunT = clamp((mins - st.sunrise) / Math.max(1, st.sunset - st.sunrise), 0, 1);
+  const label = dayness > 0.75 ? 'dzień' : dayness > 0.18 ? (mins < st.noon ? 'świt' : 'zmierzch') : 'noc';
+  return { dayness, duskness, sunT, label, sunrise: st.sunrise, sunset: st.sunset };
+}
+G.solarAt = (y, mo, d, h, m, offset) => dayPhaseAt(y, mo, d, h * 60 + m, offset === undefined ? (mo >= 4 && mo <= 10 ? 2 : 1) : offset);
+function currentPhase() {
+  const c = warsawClock();
+  const mins = c.h * 60 + c.m + c.s / 60;
+  let p;
+  if (settings.time === 'day') p = { dayness: 1, duskness: 0, sunT: 0.5, label: 'dzień' };
+  else if (settings.time === 'dusk') p = { dayness: 0.35, duskness: 1, sunT: 0.97, label: 'zmierzch' };
+  else if (settings.time === 'night') p = { dayness: 0, duskness: 0, sunT: 0, label: 'noc' };
+  else p = dayPhaseAt(c.y, c.mo, c.d, mins, c.offset);
+  p.clock = c; p.mins = mins;
+  return p;
+}
+const _cA = new THREE.Color(), _cB = new THREE.Color(), _cD = new THREE.Color();
+function palColor(target, day, dusk, night, dayness, duskness) {
+  _cA.set(night); _cB.set(day); _cA.lerp(_cB, dayness);
+  _cD.set(dusk); _cA.lerp(_cD, duskness * 0.75);
+  target.copy(_cA); return target;
+}
+const FOG_DUSK = new THREE.Color('#24344d');
+function applyFog() {
+  const q = QUALITY[settings.quality];
+  const fog = palColor(new THREE.Color(), TOON ? '#cfe6f7' : '#bcd3e6', '#24344d', '#0b1424', G.dayness, G.duskness);
+  const nearF = lerp(0.30, TOON ? 0.36 : 0.45, G.dayness);
+  scene.fog = new THREE.Fog(fog, q.dist * nearF, Math.max(q.dist, 60000));
+}
+function updateClockLabel(p) {
+  const c = p.clock;
+  const hh = String(c.h).padStart(2, '0'), mm = String(c.m).padStart(2, '0');
+  G.timeLabel = 'Tarnobrzeg ' + hh + ':' + mm + ' · ' + p.label;
+  const el = $('clock'); if (el && el.textContent !== G.timeLabel) el.textContent = G.timeLabel;
+}
 function applyTime() {
-  const n = G.night;
-  sky.material.uniforms.top.value.set(n ? '#050b18' : (TOON ? '#6fb7ff' : '#3f7fc4'));
-  sky.material.uniforms.bottom.value.set(n ? '#14223a' : (TOON ? '#d8f0ff' : '#cfe0ee'));
-  sky.material.uniforms.sunCol.value.set(n ? '#9fb3d9' : '#fff1c8');
-  sky.material.uniforms.night.value = n ? 1 : 0;
-  const sd = n ? new THREE.Vector3(-0.4, 0.55, 0.5) : new THREE.Vector3(0.45, 0.75, 0.35); sd.normalize();
+  if (!sky || !hemi || !sun) return;
+  const p = currentPhase();
+  G.dayness = p.dayness; G.duskness = p.duskness; G.sunT = p.sunT;
+  G.phase = 1 - p.dayness; G.night = p.dayness < 0.45;
+  G.sunrise = p.sunrise; G.sunset = p.sunset;
+  const dn = p.dayness, du = p.duskness, dark = 1 - dn;
+  palColor(sky.material.uniforms.top.value, TOON ? '#6fb7ff' : '#3f7fc4', '#16294d', '#050b18', dn, du);
+  palColor(sky.material.uniforms.bottom.value, TOON ? '#d8f0ff' : '#cfe0ee', '#c08a5e', '#14223a', dn, du);
+  // ciepła poświata horyzontu o zmierzchu dokłada się do koloru słońca w shaderze nieba
+  palColor(sky.material.uniforms.sunCol.value, '#fff1c8', '#ffb36b', '#9fb3d9', dn, du);
+  sky.material.uniforms.night.value = dark;
+  const sunDir = new THREE.Vector3(Math.cos(Math.PI * p.sunT) * 0.8, Math.sin(Math.PI * p.sunT) * 0.75 + 0.12, 0.45).normalize();
+  const moonDir = new THREE.Vector3(-0.4, 0.55, 0.5).normalize();
+  const sd = moonDir.lerp(sunDir, _smooth(0, 0.5, dn)).normalize();
   sky.material.uniforms.sunDir.value.copy(sd); G.sunDir = sd;
-  hemi.intensity = n ? 0.32 : (TOON ? 0.55 : 1.6); hemi.color.set(n ? '#5a6f99' : (TOON ? '#d5e4f4' : '#dfefff')); hemi.groundColor.set(n ? '#242b38' : (TOON ? '#6d8a48' : '#6f7a5a'));
-  sun.intensity = n ? 0.32 : (TOON ? 1.65 : 2.4); sun.color.set(n ? '#9fb6ff' : '#fff3dd');
-  W.mats.wall.emissiveIntensity = n ? 1.1 : 0;
-  if (W.shopGlow) W.shopGlow.visible = n;
-  W.mats.water.color.set(n ? '#1b3550' : (TOON ? '#47a6e0' : '#3f7398'));
-  W.mats.ground.color.set(n ? (TOON ? '#5f7f3c' : '#5d7048') : (TOON ? '#a3d65c' : '#93ad6e'));
-  headlight.intensity = n ? 60 : 0;
-  for (const c of cars.concat(TR.pool, POL.cars)) { if (!c.headMat) continue; c._hl = c._tl = undefined; c.headMat.emissiveIntensity = n ? 2.3 : 0.12; c.tailMat.emissiveIntensity = n ? 1.25 : 0.22; }
+  hemi.intensity = lerp(0.32, TOON ? 0.55 : 1.6, dn) + du * 0.05;
+  palColor(hemi.color, TOON ? '#d5e4f4' : '#dfefff', '#7d92b8', '#5a6f99', dn, du);
+  palColor(hemi.groundColor, TOON ? '#6d8a48' : '#6f7a5a', '#3d3a33', '#242b38', dn, du);
+  sun.intensity = lerp(0.32, TOON ? 1.65 : 2.4, dn) * (1 - du * 0.25);
+  palColor(sun.color, '#fff3dd', '#ffb36b', '#9fb6ff', dn, du);
+  if (W.mats.wall) { W.mats.wall.emissiveIntensity = dark * 1.1; if (W.mats.wall.emissive) W.mats.wall.emissive.set('#ffd28a'); }
+  if (W.shopGlow) { W.shopGlow.visible = dark > 0.08; if (W.shopGlow.material) W.shopGlow.material.opacity = 0.4 * _smooth(0.08, 0.7, dark); }
+  if (W.mats.water) palColor(W.mats.water.color, TOON ? '#47a6e0' : '#3f7398', '#2c4a6e', '#1b3550', dn, du);
+  if (W.mats.ground) palColor(W.mats.ground.color, TOON ? '#a3d65c' : '#93ad6e', '#5d7048', TOON ? '#5f7f3c' : '#5d7048', dn, du);
+  if (headlight) headlight.intensity = 60 * _smooth(0.25, 0.75, dark);
+  const hl = lerp(0.12, 2.3, _smooth(0.2, 0.8, dark)), tl = lerp(0.22, 1.25, _smooth(0.2, 0.8, dark));
+  for (const c of cars.concat(TR.pool, POL.cars)) { if (!c.headMat) continue; c._hl = c._tl = undefined; c.headMat.emissiveIntensity = hl; c.tailMat.emissiveIntensity = tl; }
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.toneMappingExposure = 1;
-  if (typeof POST !== 'undefined' && POST.exp) POST.exp.value = n ? 1.14 : 1;
-  $('btnNight').textContent = n ? '☀️' : '🌙';
+  G.postExp = lerp(1.14, 1, dn);
+  if (typeof POST !== 'undefined') {
+    if (POST.exp) POST.exp.value = G.postExp;
+    if (POST.uSat) POST.uSat.value = lerp(1.18, 1.12, dn) + du * 0.08;
+    if (POST.uWarm) POST.uWarm.value = du * 0.7 + dark * 0.15;
+    if (POST.uVig) POST.uVig.value = lerp(0.24, 0.18, dn) + du * 0.05;
+    if (POST.uSplit) POST.uSplit.value = 0.35 + du * 0.45;
+  }
+  const btn = $('btnNight');
+  if (btn) {
+    btn.textContent = settings.time === 'auto' ? '🕐' : settings.time === 'day' ? '☀️' : settings.time === 'dusk' ? '🌇' : '🌙';
+    btn.title = 'Pora dnia: ' + (settings.time === 'auto' ? 'automatycznie (' + p.label + ')' : p.label) + ' (N)';
+  }
+  updateClockLabel(p);
   applyFog();
 }
 
@@ -3671,9 +3767,11 @@ function updateVisibility(force) {
   }
 }
 
-let fpsAcc = 0, fpsN = 0, hudT = 0;
+let fpsAcc = 0, fpsN = 0, hudT = 0, timeT = 0;
 function loop() {
   const rawDt = clock.getDelta(); if (typeof padPoll === 'function') padPoll(rawDt); let dt = Math.min(0.05, rawDt); const tU = performance.now();
+  // Pora dnia płynie z prawdziwym zegarem: odśwież co 5 s (tanio, bez skoków kolorów).
+  timeT -= rawDt; if (timeT <= 0) { timeT = 5; applyTime(); }
   if (G.started && !G.paused) {
     G.gameT = (G.gameT || 0) + dt;
     if (G.inRange) { /* stanowisko trzyma kamerę; miasto dalej żyje */ }
@@ -3702,7 +3800,7 @@ function loop() {
   sun.position.set(fx + G.sunDir.x * 250, G.sunDir.y * 250, fz + G.sunDir.z * 250); sun.target.position.set(fx, 0, fz); sun.target.updateMatrixWorld();
   if (activeCar) {
     const c = activeCar; headlight.position.set(c.x + Math.sin(c.h) * 2.2, (c.y || 0) + 1.0, c.z + Math.cos(c.h) * 2.2);
-    headlight.target.position.set(c.x + Math.sin(c.h) * 25, c.y || 0, c.z + Math.cos(c.h) * 25); headlight.target.updateMatrixWorld(); headlight.visible = G.night;
+    headlight.target.position.set(c.x + Math.sin(c.h) * 25, c.y || 0, c.z + Math.cos(c.h) * 25); headlight.target.updateMatrixWorld(); headlight.visible = G.dayness < 0.75;
   } else headlight.visible = false;
   visT -= dt; if (visT <= 0) { visT = 0.25; updateVisibility(); }
   if (typeof updateBlobs === 'function') updateBlobs();
@@ -7904,19 +8002,26 @@ const NPC_MOOD_LINE = {
 
 // BUGFIX-DIVE-PERF: jeden formatter i wynik ważny przez sekundę (dawniej nowy Intl na każde wywołanie, 2–3× na dawcę na klatkę).
 let WARSAW_FMT = null;
-let WARSAW_CACHE = { t: 0, h: 0, m: 0 };
+let WARSAW_CACHE = { t: 0, y: 2026, mo: 1, d: 1, h: 0, m: 0, s: 0, offset: 1 };
 function warsawClock() {
   const now = Date.now();
   if (now - WARSAW_CACHE.t < 1000) return WARSAW_CACHE;
   try {
-    if (!WARSAW_FMT) WARSAW_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    if (!WARSAW_FMT) WARSAW_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset' });
     const parts = WARSAW_FMT.formatToParts(new Date(now));
-    let h = 0, m = 0;
-    for (const p of parts) { if (p.type === 'hour') h = parseInt(p.value, 10) || 0; else if (p.type === 'minute') m = parseInt(p.value, 10) || 0; }
-    WARSAW_CACHE = { t: now, h: ((h % 24) + 24) % 24, m: Math.max(0, Math.min(59, m)) };
+    const v = {};
+    for (const p of parts) v[p.type] = p.value;
+    const off = /GMT([+-]\d+(?::\d+)?)?/.exec(v.timeZoneName || '');
+    let offset = 1;
+    if (off && off[1]) { const [oh, om] = off[1].split(':'); offset = parseInt(oh, 10) + (om ? parseInt(om, 10) / 60 : 0) * Math.sign(parseInt(oh, 10) || 1); }
+    WARSAW_CACHE = {
+      t: now, y: parseInt(v.year, 10) || 2026, mo: parseInt(v.month, 10) || 1, d: parseInt(v.day, 10) || 1,
+      h: ((parseInt(v.hour, 10) || 0) % 24 + 24) % 24, m: Math.max(0, Math.min(59, parseInt(v.minute, 10) || 0)),
+      s: Math.max(0, Math.min(59, parseInt(v.second, 10) || 0)), offset,
+    };
   } catch (e) {
     const d = new Date(now);
-    WARSAW_CACHE = { t: now, h: d.getHours(), m: d.getMinutes() };
+    WARSAW_CACHE = { t: now, y: d.getFullYear(), mo: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), offset: -d.getTimezoneOffset() / 60 };
   }
   return WARSAW_CACHE;
 }
@@ -9219,7 +9324,12 @@ function look(dx, dy) {
   G.yaw -= dx * s; G.pitch = clamp(G.pitch - dy * s, -1.25, 0.45);
   if (G.mode === 'car') { G.mouseLooking = true; clearTimeout(look._t); look._t = setTimeout(() => { G.mouseLooking = false; }, 900); }
 }
-function toggleNight() { G.night = !G.night; settings.time = G.night ? 'night' : 'day'; $('selTime').value = settings.time; saveSettings(); applyTime(); }
+function toggleNight() {
+  const order = ['auto', 'day', 'dusk', 'night'];
+  settings.time = order[(order.indexOf(settings.time) + 1) % order.length] || 'auto';
+  $('selTime').value = settings.time; saveSettings(); applyTime();
+  toast(settings.time === 'auto' ? '🕐 Pora dnia: automatycznie' : settings.time === 'day' ? '☀️ Dzień' : settings.time === 'dusk' ? '🌇 Zmierzch' : '🌙 Noc');
+}
 function pauseGame() {
   G.paused = true; if (document.pointerLockElement) document.exitPointerLock();
   $('menu').classList.remove('hidden'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('btnStart').textContent = 'WZNÓW';
@@ -9292,7 +9402,7 @@ function initMenu() {
   $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens; $('chkFps').checked = !!settings.fps;
   $('fps').classList.toggle('hidden', !settings.fps);
   $('selQuality').onchange = (e) => { settings.quality = e.target.value; if (typeof AUTOQ !== 'undefined') AUTOQ.level = settings.quality; saveSettings(); applyQuality(); updateVisibility(true); if (typeof autoqSync === 'function') autoqSync(); };
-  $('selTime').onchange = (e) => { G.night = e.target.value === 'night'; settings.time = e.target.value; saveSettings(); applyTime(); };
+  $('selTime').onchange = (e) => { settings.time = ['auto', 'day', 'dusk', 'night'].includes(e.target.value) ? e.target.value : 'day'; e.target.value = settings.time; saveSettings(); applyTime(); };
   $('rngSens').oninput = (e) => { settings.sens = parseFloat(e.target.value); saveSettings(); };
   $('rngSteer').value = settings.steerSens; $('rngBtn').value = settings.btnScale; $('chkLeft').checked = !!settings.leftHanded; $('chkVibe').checked = !!settings.vibrate;
   $('rngSteer').oninput = (e) => { settings.steerSens = parseFloat(e.target.value); saveSettings(); };

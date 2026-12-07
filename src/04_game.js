@@ -1,7 +1,7 @@
 
 // ======================= GAME =======================
 const G = {
-  mode: 'foot', started: false, paused: true, night: settings.time === 'night', camZoom: 0, collisions: 0, fps: 0, street: '',
+  mode: 'foot', started: false, paused: true, night: settings.time === 'night' || settings.time === 'dusk', phase: 0, sunT: 0.5, dayness: 1, duskness: 0, timeLabel: '', camZoom: 0, collisions: 0, fps: 0, street: '',
   yaw: 0, pitch: -0.22, keys: new Set(), pad: { on: false, jx: 0, jy: 0, rx: 0, ry: 0, lt: 0, rt: 0 }, touch: { jx: 0, jy: 0, gas: false, brake: false, hand: false, run: false, jump: false },
 };
 window.__tb = G;
@@ -24,27 +24,107 @@ function applyQuality() {
   if (W.treeGroup && W.treeDensity !== q.trees) { W.treeDensity = q.trees; buildTrees(q.trees); }
   onResize();
 }
-function applyFog() { const q = QUALITY[settings.quality]; scene.fog = new THREE.Fog(G.night ? FOG_NIGHT : FOG_DAY, q.dist * (TOON ? 0.36 : 0.45), Math.max(q.dist, 60000)); }
+// ======================= PORA DNIA (paczka A) =======================
+// auto: prawdziwa data/godzina w Tarnobrzegu (Europe/Warsaw, ten sam zegar co rutyna NPC)
+// + przybliżony wschód/zachód słońca dla 50.57N 21.68E, liczony lokalnie, bez sieci.
+// Faza jest ciągła: dayness 1 = dzień, 0 = noc; duskness = siła zmierzchu/świtu.
+const TBG_LAT = 50.57, TBG_LON = 21.68;
+const _smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function solarTimes(y, mo, d, offset) {
+  const start = Date.UTC(y, 0, 0), doy = Math.floor((Date.UTC(y, mo - 1, d) - start) / 86400000);
+  const rad = Math.PI / 180;
+  const decl = -23.44 * Math.cos(rad * (360 / 365) * (doy + 10));
+  const cosH = clamp(-Math.tan(TBG_LAT * rad) * Math.tan(decl * rad), -1, 1);
+  const halfDay = Math.acos(cosH) / rad * 4; // minuty od południa słonecznego
+  const B = rad * (360 / 365) * (doy - 81);
+  const eqTime = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+  const noon = 720 - 4 * (TBG_LON - 15 * offset) - eqTime;
+  return { sunrise: noon - halfDay, sunset: noon + halfDay, noon };
+}
+function dayPhaseAt(y, mo, d, mins, offset) {
+  const st = solarTimes(y, mo, d, offset);
+  const dayness = _smooth(st.sunrise - 40, st.sunrise + 50, mins) * (1 - _smooth(st.sunset - 50, st.sunset + 40, mins));
+  const g = (c) => Math.exp(-(((mins - c) / 55) ** 2));
+  const duskness = clamp(Math.max(g(st.sunrise), g(st.sunset)), 0, 1);
+  const sunT = clamp((mins - st.sunrise) / Math.max(1, st.sunset - st.sunrise), 0, 1);
+  const label = dayness > 0.75 ? 'dzień' : dayness > 0.18 ? (mins < st.noon ? 'świt' : 'zmierzch') : 'noc';
+  return { dayness, duskness, sunT, label, sunrise: st.sunrise, sunset: st.sunset };
+}
+G.solarAt = (y, mo, d, h, m, offset) => dayPhaseAt(y, mo, d, h * 60 + m, offset === undefined ? (mo >= 4 && mo <= 10 ? 2 : 1) : offset);
+function currentPhase() {
+  const c = warsawClock();
+  const mins = c.h * 60 + c.m + c.s / 60;
+  let p;
+  if (settings.time === 'day') p = { dayness: 1, duskness: 0, sunT: 0.5, label: 'dzień' };
+  else if (settings.time === 'dusk') p = { dayness: 0.35, duskness: 1, sunT: 0.97, label: 'zmierzch' };
+  else if (settings.time === 'night') p = { dayness: 0, duskness: 0, sunT: 0, label: 'noc' };
+  else p = dayPhaseAt(c.y, c.mo, c.d, mins, c.offset);
+  p.clock = c; p.mins = mins;
+  return p;
+}
+const _cA = new THREE.Color(), _cB = new THREE.Color(), _cD = new THREE.Color();
+function palColor(target, day, dusk, night, dayness, duskness) {
+  _cA.set(night); _cB.set(day); _cA.lerp(_cB, dayness);
+  _cD.set(dusk); _cA.lerp(_cD, duskness * 0.75);
+  target.copy(_cA); return target;
+}
+const FOG_DUSK = new THREE.Color('#24344d');
+function applyFog() {
+  const q = QUALITY[settings.quality];
+  const fog = palColor(new THREE.Color(), TOON ? '#cfe6f7' : '#bcd3e6', '#24344d', '#0b1424', G.dayness, G.duskness);
+  const nearF = lerp(0.30, TOON ? 0.36 : 0.45, G.dayness);
+  scene.fog = new THREE.Fog(fog, q.dist * nearF, Math.max(q.dist, 60000));
+}
+function updateClockLabel(p) {
+  const c = p.clock;
+  const hh = String(c.h).padStart(2, '0'), mm = String(c.m).padStart(2, '0');
+  G.timeLabel = 'Tarnobrzeg ' + hh + ':' + mm + ' · ' + p.label;
+  const el = $('clock'); if (el && el.textContent !== G.timeLabel) el.textContent = G.timeLabel;
+}
 function applyTime() {
-  const n = G.night;
-  sky.material.uniforms.top.value.set(n ? '#050b18' : (TOON ? '#6fb7ff' : '#3f7fc4'));
-  sky.material.uniforms.bottom.value.set(n ? '#14223a' : (TOON ? '#d8f0ff' : '#cfe0ee'));
-  sky.material.uniforms.sunCol.value.set(n ? '#9fb3d9' : '#fff1c8');
-  sky.material.uniforms.night.value = n ? 1 : 0;
-  const sd = n ? new THREE.Vector3(-0.4, 0.55, 0.5) : new THREE.Vector3(0.45, 0.75, 0.35); sd.normalize();
+  if (!sky || !hemi || !sun) return;
+  const p = currentPhase();
+  G.dayness = p.dayness; G.duskness = p.duskness; G.sunT = p.sunT;
+  G.phase = 1 - p.dayness; G.night = p.dayness < 0.45;
+  G.sunrise = p.sunrise; G.sunset = p.sunset;
+  const dn = p.dayness, du = p.duskness, dark = 1 - dn;
+  palColor(sky.material.uniforms.top.value, TOON ? '#6fb7ff' : '#3f7fc4', '#16294d', '#050b18', dn, du);
+  palColor(sky.material.uniforms.bottom.value, TOON ? '#d8f0ff' : '#cfe0ee', '#c08a5e', '#14223a', dn, du);
+  // ciepła poświata horyzontu o zmierzchu dokłada się do koloru słońca w shaderze nieba
+  palColor(sky.material.uniforms.sunCol.value, '#fff1c8', '#ffb36b', '#9fb3d9', dn, du);
+  sky.material.uniforms.night.value = dark;
+  const sunDir = new THREE.Vector3(Math.cos(Math.PI * p.sunT) * 0.8, Math.sin(Math.PI * p.sunT) * 0.75 + 0.12, 0.45).normalize();
+  const moonDir = new THREE.Vector3(-0.4, 0.55, 0.5).normalize();
+  const sd = moonDir.lerp(sunDir, _smooth(0, 0.5, dn)).normalize();
   sky.material.uniforms.sunDir.value.copy(sd); G.sunDir = sd;
-  hemi.intensity = n ? 0.32 : (TOON ? 0.55 : 1.6); hemi.color.set(n ? '#5a6f99' : (TOON ? '#d5e4f4' : '#dfefff')); hemi.groundColor.set(n ? '#242b38' : (TOON ? '#6d8a48' : '#6f7a5a'));
-  sun.intensity = n ? 0.32 : (TOON ? 1.65 : 2.4); sun.color.set(n ? '#9fb6ff' : '#fff3dd');
-  W.mats.wall.emissiveIntensity = n ? 1.1 : 0;
-  if (W.shopGlow) W.shopGlow.visible = n;
-  W.mats.water.color.set(n ? '#1b3550' : (TOON ? '#47a6e0' : '#3f7398'));
-  W.mats.ground.color.set(n ? (TOON ? '#5f7f3c' : '#5d7048') : (TOON ? '#a3d65c' : '#93ad6e'));
-  headlight.intensity = n ? 60 : 0;
-  for (const c of cars.concat(TR.pool, POL.cars)) { if (!c.headMat) continue; c._hl = c._tl = undefined; c.headMat.emissiveIntensity = n ? 2.3 : 0.12; c.tailMat.emissiveIntensity = n ? 1.25 : 0.22; }
+  hemi.intensity = lerp(0.32, TOON ? 0.55 : 1.6, dn) + du * 0.05;
+  palColor(hemi.color, TOON ? '#d5e4f4' : '#dfefff', '#7d92b8', '#5a6f99', dn, du);
+  palColor(hemi.groundColor, TOON ? '#6d8a48' : '#6f7a5a', '#3d3a33', '#242b38', dn, du);
+  sun.intensity = lerp(0.32, TOON ? 1.65 : 2.4, dn) * (1 - du * 0.25);
+  palColor(sun.color, '#fff3dd', '#ffb36b', '#9fb6ff', dn, du);
+  if (W.mats.wall) { W.mats.wall.emissiveIntensity = dark * 1.1; if (W.mats.wall.emissive) W.mats.wall.emissive.set('#ffd28a'); }
+  if (W.shopGlow) { W.shopGlow.visible = dark > 0.08; if (W.shopGlow.material) W.shopGlow.material.opacity = 0.4 * _smooth(0.08, 0.7, dark); }
+  if (W.mats.water) palColor(W.mats.water.color, TOON ? '#47a6e0' : '#3f7398', '#2c4a6e', '#1b3550', dn, du);
+  if (W.mats.ground) palColor(W.mats.ground.color, TOON ? '#a3d65c' : '#93ad6e', '#5d7048', TOON ? '#5f7f3c' : '#5d7048', dn, du);
+  if (headlight) headlight.intensity = 60 * _smooth(0.25, 0.75, dark);
+  const hl = lerp(0.12, 2.3, _smooth(0.2, 0.8, dark)), tl = lerp(0.22, 1.25, _smooth(0.2, 0.8, dark));
+  for (const c of cars.concat(TR.pool, POL.cars)) { if (!c.headMat) continue; c._hl = c._tl = undefined; c.headMat.emissiveIntensity = hl; c.tailMat.emissiveIntensity = tl; }
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.toneMappingExposure = 1;
-  if (typeof POST !== 'undefined' && POST.exp) POST.exp.value = n ? 1.14 : 1;
-  $('btnNight').textContent = n ? '☀️' : '🌙';
+  G.postExp = lerp(1.14, 1, dn);
+  if (typeof POST !== 'undefined') {
+    if (POST.exp) POST.exp.value = G.postExp;
+    if (POST.uSat) POST.uSat.value = lerp(1.18, 1.12, dn) + du * 0.08;
+    if (POST.uWarm) POST.uWarm.value = du * 0.7 + dark * 0.15;
+    if (POST.uVig) POST.uVig.value = lerp(0.24, 0.18, dn) + du * 0.05;
+    if (POST.uSplit) POST.uSplit.value = 0.35 + du * 0.45;
+  }
+  const btn = $('btnNight');
+  if (btn) {
+    btn.textContent = settings.time === 'auto' ? '🕐' : settings.time === 'day' ? '☀️' : settings.time === 'dusk' ? '🌇' : '🌙';
+    btn.title = 'Pora dnia: ' + (settings.time === 'auto' ? 'automatycznie (' + p.label + ')' : p.label) + ' (N)';
+  }
+  updateClockLabel(p);
   applyFog();
 }
 
@@ -450,9 +530,11 @@ function updateVisibility(force) {
   }
 }
 
-let fpsAcc = 0, fpsN = 0, hudT = 0;
+let fpsAcc = 0, fpsN = 0, hudT = 0, timeT = 0;
 function loop() {
   const rawDt = clock.getDelta(); if (typeof padPoll === 'function') padPoll(rawDt); let dt = Math.min(0.05, rawDt); const tU = performance.now();
+  // Pora dnia płynie z prawdziwym zegarem: odśwież co 5 s (tanio, bez skoków kolorów).
+  timeT -= rawDt; if (timeT <= 0) { timeT = 5; applyTime(); }
   if (G.started && !G.paused) {
     G.gameT = (G.gameT || 0) + dt;
     if (G.inRange) { /* stanowisko trzyma kamerę; miasto dalej żyje */ }
@@ -481,7 +563,7 @@ function loop() {
   sun.position.set(fx + G.sunDir.x * 250, G.sunDir.y * 250, fz + G.sunDir.z * 250); sun.target.position.set(fx, 0, fz); sun.target.updateMatrixWorld();
   if (activeCar) {
     const c = activeCar; headlight.position.set(c.x + Math.sin(c.h) * 2.2, (c.y || 0) + 1.0, c.z + Math.cos(c.h) * 2.2);
-    headlight.target.position.set(c.x + Math.sin(c.h) * 25, c.y || 0, c.z + Math.cos(c.h) * 25); headlight.target.updateMatrixWorld(); headlight.visible = G.night;
+    headlight.target.position.set(c.x + Math.sin(c.h) * 25, c.y || 0, c.z + Math.cos(c.h) * 25); headlight.target.updateMatrixWorld(); headlight.visible = G.dayness < 0.75;
   } else headlight.visible = false;
   visT -= dt; if (visT <= 0) { visT = 0.25; updateVisibility(); }
   if (typeof updateBlobs === 'function') updateBlobs();

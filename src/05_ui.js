@@ -299,7 +299,12 @@ function look(dx, dy) {
   G.yaw -= dx * s; G.pitch = clamp(G.pitch - dy * s, -1.25, 0.45);
   if (G.mode === 'car') { G.mouseLooking = true; clearTimeout(look._t); look._t = setTimeout(() => { G.mouseLooking = false; }, 900); }
 }
-function toggleNight() { G.night = !G.night; settings.time = G.night ? 'night' : 'day'; $('selTime').value = settings.time; saveSettings(); applyTime(); }
+function toggleNight() {
+  const order = ['auto', 'day', 'dusk', 'night'];
+  settings.time = order[(order.indexOf(settings.time) + 1) % order.length] || 'auto';
+  $('selTime').value = settings.time; saveSettings(); applyTime();
+  toast(settings.time === 'auto' ? '🕐 Pora dnia: automatycznie' : settings.time === 'day' ? '☀️ Dzień' : settings.time === 'dusk' ? '🌇 Zmierzch' : '🌙 Noc');
+}
 function pauseGame() {
   G.paused = true; if (document.pointerLockElement) document.exitPointerLock();
   $('menu').classList.remove('hidden'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('btnStart').textContent = 'WZNÓW';
@@ -372,7 +377,7 @@ function initMenu() {
   $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens; $('chkFps').checked = !!settings.fps;
   $('fps').classList.toggle('hidden', !settings.fps);
   $('selQuality').onchange = (e) => { settings.quality = e.target.value; if (typeof AUTOQ !== 'undefined') AUTOQ.level = settings.quality; saveSettings(); applyQuality(); updateVisibility(true); if (typeof autoqSync === 'function') autoqSync(); };
-  $('selTime').onchange = (e) => { G.night = e.target.value === 'night'; settings.time = e.target.value; saveSettings(); applyTime(); };
+  $('selTime').onchange = (e) => { settings.time = ['auto', 'day', 'dusk', 'night'].includes(e.target.value) ? e.target.value : 'day'; e.target.value = settings.time; saveSettings(); applyTime(); };
   $('rngSens').oninput = (e) => { settings.sens = parseFloat(e.target.value); saveSettings(); };
   $('rngSteer').value = settings.steerSens; $('rngBtn').value = settings.btnScale; $('chkLeft').checked = !!settings.leftHanded; $('chkVibe').checked = !!settings.vibrate;
   $('rngSteer').oninput = (e) => { settings.steerSens = parseFloat(e.target.value); saveSettings(); };
