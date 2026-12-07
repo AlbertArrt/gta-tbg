@@ -632,6 +632,11 @@ function updatePeds(dt) {
       if (p.t <= 0) pedRescue(p);
     } else pedStep(p, dt);
     if (p.state !== 'fall') { p.phase += dt * (run ? 7.2 : Math.max(p.v, 0.8)) * 2.5; swing = Math.sin(p.phase) * (run ? 0.85 : 0.62); }
+    if (p.actor) {
+      for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ);
+      if (typeof pedActorSync === 'function') pedActorSync(p, dt, run);
+      continue;
+    }
     const camD = Math.hypot(p.x - camP.x, p.z - camP.z);
     const far = camD > rng.far; const dress = !far && camD < rng.detail; const bones = dress && settings.quality !== 'low';
     const bob = p.state === 'fall' ? 0 : Math.abs(Math.sin(p.phase)) * (run ? 0.055 : 0.03);

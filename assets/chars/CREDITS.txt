@@ -1,0 +1,5 @@
+Characters: Universal Base Characters by Quaternius (CC0 1.0).
+https://quaternius.com/packs/universalbasecharacters.html
+Animations: Universal Animation Library by Quaternius (CC0 1.0).
+https://quaternius.com/packs/universalanimationlibrary.html
+Normal and roughness maps are omitted. Albedo textures are resized to 512px.

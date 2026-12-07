@@ -72,6 +72,7 @@ async function init() {
   scene.add(player.mesh);
   spawnAtRynek();
   spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); if (typeof initMelee === 'function') initMelee(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED MELEE-FIGHT
+  if (typeof initChars === 'function') { setLoad(0.9, 'Postacie…'); await initChars(); } // NEW-CHARACTERS
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -406,18 +407,18 @@ function updateCamera(dt) {
     // FIGHT-CAM: ta sama kamera z tyłu, bliżej i w trzech czwartych, bez trybu z pierwszej osoby.
     if (fight > 0.001) {
       fightSide = MELEE.camSide || 1;
-      dist = lerp(dist, G.camZoom ? 2.7 : 3.15, fight);
-      height = lerp(height, -0.4, fight);
-      if (MELEE.camHas) {
-        const k = fight * 0.62;
-        tx = lerp(player.x, MELEE.camTx, k); tz = lerp(player.z, MELEE.camTz, k);
-        ty = lerp(ty, player.y + 1.2, fight);
-      }
+        dist = lerp(dist, G.camZoom ? 3.1 : 4.05, fight);
+        height = lerp(height, -0.05, fight);
+        if (MELEE.camHas) {
+          const k = fight * 0.7;
+          tx = lerp(player.x, MELEE.camTx, k); tz = lerp(player.z, MELEE.camTz, k);
+          ty = lerp(ty, player.y + 1.35, fight);
+        }
     }
   }
   const cp = Math.cos(G.pitch), sp = Math.sin(G.pitch);
   let px = tx - Math.sin(G.yaw) * dist * cp, pz = tz - Math.cos(G.yaw) * dist * cp, py = ty + height - sp * dist;
-  if (fight > 0.001) { const s = 1.9 * fight * fightSide; px += Math.cos(G.yaw) * s; pz -= Math.sin(G.yaw) * s; }
+  if (fight > 0.001) { const s = 2.35 * fight * fightSide; px += Math.cos(G.yaw) * s; pz -= Math.sin(G.yaw) * s; }
   if (G.mode === 'car') py = ty + height - sp * dist * 0.5;
   // camPull: chase camera only (no first person). Pull in when a building sits between the lens and the player.
   const steps = 16; let lastOk = 1;
@@ -435,7 +436,7 @@ function updateCamera(dt) {
   camLook.set(tx, ty + (G.mode === 'car' ? 0.4 : 0.1), tz);
   camera.lookAt(camLook);
   if (G.shake > 0.001) { const k = G.shake * G.shake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; camera.position.z += (Math.random() - 0.5) * k; camera.rotation.z += (Math.random() - 0.5) * k * 0.06; G.shake = Math.max(0, G.shake - dt * 2.2); }
-  const fov = 65 + fight * 9 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+  const fov = 65 + fight * 8 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
 }
 function camBlocked(x, z, y) {
   if (insideBuildingH(x, z, y)) return true;

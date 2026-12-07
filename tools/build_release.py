@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Rebuild main.js, the offline single-file build, and the GitHub Pages zip."""
 import base64
+import json
 import pathlib
 import zipfile
 
@@ -27,6 +28,7 @@ def build_single(main):
             'url("data:font/woff;base64,' + base64.b64encode(font).decode("ascii") + '") format("woff")',
         )
     three = (ROOT / "vendor" / "three.module.min.js").read_bytes()
+    gltf = (ROOT / "vendor" / "GLTFLoader.js").read_bytes()
     libs = (ROOT / "vendor" / "game-libs.js").read_bytes()
     icon = (ROOT / "icon.svg").read_bytes()
     data = (ROOT / "data" / "tarnobrzeg.json").read_text(encoding="utf-8")
@@ -36,13 +38,18 @@ def build_single(main):
     index = index.replace('<link rel="icon" href="icon.svg" type="image/svg+xml">\n', "")
     index = index.replace('<link rel="apple-touch-icon" href="./apple-touch-icon.png">\n', "")
     index = index.replace('<link rel="stylesheet" href="style.css">\n', "")
-    index = index.replace('<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "./vendor/game-libs.js": "./vendor/game-libs.js" } }</script>\n', "")
+    index = index.replace('<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "gltfloader": "./vendor/GLTFLoader.js", "./vendor/game-libs.js": "./vendor/game-libs.js" } }</script>\n', "")
     icon_tag = '<link rel="icon" href="data:image/svg+xml;base64,' + base64.b64encode(icon).decode("ascii") + '" type="image/svg+xml">\n'
-    importmap = '<script type="importmap">{"imports":{"three":"data:text/javascript;base64,' + base64.b64encode(three).decode("ascii") + '","' + './vendor/game-libs.js' + '":"data:text/javascript;base64,' + base64.b64encode(libs).decode("ascii") + '"}}</script>\n'
+    importmap = '<script type="importmap">{"imports":{"three":"data:text/javascript;base64,' + base64.b64encode(three).decode("ascii") + '","gltfloader":"data:text/javascript;base64,' + base64.b64encode(gltf).decode("ascii") + '","' + './vendor/game-libs.js' + '":"data:text/javascript;base64,' + base64.b64encode(libs).decode("ascii") + '"}}</script>\n'
     inject = icon_tag + "<style>\n" + css + "</style>\n" + importmap
     index = index.replace("</head>", inject + "</head>", 1)
+    chars = {}
+    for glb in sorted((ROOT / "assets" / "chars").glob("*.glb")):
+        chars[glb.name] = base64.b64encode(glb.read_bytes()).decode("ascii")
+    char_tag = "<script>window.CHAR_B64=" + json.dumps(chars, separators=(",", ":")) + ";</script>\n"
     module = ('<script id="mapdata" type="application/json">' + data + "</script>\n"
               + '<script id="demdata" type="application/json">' + dem + "</script>\n"
+              + char_tag
               + '<script type="module">\n' + main + "</script>\n")
     index = index.replace('<script type="module" src="./main.js"></script>\n', module)
     out = ROOT / "gta-tbg-single.html"
@@ -56,7 +63,9 @@ def build_zip():
         "icon-192.png", "icon-512.png", "icon-512-maskable.png", "apple-touch-icon.png",
         "data/tarnobrzeg.json", "data/tarnobrzeg_dem.json",
         "fonts/fredoka-400.woff", "fonts/fredoka-600.woff", "fonts/fredoka-700.woff", "fonts/OFL-Fredoka.txt",
-        "vendor/three.module.min.js", "vendor/game-libs.js",
+        "vendor/three.module.min.js", "vendor/GLTFLoader.js", "vendor/game-libs.js",
+        "assets/chars/male.glb", "assets/chars/female.glb", "assets/chars/anims.glb",
+        "assets/chars/CREDITS.txt", "assets/chars/LICENSE-quaternius.txt",
     ]
     dest = ROOT / "gta-tbg-web.zip"
     with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as z:

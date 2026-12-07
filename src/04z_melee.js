@@ -187,7 +187,7 @@ function meleeConnect() {
     if (!p.on || p.state === 'fall' || p.hitId === MELEE.swingId) continue;
     const dx = p.x - player.x, dz = p.z - player.z;
     if (dx * fx + dz * fz < 0.05) continue;
-    if (Math.hypot(p.x - hx, p.z - hz) > 1.15) continue;
+    if (Math.hypot(p.x - hx, p.z - hz) > 1.45) continue;
     p.hitId = MELEE.swingId; meleeHitPed(p, spec.dmg * mul, fx, fz, !!MELEE.fin); hit++;
     meleeBurst(word, p.x, groundH(p.x, p.z) + (p.hop || 0) + 1.55, p.z, fx, fz);
   }
@@ -227,7 +227,7 @@ function meleeDust(x, z) {
 function meleeHurtPlayer(n, x, z) {
   if (G.cut || G.mode !== 'foot' || MELEE.dodge > 0) return;
   const hit = MELEE.block > 0 ? Math.max(1, n * 0.25) : n;
-  MELEE.hp = Math.max(0, MELEE.hp - hit); MELEE.hurtT = 0; MELEE.hitAge = 0;
+  MELEE.hp = Math.max(0, MELEE.hp - hit); MELEE.hurtT = 0; MELEE.hitAge = 0; MELEE.react = 0.45;
   if (MELEE.block <= 0) {
     const dx = player.x - x, dz = player.z - z, L = Math.hypot(dx, dz) || 1;
     player.x += dx / L * 0.35; player.z += dz / L * 0.35;
@@ -278,8 +278,24 @@ function meleeMix(rest, wind, hit, k, w0, a1) {
   if (k < a1) return wind + (hit - wind) * ((k - w0) / ((a1 - w0) || 1));
   return hit + (rest - hit) * ((k - a1) / ((1 - a1) || 1));
 }
+function meleeStrike() {
+  if (!MELEE.atk) return;
+  const k = Math.min(1, MELEE.atkT / (MELEE.dur || 0.4));
+  const w0 = MELEE.atk === 'weapon' ? 0.34 : 0.28;
+  const a1 = MELEE.atk === 'weapon' ? 0.52 : 0.46;
+  if (!MELEE.stepped && k >= w0 && k < a1) {
+    MELEE.stepped = 1;
+    const fx = Math.sin(player.h), fz = Math.cos(player.h);
+    const nx = player.x + fx * 0.42, nz = player.z + fz * 0.42;
+    collideCircle(nx, nz, 0.35, col, true);
+    if (!(typeof waterAt === 'function' && waterAt(col.x, col.z) === 'deep')) { player.x = col.x; player.z = col.z; }
+  }
+  if (!MELEE.hitDone && k >= a1 - 0.04) { MELEE.hitDone = 1; meleeConnect(); }
+}
 function meleePose() {
-  const u = player.mesh && player.mesh.userData; if (!u || !u.armR) return;
+  const u = player.mesh && player.mesh.userData; if (!u) return;
+  if (u.actor) { actorMelee(u.actor); meleeStrike(); return; }
+  if (!u.armR) return;
   u.body.rotation.x = 0; u.body.rotation.y = 0; u.body.rotation.z = 0;
   u.armL.rotation.z = 0; u.armR.rotation.z = 0; u.legL.rotation.z = 0; u.legR.rotation.z = 0;
   if (MELEE.block > 0 && !MELEE.atk) {
@@ -315,14 +331,7 @@ function meleePose() {
     u.armR.rotation.z = meleeMix(-0.4, 0.7, -1.45, k, w0, a1);
     u.body.rotation.y = meleeMix(0, -0.35, 0.85, k, w0, a1);
   }
-  if (!MELEE.stepped && k >= w0 && k < a1) {
-    MELEE.stepped = 1;
-    const fx = Math.sin(player.h), fz = Math.cos(player.h);
-    const nx = player.x + fx * 0.42, nz = player.z + fz * 0.42;
-    collideCircle(nx, nz, 0.35, col, true);
-    if (!(typeof waterAt === 'function' && waterAt(col.x, col.z) === 'deep')) { player.x = col.x; player.z = col.z; }
-  }
-  if (!MELEE.hitDone && k >= a1 - 0.04) { MELEE.hitDone = 1; meleeConnect(); }
+  meleeStrike();
 }
 function meleeCamSide() {
   const yaw = G.yaw, y = player.y + 1.15;
@@ -370,6 +379,7 @@ function updateMelee(dt) {
   if (MELEE.freeze > 0) MELEE.freeze = Math.max(0, MELEE.freeze - dt);
   const live = MELEE.freeze > 0 ? 0 : dt;
   if (MELEE.hitAge < 30) MELEE.hitAge += dt;
+  if (MELEE.react > 0) MELEE.react -= dt;
   MELEE.cdP = Math.max(0, MELEE.cdP - dt); MELEE.cdD = Math.max(0, MELEE.cdD - dt);
   MELEE.dodge = Math.max(0, MELEE.dodge - live);
   if (MELEE.atk) { MELEE.atkT += live; if (MELEE.atkT >= MELEE.dur) MELEE.atk = ''; }
@@ -399,9 +409,15 @@ function updateMelee(dt) {
   MELEE.reqPunch = MELEE.reqDodge = 0;
   const hand = MELEE.weapon ? MELEE.hand[MELEE.weapon] : null;
   for (const k in MELEE.hand) if (MELEE.hand[k] !== hand) { MELEE.hand[k].visible = false; if (MELEE.hand[k].parent) MELEE.hand[k].parent.remove(MELEE.hand[k]); }
-  if (hand && player.mesh && player.mesh.userData && player.mesh.userData.armR) {
-    const arm = player.mesh.userData.armR;
-    if (hand.parent !== arm) { if (hand.parent) hand.parent.remove(hand); arm.add(hand); hand.position.set(0.02, -0.58, 0.08); hand.rotation.set(0.15, 0, 0); hand.scale.setScalar(1); }
+  const grip = player.mesh && player.mesh.userData && (player.mesh.userData.hand || player.mesh.userData.armR);
+  if (hand && grip) {
+    if (hand.parent !== grip) {
+      if (hand.parent) hand.parent.remove(hand); grip.add(hand);
+      if (player.mesh.userData.hand) {
+        const fit = (player.mesh.userData.actor && player.mesh.userData.actor.fit) || 1;
+        hand.position.set(0, 0.1, 0); hand.rotation.set(0.15, 0, 0.2); hand.scale.setScalar(1 / fit);
+      } else { hand.position.set(0.02, -0.58, 0.08); hand.rotation.set(0.15, 0, 0); hand.scale.setScalar(1); }
+    }
     hand.visible = foot;
   }
   if (foot) meleePose();
