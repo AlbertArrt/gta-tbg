@@ -56,6 +56,11 @@ function makeWalker(opt = {}) {
 }
 function animateWalker(w, speed, dt, air) {
   const u = w.userData;
+  if (u && u.actor) {
+    if (!u.actor.lock) actorLoco(u.actor, speed, air);
+    u.actor.mixer.update(dt);
+    return;
+  }
   if (air) { u.armL.rotation.x = -2.6; u.armR.rotation.x = -2.6; u.legL.rotation.x = 0.5; u.legR.rotation.x = -0.3; u.body.position.y = 0; return; }
   if (speed > 0.2) {
     u.phase += dt * Math.max(speed, 1.2) * 2.05;

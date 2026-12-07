@@ -1,7 +1,7 @@
 // GTA TBG – service worker: gra działa offline i instaluje się na ekranie głównym.
 // Strategia: HTML i main.js network-first (nowa wersja od razu, cache tylko jako fallback
 // offline), pozostałe statyki cache-first z odświeżaniem w tle.
-const VERSION = 'tb3d-static-v4';
+const VERSION = 'tb3d-static-v5';
 // Pliki, które muszą sprawdzić sieć – inaczej po wdrożeniu widać starą wersję gry.
 const NETWORK_FIRST = [/\/main\.js$/, /\/index\.html$/, /\/$/];
 const CORE = [
@@ -21,7 +21,11 @@ const CORE = [
   './fonts/fredoka-600.woff',
   './fonts/fredoka-700.woff',
   './vendor/three.module.min.js',
+  './vendor/GLTFLoader.js',
   './vendor/game-libs.js',
+  './assets/chars/male.glb',
+  './assets/chars/female.glb',
+  './assets/chars/anims.glb',
 ];
 
 self.addEventListener('install', (event) => {

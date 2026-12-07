@@ -1,5 +1,6 @@
 // GTA TBG (Tarnobrzeg) – open-world browser game on OpenStreetMap data (© OpenStreetMap contributors, ODbL)
 import * as THREE from 'three';
+import { GLTFLoader } from 'gltfloader';
 import { Vehicle, Vector3, Path, FollowPathBehavior, SeparationBehavior, FleeBehavior, ObstacleAvoidanceBehavior, GameEntity, MeshBVH, acceleratedRaycast, nipplejs } from './vendor/game-libs.js';
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
@@ -2239,6 +2240,11 @@ function makeWalker(opt = {}) {
 }
 function animateWalker(w, speed, dt, air) {
   const u = w.userData;
+  if (u && u.actor) {
+    if (!u.actor.lock) actorLoco(u.actor, speed, air);
+    u.actor.mixer.update(dt);
+    return;
+  }
   if (air) { u.armL.rotation.x = -2.6; u.armR.rotation.x = -2.6; u.legL.rotation.x = 0.5; u.legR.rotation.x = -0.3; u.body.position.y = 0; return; }
   if (speed > 0.2) {
     u.phase += dt * Math.max(speed, 1.2) * 2.05;
@@ -2476,6 +2482,211 @@ function makeSky(scene) {
   return m;
 }
 
+// NEW-CHARACTERS
+// Postacie z rigiem (Quaternius, CC0): gracz, przechodnie, zleceniodawcy i policja pieszo.
+// Animacje ze wspólnej biblioteki, z krótkim przejściem między stanami. Bez kopniaków.
+const CHARS = { clips: {}, tpl: {}, yaw: 0, ready: false, cloth: {} };
+const CHAR_OUTFITS = [
+  [0xe8503a, 0x2c3e66], [0x3d8fe0, 0x2a211c], [0xf6c431, 0x3a3a3a], [0x45b65a, 0x24508a],
+  [0xa66bd0, 0x3a3a3a], [0xf08a2c, 0x6b4a32], [0xf4f1ea, 0x2c3e66], [0xe86fa0, 0x5a3a4a],
+];
+
+function charParallel(a, b, fn) {
+  fn(a, b);
+  const n = Math.min(a.children.length, b.children.length);
+  for (let i = 0; i < n; i++) charParallel(a.children[i], b.children[i], fn);
+}
+function cloneSkinned(source) {
+  const sourceLookup = new Map();
+  const cloneLookup = new Map();
+  const clone = source.clone(true);
+  charParallel(source, clone, (s, d) => { sourceLookup.set(d, s); cloneLookup.set(s, d); });
+  clone.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    const src = sourceLookup.get(node);
+    const bones = src.skeleton.bones.map((bone) => cloneLookup.get(bone));
+    node.skeleton = src.skeleton.clone();
+    node.bindMatrix.copy(src.bindMatrix);
+    node.skeleton.bones = bones;
+    node.bind(node.skeleton, node.bindMatrix);
+    node.frustumCulled = false;
+  });
+  return clone;
+}
+function charBytes(name) {
+  const bag = window.CHAR_B64;
+  if (!bag || !bag[name]) return null;
+  const b = atob(bag[name]);
+  const u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return u.buffer;
+}
+function charParse(loader, name) {
+  const inline = charBytes(name);
+  const data = inline ? Promise.resolve(inline) : fetch('assets/chars/' + name).then((r) => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); });
+  return data.then((buf) => new Promise((res, rej) => loader.parse(buf, '', res, rej)));
+}
+function charFit(scene) {
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(scene);
+  const h = Math.max(0.2, box.max.y - box.min.y);
+  return { fit: 1.75 / h, drop: -box.min.y * (1.75 / h), h: +h.toFixed(2), y0: +box.min.y.toFixed(2), y1: +box.max.y.toFixed(2) };
+}
+function charRgb(hex) { return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]; }
+function charCloth(src, shirt, pants) {
+  const key = (src.uuid || src.id) + ':' + shirt + ':' + pants;
+  if (CHARS.cloth[key]) return CHARS.cloth[key];
+  const img = src.image;
+  const c = document.createElement('canvas');
+  c.width = img.width || 512; c.height = img.height || 512;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, c.width, c.height);
+  const image = g.getImageData(0, 0, c.width, c.height);
+  const d = image.data;
+  const S = charRgb(shirt), P = charRgb(pants);
+  const faceW = c.width * 0.46, faceH = c.height * 0.42;
+  for (let y = 0; y < c.height; y++) {
+    const legs = y > c.height * 0.46;
+    for (let x = 0; x < c.width; x++) {
+      if (x < faceW && y < faceH) continue;
+      const i = (y * c.width + x) * 4;
+      const r = d[i], gc = d[i + 1], b = d[i + 2];
+      const dark = r < 96 && gc < 96 && b < 96;
+      const skin = r > 105 && r > gc + 8 && gc + 6 > b;
+      if (!dark && !skin) continue;
+      const col = legs || dark ? P : S;
+      const lum = (0.3 * r + 0.59 * gc + 0.11 * b) / 255;
+      const k = 0.62 + lum * 0.7;
+      d[i] = Math.min(255, col[0] * k);
+      d[i + 1] = Math.min(255, col[1] * k);
+      d[i + 2] = Math.min(255, col[2] * k);
+    }
+  }
+  g.putImageData(image, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  CHARS.cloth[key] = tex;
+  return tex;
+}
+function charToon(root, outfit) {
+  const shirt = outfit ? outfit[0] : 0xf6d34a, pants = outfit ? outfit[1] : 0x243056;
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const src = o.material;
+    const list = Array.isArray(src) ? src : [src];
+    const next = list.map((m) => {
+      const body = /superhero|male|female/i.test(m.name || '');
+      const map = body && m.map ? charCloth(m.map, shirt, pants) : (m.map || null);
+      const mat = new THREE.MeshToonMaterial({ map, color: 0xffffff, gradientMap: typeof toonGrad === 'function' ? toonGrad() : null });
+      mat.name = m.name || '';
+      mat.skinning = true;
+      return mat;
+    });
+    o.material = Array.isArray(src) ? next : next[0];
+    o.castShadow = false;
+    o.frustumCulled = false;
+  });
+}
+function makeActor(kind, outfit) {
+  const tpl = CHARS.tpl[kind] || CHARS.tpl.male;
+  const model = cloneSkinned(tpl.scene);
+  model.scale.setScalar(tpl.fit);
+  model.position.y = tpl.drop;
+  const root = new THREE.Group();
+  root.add(model);
+  charToon(model, outfit);
+  const mixer = new THREE.AnimationMixer(model);
+  const hand = model.getObjectByName('hand_r');
+  const actor = { root, model, mixer, hand, action: null, token: '', lock: '', fit: tpl.fit, kind };
+  root.userData.actor = actor;
+  return actor;
+}
+function actorPlay(a, name, token, once) {
+  if (!a || a.token === token) return;
+  const clip = CHARS.clips[name]; if (!clip) return;
+  const next = a.mixer.clipAction(clip);
+  next.enabled = true;
+  next.reset();
+  next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+  next.clampWhenFinished = !!once;
+  if (a.action && a.action !== next) a.action.fadeOut(0.12);
+  next.fadeIn(0.12).play();
+  a.action = next;
+  a.token = token;
+}
+function actorLoco(a, speed, air) {
+  a.lock = '';
+  if (air) actorPlay(a, 'Jump_Loop', 'air', false);
+  else if (speed > 4.2) actorPlay(a, 'Sprint_Loop', 'sprint', false);
+  else if (speed > 2.2) actorPlay(a, 'Jog_Fwd_Loop', 'jog', false);
+  else if (speed > 0.25) actorPlay(a, 'Walk_Loop', 'walk', false);
+  else actorPlay(a, 'Idle_Loop', 'idle', false);
+}
+function actorMelee(a) {
+  let name = '', token = '', once = false;
+  if (typeof MELEE === 'undefined') { a.lock = ''; return; }
+  if (MELEE.dodge > 0) { name = 'Roll'; token = 'dodge'; once = true; }
+  else if (MELEE.atk === 'weapon') { name = 'Sword_Attack'; token = 'w' + MELEE.swingId; once = true; }
+  else if (MELEE.atk === 'punch') { name = MELEE.fin ? 'Punch_Cross' : (MELEE.side ? 'Punch_Jab' : 'Punch_Cross'); token = 'p' + MELEE.swingId; once = true; }
+  else if (MELEE.block > 0) { name = 'Sword_Idle'; token = 'block'; once = false; }
+  else if (MELEE.react > 0) { name = 'Hit_Chest'; token = 'hurt'; once = true; }
+  if (!name) { a.lock = ''; return; }
+  a.lock = name;
+  actorPlay(a, name, token, once);
+}
+function dressGroup(g, kind, outfit) {
+  if (!g || g.userData.actor) return g.userData.actor;
+  for (const c of [...g.children]) c.visible = false;
+  const a = makeActor(kind, outfit);
+  g.add(a.root);
+  g.scale.setScalar(1);
+  g.userData.actor = a;
+  g.userData.hand = a.hand;
+  return a;
+}
+function pedActorSync(p, dt) {
+  const a = p.actor; if (!a) return;
+  a.root.visible = !!p.on;
+  if (!p.on) return;
+  const y = groundH(p.x, p.z) + (p.state === 'fall' ? (p.hop || 0) : 0);
+  a.root.position.set(p.x, y, p.z);
+  a.root.rotation.set(0, p.h + CHARS.yaw, 0);
+  let name = 'Walk_Loop', token = 'walk', once = false;
+  if (p.state === 'fall') { name = 'Death01'; token = 'fall' + (p.hitId || 0); once = true; }
+  else if (p.wind > 0) { name = 'Punch_Jab'; token = 'wind' + (p.hitId || 0); once = true; }
+  else if (p.flinch > 0.04) { name = 'Hit_Chest'; token = 'flinch' + (p.hitId || 0); once = true; }
+  else if (p.state === 'flee' || p.state === 'fight') { name = 'Jog_Fwd_Loop'; token = 'jog'; }
+  actorPlay(a, name, token, once);
+  a.mixer.update(p.freeze > 0 ? 0 : dt);
+}
+async function initChars() {
+  const loader = new GLTFLoader();
+  const male = await charParse(loader, 'male.glb');
+  const female = await charParse(loader, 'female.glb');
+  const anim = await charParse(loader, 'anims.glb');
+  for (const clip of anim.animations) {
+    clip.tracks = clip.tracks.filter((t) => t.name.indexOf('root.') !== 0 && t.name.indexOf('root/') !== 0);
+    CHARS.clips[clip.name] = clip;
+  }
+  CHARS.tpl.male = { scene: male.scene, ...charFit(male.scene) };
+  CHARS.tpl.female = { scene: female.scene, ...charFit(female.scene) };
+  if (player && player.mesh) dressGroup(player.mesh, 'male', [0xf6d34a, 0x243056]);
+  if (typeof POL !== 'undefined') for (const p of POL.foot) dressGroup(p.w, 'male', [0x1c3f8a, 0x12182e]);
+  if (typeof MIS !== 'undefined' && MIS.list) MIS.list.forEach((m, i) => { if (m.obj3 && m.obj3.w) dressGroup(m.obj3.w, i % 2 ? 'female' : 'male', [m.col || 0xf6c431, 0x2a211c]); });
+  if (typeof TR !== 'undefined') for (const p of TR.peds) {
+    const kind = p.i % 2 ? 'female' : 'male';
+    const a = makeActor(kind, CHAR_OUTFITS[p.i % CHAR_OUTFITS.length]);
+    a.root.visible = false;
+    scene.add(a.root);
+    p.actor = a;
+  }
+  CHARS.ready = true;
+  const sample = CHARS.clips.Punch_Jab && CHARS.clips.Punch_Jab.tracks[0] ? CHARS.clips.Punch_Jab.tracks[0].name : '';
+  console.log('NEW-CHARACTERS', CHARS.tpl.male.h, CHARS.tpl.female.h, 'track', sample, 'yaw', CHARS.yaw);
+}
+
 // Kenney Car Kit bodies (CC0, https://kenney.nl/assets/car-kit), baked by tools/bake_kit.py.
 // Wheels are the game's own. Vertex tag 1 is paint, tag 2 is a warm accent. Do not edit by hand.
 const KIT = {};
@@ -2691,6 +2902,7 @@ async function init() {
   scene.add(player.mesh);
   spawnAtRynek();
   spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); if (typeof initMelee === 'function') initMelee(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED MELEE-FIGHT
+  if (typeof initChars === 'function') { setLoad(0.9, 'Postacie…'); await initChars(); } // NEW-CHARACTERS
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -3025,18 +3237,18 @@ function updateCamera(dt) {
     // FIGHT-CAM: ta sama kamera z tyłu, bliżej i w trzech czwartych, bez trybu z pierwszej osoby.
     if (fight > 0.001) {
       fightSide = MELEE.camSide || 1;
-      dist = lerp(dist, G.camZoom ? 2.7 : 3.15, fight);
-      height = lerp(height, -0.4, fight);
-      if (MELEE.camHas) {
-        const k = fight * 0.62;
-        tx = lerp(player.x, MELEE.camTx, k); tz = lerp(player.z, MELEE.camTz, k);
-        ty = lerp(ty, player.y + 1.2, fight);
-      }
+        dist = lerp(dist, G.camZoom ? 3.1 : 4.05, fight);
+        height = lerp(height, -0.05, fight);
+        if (MELEE.camHas) {
+          const k = fight * 0.7;
+          tx = lerp(player.x, MELEE.camTx, k); tz = lerp(player.z, MELEE.camTz, k);
+          ty = lerp(ty, player.y + 1.35, fight);
+        }
     }
   }
   const cp = Math.cos(G.pitch), sp = Math.sin(G.pitch);
   let px = tx - Math.sin(G.yaw) * dist * cp, pz = tz - Math.cos(G.yaw) * dist * cp, py = ty + height - sp * dist;
-  if (fight > 0.001) { const s = 1.9 * fight * fightSide; px += Math.cos(G.yaw) * s; pz -= Math.sin(G.yaw) * s; }
+  if (fight > 0.001) { const s = 2.35 * fight * fightSide; px += Math.cos(G.yaw) * s; pz -= Math.sin(G.yaw) * s; }
   if (G.mode === 'car') py = ty + height - sp * dist * 0.5;
   // camPull: chase camera only (no first person). Pull in when a building sits between the lens and the player.
   const steps = 16; let lastOk = 1;
@@ -3054,7 +3266,7 @@ function updateCamera(dt) {
   camLook.set(tx, ty + (G.mode === 'car' ? 0.4 : 0.1), tz);
   camera.lookAt(camLook);
   if (G.shake > 0.001) { const k = G.shake * G.shake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; camera.position.z += (Math.random() - 0.5) * k; camera.rotation.z += (Math.random() - 0.5) * k * 0.06; G.shake = Math.max(0, G.shake - dt * 2.2); }
-  const fov = 65 + fight * 9 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+  const fov = 65 + fight * 8 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
 }
 function camBlocked(x, z, y) {
   if (insideBuildingH(x, z, y)) return true;
@@ -4242,6 +4454,11 @@ function updatePeds(dt) {
       if (p.t <= 0) pedRescue(p);
     } else pedStep(p, dt);
     if (p.state !== 'fall') { p.phase += dt * (run ? 7.2 : Math.max(p.v, 0.8)) * 2.5; swing = Math.sin(p.phase) * (run ? 0.85 : 0.62); }
+    if (p.actor) {
+      for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ);
+      if (typeof pedActorSync === 'function') pedActorSync(p, dt, run);
+      continue;
+    }
     const camD = Math.hypot(p.x - camP.x, p.z - camP.z);
     const far = camD > rng.far; const dress = !far && camD < rng.detail; const bones = dress && settings.quality !== 'low';
     const bob = p.state === 'fall' ? 0 : Math.abs(Math.sin(p.phase)) * (run ? 0.055 : 0.03);
@@ -8567,7 +8784,7 @@ function meleeConnect() {
     if (!p.on || p.state === 'fall' || p.hitId === MELEE.swingId) continue;
     const dx = p.x - player.x, dz = p.z - player.z;
     if (dx * fx + dz * fz < 0.05) continue;
-    if (Math.hypot(p.x - hx, p.z - hz) > 1.15) continue;
+    if (Math.hypot(p.x - hx, p.z - hz) > 1.45) continue;
     p.hitId = MELEE.swingId; meleeHitPed(p, spec.dmg * mul, fx, fz, !!MELEE.fin); hit++;
     meleeBurst(word, p.x, groundH(p.x, p.z) + (p.hop || 0) + 1.55, p.z, fx, fz);
   }
@@ -8607,7 +8824,7 @@ function meleeDust(x, z) {
 function meleeHurtPlayer(n, x, z) {
   if (G.cut || G.mode !== 'foot' || MELEE.dodge > 0) return;
   const hit = MELEE.block > 0 ? Math.max(1, n * 0.25) : n;
-  MELEE.hp = Math.max(0, MELEE.hp - hit); MELEE.hurtT = 0; MELEE.hitAge = 0;
+  MELEE.hp = Math.max(0, MELEE.hp - hit); MELEE.hurtT = 0; MELEE.hitAge = 0; MELEE.react = 0.45;
   if (MELEE.block <= 0) {
     const dx = player.x - x, dz = player.z - z, L = Math.hypot(dx, dz) || 1;
     player.x += dx / L * 0.35; player.z += dz / L * 0.35;
@@ -8658,8 +8875,24 @@ function meleeMix(rest, wind, hit, k, w0, a1) {
   if (k < a1) return wind + (hit - wind) * ((k - w0) / ((a1 - w0) || 1));
   return hit + (rest - hit) * ((k - a1) / ((1 - a1) || 1));
 }
+function meleeStrike() {
+  if (!MELEE.atk) return;
+  const k = Math.min(1, MELEE.atkT / (MELEE.dur || 0.4));
+  const w0 = MELEE.atk === 'weapon' ? 0.34 : 0.28;
+  const a1 = MELEE.atk === 'weapon' ? 0.52 : 0.46;
+  if (!MELEE.stepped && k >= w0 && k < a1) {
+    MELEE.stepped = 1;
+    const fx = Math.sin(player.h), fz = Math.cos(player.h);
+    const nx = player.x + fx * 0.42, nz = player.z + fz * 0.42;
+    collideCircle(nx, nz, 0.35, col, true);
+    if (!(typeof waterAt === 'function' && waterAt(col.x, col.z) === 'deep')) { player.x = col.x; player.z = col.z; }
+  }
+  if (!MELEE.hitDone && k >= a1 - 0.04) { MELEE.hitDone = 1; meleeConnect(); }
+}
 function meleePose() {
-  const u = player.mesh && player.mesh.userData; if (!u || !u.armR) return;
+  const u = player.mesh && player.mesh.userData; if (!u) return;
+  if (u.actor) { actorMelee(u.actor); meleeStrike(); return; }
+  if (!u.armR) return;
   u.body.rotation.x = 0; u.body.rotation.y = 0; u.body.rotation.z = 0;
   u.armL.rotation.z = 0; u.armR.rotation.z = 0; u.legL.rotation.z = 0; u.legR.rotation.z = 0;
   if (MELEE.block > 0 && !MELEE.atk) {
@@ -8695,14 +8928,7 @@ function meleePose() {
     u.armR.rotation.z = meleeMix(-0.4, 0.7, -1.45, k, w0, a1);
     u.body.rotation.y = meleeMix(0, -0.35, 0.85, k, w0, a1);
   }
-  if (!MELEE.stepped && k >= w0 && k < a1) {
-    MELEE.stepped = 1;
-    const fx = Math.sin(player.h), fz = Math.cos(player.h);
-    const nx = player.x + fx * 0.42, nz = player.z + fz * 0.42;
-    collideCircle(nx, nz, 0.35, col, true);
-    if (!(typeof waterAt === 'function' && waterAt(col.x, col.z) === 'deep')) { player.x = col.x; player.z = col.z; }
-  }
-  if (!MELEE.hitDone && k >= a1 - 0.04) { MELEE.hitDone = 1; meleeConnect(); }
+  meleeStrike();
 }
 function meleeCamSide() {
   const yaw = G.yaw, y = player.y + 1.15;
@@ -8750,6 +8976,7 @@ function updateMelee(dt) {
   if (MELEE.freeze > 0) MELEE.freeze = Math.max(0, MELEE.freeze - dt);
   const live = MELEE.freeze > 0 ? 0 : dt;
   if (MELEE.hitAge < 30) MELEE.hitAge += dt;
+  if (MELEE.react > 0) MELEE.react -= dt;
   MELEE.cdP = Math.max(0, MELEE.cdP - dt); MELEE.cdD = Math.max(0, MELEE.cdD - dt);
   MELEE.dodge = Math.max(0, MELEE.dodge - live);
   if (MELEE.atk) { MELEE.atkT += live; if (MELEE.atkT >= MELEE.dur) MELEE.atk = ''; }
@@ -8779,9 +9006,15 @@ function updateMelee(dt) {
   MELEE.reqPunch = MELEE.reqDodge = 0;
   const hand = MELEE.weapon ? MELEE.hand[MELEE.weapon] : null;
   for (const k in MELEE.hand) if (MELEE.hand[k] !== hand) { MELEE.hand[k].visible = false; if (MELEE.hand[k].parent) MELEE.hand[k].parent.remove(MELEE.hand[k]); }
-  if (hand && player.mesh && player.mesh.userData && player.mesh.userData.armR) {
-    const arm = player.mesh.userData.armR;
-    if (hand.parent !== arm) { if (hand.parent) hand.parent.remove(hand); arm.add(hand); hand.position.set(0.02, -0.58, 0.08); hand.rotation.set(0.15, 0, 0); hand.scale.setScalar(1); }
+  const grip = player.mesh && player.mesh.userData && (player.mesh.userData.hand || player.mesh.userData.armR);
+  if (hand && grip) {
+    if (hand.parent !== grip) {
+      if (hand.parent) hand.parent.remove(hand); grip.add(hand);
+      if (player.mesh.userData.hand) {
+        const fit = (player.mesh.userData.actor && player.mesh.userData.actor.fit) || 1;
+        hand.position.set(0, 0.1, 0); hand.rotation.set(0.15, 0, 0.2); hand.scale.setScalar(1 / fit);
+      } else { hand.position.set(0.02, -0.58, 0.08); hand.rotation.set(0.15, 0, 0); hand.scale.setScalar(1); }
+    }
     hand.visible = foot;
   }
   if (foot) meleePose();
