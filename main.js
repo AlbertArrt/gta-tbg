@@ -2629,8 +2629,8 @@ function actorMelee(a) {
   if (typeof MELEE === 'undefined') { a.lock = ''; return; }
   if (MELEE.dodge > 0) { name = 'Roll'; token = 'dodge'; once = true; }
   else if (MELEE.atk === 'weapon') { name = 'Sword_Attack'; token = 'w' + MELEE.swingId; once = true; }
-  else if (MELEE.atk === 'punch') { name = MELEE.fin ? 'Punch_Cross' : (MELEE.side ? 'Punch_Jab' : 'Punch_Cross'); token = 'p' + MELEE.swingId; once = true; }
-  else if (MELEE.block > 0) { name = 'Sword_Idle'; token = 'block'; once = false; }
+  else if (MELEE.atk === 'punch') { name = MELEE.fin && CHARS.clips.Melee_Hook ? 'Melee_Hook' : (MELEE.side ? 'Punch_Jab' : 'Punch_Cross'); token = 'p' + MELEE.swingId; once = true; }
+  else if (MELEE.block > 0) { name = CHARS.clips.Sword_Block ? 'Sword_Block' : 'Sword_Idle'; token = 'block'; once = false; }
   else if (MELEE.react > 0) { name = 'Hit_Chest'; token = 'hurt'; once = true; }
   if (!name) { a.lock = ''; return; }
   a.lock = name;
@@ -2654,7 +2654,10 @@ function pedActorSync(p, dt) {
   a.root.position.set(p.x, y, p.z);
   a.root.rotation.set(0, p.h + CHARS.yaw, 0);
   let name = 'Walk_Loop', token = 'walk', once = false;
-  if (p.state === 'fall') { name = 'Death01'; token = 'fall' + (p.hitId || 0); once = true; }
+  if (p.state === 'fall') {
+    if (p.t > 3.1 && CHARS.clips.LayToIdle) { name = 'LayToIdle'; token = 'up' + (p.hitId || 0); once = true; }
+    else { name = 'Death01'; token = 'fall' + (p.hitId || 0); once = true; }
+  }
   else if (p.wind > 0) { name = 'Punch_Jab'; token = 'wind' + (p.hitId || 0); once = true; }
   else if (p.flinch > 0.04) { name = 'Hit_Chest'; token = 'flinch' + (p.hitId || 0); once = true; }
   else if (p.state === 'flee' || p.state === 'fight') { name = 'Jog_Fwd_Loop'; token = 'jog'; }
@@ -2666,7 +2669,8 @@ async function initChars() {
   const male = await charParse(loader, 'male.glb');
   const female = await charParse(loader, 'female.glb');
   const anim = await charParse(loader, 'anims.glb');
-  for (const clip of anim.animations) {
+  const extra = await charParse(loader, 'extras.glb');
+  for (const clip of anim.animations.concat(extra.animations)) {
     clip.tracks = clip.tracks.filter((t) => t.name.indexOf('root.') !== 0 && t.name.indexOf('root/') !== 0);
     CHARS.clips[clip.name] = clip;
   }

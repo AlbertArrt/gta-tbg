@@ -64,7 +64,7 @@ def build_zip():
         "data/tarnobrzeg.json", "data/tarnobrzeg_dem.json",
         "fonts/fredoka-400.woff", "fonts/fredoka-600.woff", "fonts/fredoka-700.woff", "fonts/OFL-Fredoka.txt",
         "vendor/three.module.min.js", "vendor/GLTFLoader.js", "vendor/game-libs.js",
-        "assets/chars/male.glb", "assets/chars/female.glb", "assets/chars/anims.glb",
+        "assets/chars/male.glb", "assets/chars/female.glb", "assets/chars/anims.glb", "assets/chars/extras.glb",
         "assets/chars/CREDITS.txt", "assets/chars/LICENSE-quaternius.txt",
     ]
     dest = ROOT / "gta-tbg-web.zip"
