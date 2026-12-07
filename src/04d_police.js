@@ -68,18 +68,18 @@ function setStars(n, why) {
   POL.events.push({ t: performance.now(), stars: n, why: why || '' });
   starsHud();
 }
-const CRIMES = { ped: [1, 2.5, 'potrącenie pieszego'], ramPolice: [1, 6, 'taranowanie policji'], carjack: [1, 8, 'kradzież auta'], speed: [1, 15, 'przekroczenie prędkości'], shootout: [1, 1, ''] };
+const CRIMES = { ped: [1, 2.5, 'potrącenie pieszego'], brawl: [1, 2.5, 'bójka'], ramPolice: [1, 6, 'taranowanie policji'], carjack: [1, 8, 'kradzież auta'], speed: [1, 15, 'przekroczenie prędkości'], shootout: [1, 1, ''] };
 function crime(kind) {
   const c = CRIMES[kind]; if (!c) return; const now = performance.now() / 1000;
   if (WANT.cool[kind] && now - WANT.cool[kind] < c[1]) return; WANT.cool[kind] = now; WANT.crimes++;
-  if (kind === 'ped') WANT.peds = (WANT.peds || 0) + 1;
+  if (kind === 'ped' || kind === 'brawl') WANT.peds = (WANT.peds || 0) + 1;
   if (kind === 'ramPolice') WANT.rams = (WANT.rams || 0) + 1;
   let add = c[0];
-  if (kind === 'ped' && WANT.stars >= 2) add = 0;                              // every 3rd pedestrian (below)
+  if ((kind === 'ped' || kind === 'brawl') && WANT.stars >= 2) add = 0;                              // every 3rd pedestrian (below)
   if ((kind === 'carjack' || kind === 'speed') && WANT.stars >= 1) add = 0;    // only gets you noticed, no escalation
   if (kind === 'ramPolice' && WANT.stars >= 2 && WANT.rams % 2) add = 0;       // every 2nd ram at 2+ stars
   if (WANT.stars === 0 || add) setStars(Math.min(5, WANT.stars + Math.max(add, WANT.stars ? 0 : 1)), c[2]);
-  else if (kind === 'ped' && WANT.peds % 3 === 0) setStars(WANT.stars + 1, c[2]);
+  else if ((kind === 'ped' || kind === 'brawl') && WANT.peds % 3 === 0) setStars(WANT.stars + 1, c[2]);
 }
 function carHitEvent(other, v) {
   if (!other.police) return;

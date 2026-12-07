@@ -140,6 +140,7 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 /* banery: ZATRZYMANY / ROZBITY / MISJA */
 #banner{position:fixed;left:0;right:0;top:34%;text-align:center;z-index:40;pointer-events:none;font-size:clamp(40px,8vw,96px);font-weight:700;letter-spacing:2px;white-space:pre-line;line-height:1.05;-webkit-text-stroke:4px var(--ink);paint-order:stroke fill;text-shadow:0 7px 0 var(--ink);animation:bnin .45s cubic-bezier(.2,1.6,.4,1)}
 #banner.hidden{display:none}
+#banner.aside{top:6%;font-size:clamp(26px,5.5vw,56px)}
 #banner.busted{color:#5aa8ff}#banner.wasted{color:#ff4b3a}#banner.pass{color:var(--sun)}#banner.fail{color:#ff7a5a}#banner.go{color:#7dff7a}#banner.mstart{color:#fff;font-size:clamp(30px,5vw,60px)}
 @keyframes bnin{from{transform:scale(2.2);opacity:0}}
 /* dialogi kreskówkowe */

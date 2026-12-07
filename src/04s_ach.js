@@ -52,8 +52,14 @@ function checkAchievements() {
   if (typeof renderAch === 'function' && $('achBox') && !$('achBox').classList.contains('hidden')) renderAch();
     if (!quiet) {
     const names = fresh.map((d) => d.ic + ' ' + d.n).join(', ');
-    if (typeof G !== 'undefined' && G.started && !G.paused) banner('OSIĄGNIĘCIE\n' + names, 'pass', 2800);
-    else toast('🏆 Osiągnięcie: ' + names, 2800);
+    const show = () => {
+      if (typeof G !== 'undefined' && G.started && !G.paused) {
+        banner('OSIĄGNIĘCIE\n' + names, 'pass', 2400);
+        const b = $('banner'); if (b && typeof MELEE !== 'undefined' && (MELEE.atk || MELEE.comboT > 0)) b.classList.add('aside');
+      } else toast('🏆 Osiągnięcie: ' + names, 2400);
+    };
+    if (typeof MELEE !== 'undefined' && (MELEE.atk || MELEE.freeze > 0)) setTimeout(show, 700);
+    else show();
   }
 }
 function renderAch() {

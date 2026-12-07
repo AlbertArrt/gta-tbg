@@ -579,10 +579,13 @@ function updatePeds(dt) {
   const camP = camera.position;
   for (const p of TR.peds) {
     if (!p.on) continue;
+    if (p.freeze > 0) p.freeze -= dt;
+    if (p.flinch > 0) p.flinch -= dt;
     const d = Math.hypot(p.x - f.x, p.z - f.z);
     if (d > rng.despawn || (active > max + 3 && d > 80)) { p.on = false; active--; for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ); continue; }
     // hit by any moving car
-    if (p.state !== 'fall') for (const c of cars) {
+    if (p.freeze > 0) { /* stopklatka przy trafieniu */ }
+    else if (p.state !== 'fall') for (const c of cars) {
       if (!c.g.visible || Math.abs(c.x - p.x) > 4 || Math.abs(c.z - p.z) > 4) continue;
       for (const [cx, cz] of c.circles()) {
         const dx = p.x - cx, dz = p.z - cz, dd = Math.hypot(dx, dz);
@@ -596,17 +599,33 @@ function updatePeds(dt) {
     }
     let pitch = 0, swing = 0, run = false;
     if (p.state === 'fall') {
-      p.t += dt; const k = Math.max(0, 1 - p.t * 2.2); p.x += p.fvx * dt * k; p.z += p.fvz * dt * k; p.h = p.fh;
-      const upAt = p.melee ? 4.4 : 2.8;
+      if (!(p.freeze > 0)) p.t += dt;
+      const upAt = p.melee ? 4.6 : 2.8;
       const rise = upAt - 0.45;
-      pitch = p.t < rise ? -Math.min(1, p.t * 4) * 1.45 : -1.45 * Math.max(0, 1 - (p.t - rise) * 2.5);
+      if (p.melee) {
+        if (!(p.freeze > 0)) {
+        const slide = Math.max(0, 1 - p.t * 0.55);
+        p.x += (p.fvx || 0) * dt * slide; p.z += (p.fvz || 0) * dt * slide; p.h = p.fh || p.h;
+        p.vy = (p.vy == null ? 0 : p.vy) - 16 * dt; p.hop = (p.hop || 0) + p.vy * dt; p.spin = (p.spin || 0) + dt * 5;
+        if (p.hop <= 0) {
+          p.hop = 0;
+          if (p.vy < -1) { p.vy = -p.vy * 0.32; if (!p.dust && typeof meleeDust === 'function') { p.dust = 1; meleeDust(p.x, p.z); } }
+          else p.vy = 0;
+        }
+        pitch = -Math.min(1.25, 0.2 + p.t * 2.2);
+        }
+      } else {
+        const k = Math.max(0, 1 - p.t * 2.2); p.x += p.fvx * dt * k; p.z += p.fvz * dt * k; p.h = p.fh;
+        pitch = p.t < rise ? -Math.min(1, p.t * 4) * 1.45 : -1.45 * Math.max(0, 1 - (p.t - rise) * 2.5);
+      }
       if (p.t > upAt) {
         const back = p.role === 'tough' && p.hp > 0 && Math.hypot(p.x - f.x, p.z - f.z) < 10;
         p.melee = 0;
         if (back) { p.state = 'fight'; p.t = 0.4; }
         else { p.state = 'flee'; p.t = 2.2; p.fx = f.x; p.fz = f.z; }
       }
-    } else if (p.state === 'fight' && typeof meleePedFight === 'function') { meleePedFight(p, dt, f); run = true; }
+    } else if (p.freeze > 0) { /* stopklatka */ }
+    else if (p.state === 'fight' && typeof meleePedFight === 'function') { meleePedFight(p, dt, f); run = true; }
     else if (p.state === 'flee') {
       p.t -= dt; const ax = p.x - p.fx, az = p.z - p.fz, L = Math.hypot(ax, az) || 1; p.h = Math.atan2(ax / L, az / L);
       const nx = p.x + ax / L * 3.2 * dt, nz = p.z + az / L * 3.2 * dt; collideCircle(nx, nz, 0.35, col, true); p.x = col.x; p.z = col.z; run = true;
@@ -616,8 +635,9 @@ function updatePeds(dt) {
     const camD = Math.hypot(p.x - camP.x, p.z - camP.z);
     const far = camD > rng.far; const dress = !far && camD < rng.detail; const bones = dress && settings.quality !== 'low';
     const bob = p.state === 'fall' ? 0 : Math.abs(Math.sin(p.phase)) * (run ? 0.055 : 0.03);
-    pe.set(pitch + (p.state === 'fall' ? 0 : run ? 0.12 : 0.04), p.h, 0, 'YXZ'); pq.setFromEuler(pe);
-    pv3.set(p.x, groundH(p.x, p.z) + bob, p.z); ps3.setScalar(PED_SCALE); pm4.compose(pv3, pq, ps3);
+    const flinch = p.flinch > 0 ? -0.45 * Math.min(1, p.flinch / 0.22) : 0;
+    pe.set(pitch + flinch + (p.state === 'fall' ? 0 : run ? 0.12 : 0.04), p.h, p.melee && p.state === 'fall' ? Math.sin(p.spin || 0) * 0.55 : 0, 'YXZ'); pq.setFromEuler(pe);
+    pv3.set(p.x, groundH(p.x, p.z) + bob + (p.state === 'fall' ? (p.hop || 0) : 0), p.z); ps3.setScalar(PED_SCALE); pm4.compose(pv3, pq, ps3);
     const b = p.i * PED_N; const look = PED_LOOKS[p.look] || PED_LOOKS[0]; const fit = PED_FITS[p.fit] || PED_FITS[0];
     pedPut(b, pm4, 0, 1.22, 0, 0.5, 0.62, 0.28);
     pedPut(b + 1, pm4, 0, 1.68, 0, far ? 0.34 : 0.3, far ? 0.34 : 0.32, far ? 0.34 : 0.3);
@@ -626,8 +646,9 @@ function updatePeds(dt) {
     } else {
       const hair = look.hair; pedPut(b + 2, pm4, hair[3], hair[4], hair[5], hair[0], hair[1], hair[2]);
       const arm = swing * 0.8, hipY = 0.9, shY = 1.5;
-      pedLimb(b + 3, pm4, -0.4, shY, 0, -arm, -0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
-      pedLimb(b + 4, pm4, 0.4, shY, 0, arm, 0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
+      const punch = typeof meleePedPose === 'function' ? meleePedPose(p) : 0;
+      pedLimb(b + 3, pm4, -0.4, shY, 0, punch ? -0.2 : -arm, -0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
+      pedLimb(b + 4, pm4, 0.4, shY, 0, punch || arm, 0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
       const thigh = 0.42, shin = 0.34;
       if (bones) {
         pedLimb(b + 5, pm4, -0.13, hipY, 0, swing, -0.13, hipY - thigh / 2, 0, 0.18, thigh, 0.18);

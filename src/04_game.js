@@ -178,6 +178,7 @@ function inputAxes() {
   return { f, s };
 }
 function updateFoot(dt) {
+  if (typeof MELEE !== 'undefined' && MELEE.freeze > 0) { player.speed = 0; player.mesh.position.set(player.x, player.y, player.z); player.mesh.rotation.y = player.h; return; }
   const { f, s } = inputAxes();
   const run = G.keys.has('ShiftLeft') || G.keys.has('ShiftRight') || G.touch.run;
   const spd = run ? 8.5 : 4.2;

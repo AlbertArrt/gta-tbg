@@ -1,4 +1,5 @@
 // MELEE-FIGHT
+// MELEE-FEEL: zamach, trafienie i powrót, stopklatka przy ciosie, odrzut ofiary.
 // Pięści i broń biała na piechotę. Własne bryły, efekty i dźwięki.
 // Bez broni palnej. Pula sprite'ów, wspólne materiały, bez alokacji na klatkę.
 const MELEE_KINDS = {
@@ -12,9 +13,10 @@ const MELEE_SPOTS = [
   ['bat', -70, -60], ['bar', -690, 640], ['plank', 500, 190],
 ];
 const MELEE = {
-  hp: 100, combo: 0, comboT: 0, swing: 0, kind: '', weapon: '', slot: -1,
+  hp: 100, combo: 0, comboT: 0, atk: '', atkT: 0, dur: 0.42, side: 0, fin: 0, hitDone: 0, stepped: 0,
+  kind: '', weapon: '', slot: -1, freeze: 0,
   cdP: 0, cdK: 0, cdD: 0, dodge: 0, block: 0, hurtT: 0, swingId: 0,
-  reqPunch: 0, reqKick: 0, reqDodge: 0, holdBlock: 0, buf: null,
+  reqPunch: 0, reqKick: 0, reqDodge: 0, holdBlock: 0, bufW: null, bufT: null, bufC: null,
 };
 const MELEE_FIST = { dmg: 8, reach: 1.2, cd: 0.34 };
 const MELEE_KICK = { dmg: 12, reach: 1.4, cd: 0.52 };
@@ -69,7 +71,7 @@ function initMelee() {
   MELEE.pow = [];
   for (let i = 0; i < 6; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: MELEE.powMap, transparent: true, depthWrite: false }));
-    s.visible = false; s.scale.set(1.6, 0.8, 1); scene.add(s); MELEE.pow.push({ s, t: 1, life: 0.7 });
+    s.visible = false; s.scale.set(0.85, 0.42, 1); scene.add(s); MELEE.pow.push({ s, t: 1, life: 0.36 });
   }
   MELEE.stars = [];
   for (let i = 0; i < 8; i++) {
@@ -103,7 +105,7 @@ function meleeDrop(quiet) {
   if (!MELEE.weapon) return;
   const d = MELEE.slot >= 0 ? MELEE.drops[MELEE.slot] : null;
   if (d) { d.on = true; d.x = player.x; d.z = player.z; d.y = groundH(player.x, player.z); d.mesh.visible = true; d.mesh.position.set(d.x, d.y, d.z); }
-  if (MELEE.hand[MELEE.weapon]) MELEE.hand[MELEE.weapon].visible = false;
+  if (MELEE.hand[MELEE.weapon]) { const h = MELEE.hand[MELEE.weapon]; h.visible = false; if (h.parent) h.parent.remove(h); scene.add(h); }
   MELEE.weapon = ''; MELEE.slot = -1;
   if (!quiet) toast('Rzuciłeś broń.', 900);
 }
@@ -118,57 +120,109 @@ function meleeAction() {
   return false;
 }
 function meleeStow() { if (typeof MELEE !== 'undefined' && MELEE.weapon) meleeDrop(true); }
-function meleeSfx(hard) {
-  const ac = typeof audioCtx === 'function' ? audioCtx() : null; if (!ac) return;
-  if (!MELEE.buf || MELEE.buf.sampleRate !== ac.sampleRate) {
-    const n = Math.floor(ac.sampleRate * 0.09); const b = ac.createBuffer(1, n, ac.sampleRate); const d = b.getChannelData(0);
-    for (let i = 0; i < n; i++) { const k = 1 - i / n; d[i] = Math.sin(i * (hard ? 0.08 : 0.18)) * k * k; }
-    MELEE.buf = b;
-  }
+function meleeBuf(key, dur, fill) {
+  const ac = typeof audioCtx === 'function' ? audioCtx() : null; if (!ac) return null;
+  if (MELEE[key] && MELEE[key].sampleRate === ac.sampleRate) return MELEE[key];
+  const n = Math.floor(ac.sampleRate * dur); const b = ac.createBuffer(1, n, ac.sampleRate); const d = b.getChannelData(0);
+  fill(d, n, ac.sampleRate); MELEE[key] = b; return b;
+}
+function meleePlay(buf, vol) {
+  const ac = typeof audioCtx === 'function' ? audioCtx() : null; if (!ac || !buf) return;
   const src = ac.createBufferSource(), g = ac.createGain();
-  g.gain.value = (hard ? 0.22 : 0.14) * (typeof sfxVol === 'function' ? sfxVol() : 0.7);
-  src.buffer = MELEE.buf; src.connect(g); g.connect(ac.destination); src.start();
+  g.gain.value = vol * (typeof sfxVol === 'function' ? sfxVol() : 0.7);
+  src.buffer = buf; src.connect(g); g.connect(ac.destination); src.start();
 }
-function meleeBurst(word, x, y, z) {
+function meleeWhoosh() {
+  meleePlay(meleeBuf('bufW', 0.12, (d, n) => { for (let i = 0; i < n; i++) { const k = i / n; d[i] = (Math.random() * 2 - 1) * Math.sin(k * Math.PI) * (0.3 + k); } }), 0.16);
+}
+function meleeThump(weapon) {
+  meleePlay(meleeBuf(weapon ? 'bufC' : 'bufT', 0.14, (d, n, rate) => {
+    const f = weapon ? 180 : 90;
+    for (let i = 0; i < n; i++) { const k = 1 - i / n; d[i] = Math.sin(i / rate * f * Math.PI * 2) * k * k + (Math.random() * 2 - 1) * k * 0.25; }
+  }), weapon ? 0.34 : 0.28);
+}
+function meleeBurst(word, x, y, z, hx, hz) {
   const p = MELEE.pow.find((q) => q.t >= q.life); if (!p) return;
+  const rx = hz, rz = -hx;
   p.t = 0; p.s.material.map = word === 'BAM' ? MELEE.bamMap : MELEE.powMap; p.s.material.opacity = 1;
-  p.s.position.set(x, y, z); p.s.visible = true; p.x = x; p.y = y; p.z = z;
+  p.x = x + rx * 0.55; p.y = y + 0.35; p.z = z + rz * 0.55; p.s.position.set(p.x, p.y, p.z); p.s.visible = true;
 }
-function meleeSwing(kind) {
-  const spec = kind === 'kick' ? MELEE_KICK : (MELEE.weapon ? MELEE_KINDS[MELEE.weapon] : MELEE_FIST);
-  if (kind === 'kick' ? MELEE.cdK > 0 : MELEE.cdP > 0) return;
-  if (kind === 'kick') MELEE.cdK = spec.cd; else MELEE.cdP = spec.cd;
-  MELEE.swing = 0.28; MELEE.kind = kind; MELEE.swingId++;
+function meleeAim() {
+  if (typeof TR === 'undefined') return;
   const fx = Math.sin(player.h), fz = Math.cos(player.h);
-  const hx = player.x + fx * spec.reach * 0.7, hz = player.z + fz * spec.reach * 0.7;
-  let hit = 0, word = MELEE.combo >= 2 || kind === 'kick' || MELEE.weapon ? 'BAM' : 'POW';
-  const mul = 1 + Math.min(2, MELEE.combo) * 0.2;
+  let best = null, bd = 2.35;
+  for (const p of TR.peds) {
+    if (!p.on || p.state === 'fall') continue;
+    const dx = p.x - player.x, dz = p.z - player.z, dist = Math.hypot(dx, dz);
+    if (dist < 0.2 || dist > bd) continue;
+    if ((dx * fx + dz * fz) / dist < 0.15) continue;
+    bd = dist; best = p;
+  }
+  if (!best) return;
+  const want = Math.atan2(best.x - player.x, best.z - player.z);
+  let dh = want - player.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+  player.h += dh * 0.72; G.yaw = player.h;
+}
+function meleeBegin(kind) {
+  const spec = kind === 'kick' ? MELEE_KICK : (MELEE.weapon ? MELEE_KINDS[MELEE.weapon] : MELEE_FIST);
+  if (MELEE.atk) return;
+  if (kind === 'kick' ? MELEE.cdK > 0 : MELEE.cdP > 0) return;
+  if (kind === 'kick') MELEE.cdK = spec.cd; else MELEE.cdP = MELEE.weapon ? spec.cd : MELEE_FIST.cd;
+  MELEE.fin = MELEE.combo >= 2 ? 1 : 0;
+  MELEE.atk = MELEE.weapon && kind !== 'kick' ? 'weapon' : kind;
+  MELEE.kind = kind; MELEE.atkT = 0; MELEE.hitDone = 0; MELEE.stepped = 0; MELEE.swingId++;
+  MELEE.dur = MELEE.atk === 'weapon' ? 0.58 : kind === 'kick' ? 0.5 : 0.4;
+  MELEE.side = MELEE.side ? 0 : 1;
+  meleeAim(); meleeWhoosh();
+}
+function meleeConnect() {
+  const kind = MELEE.kind;
+  const spec = kind === 'kick' ? MELEE_KICK : (MELEE.weapon ? MELEE_KINDS[MELEE.weapon] : MELEE_FIST);
+  const fx = Math.sin(player.h), fz = Math.cos(player.h);
+  const hx = player.x + fx * spec.reach * 0.72, hz = player.z + fz * spec.reach * 0.72;
+  let hit = 0;
+  const mul = 1 + Math.min(2, MELEE.combo) * 0.22;
+  const word = MELEE.fin || kind === 'kick' || MELEE.weapon ? 'BAM' : 'POW';
   if (typeof TR !== 'undefined') for (const p of TR.peds) {
     if (!p.on || p.state === 'fall' || p.hitId === MELEE.swingId) continue;
     const dx = p.x - player.x, dz = p.z - player.z;
-    if (dx * fx + dz * fz < 0.15) continue;
-    if (Math.hypot(p.x - hx, p.z - hz) > 0.95) continue;
-    p.hitId = MELEE.swingId; meleeHitPed(p, spec.dmg * mul, fx, fz); hit++;
+    if (dx * fx + dz * fz < 0.05) continue;
+    if (Math.hypot(p.x - hx, p.z - hz) > 1.15) continue;
+    p.hitId = MELEE.swingId; meleeHitPed(p, spec.dmg * mul, fx, fz, !!MELEE.fin); hit++;
+    meleeBurst(word, p.x, groundH(p.x, p.z) + (p.hop || 0) + 1.55, p.z, fx, fz);
   }
   if (hit) {
-    MELEE.combo = Math.min(3, MELEE.combo + 1); MELEE.comboT = 1.15;
+    MELEE.combo = Math.min(3, MELEE.combo + 1); MELEE.comboT = 1.2;
+    MELEE.freeze = MELEE.fin ? 0.08 : 0.055;
     if (!SAVE.stats) SAVE.stats = {}; SAVE.stats.meleeHits = (SAVE.stats.meleeHits | 0) + 1;
     if (typeof checkAchievements === 'function') checkAchievements();
-    meleeBurst(word, hx, player.y + 1.45, hz); meleeSfx(kind !== 'punch' || !!MELEE.weapon); G.shake = Math.min(0.45, (G.shake || 0) + 0.18);
-  } else meleeSfx(false);
+    meleeThump(!!MELEE.weapon); G.shake = Math.min(0.7, (G.shake || 0) + (MELEE.fin ? 0.42 : 0.22));
+  }
 }
-function meleeHitPed(p, dmg, fx, fz) {
+function meleeHitPed(p, dmg, fx, fz, fin) {
   if (p.hp == null) p.hp = 40;
   if (!p.role) p.role = p.i % 5 === 0 ? 'tough' : 'calm';
   p.hp -= dmg;
-  p.fvx = fx * (1.6 + dmg * 0.06); p.fvz = fz * (1.6 + dmg * 0.06); p.fh = Math.atan2(fx, fz);
   const down = p.hp <= 0 || dmg >= 12;
+  p.fh = Math.atan2(fx, fz);
+  p.fvx = fx * (down ? 5.2 : 1.4); p.fvz = fz * (down ? 5.2 : 1.4);
+  p.x += fx * (down ? 0.7 : 0.15); p.z += fz * (down ? 0.7 : 0.15);
+  p.freeze = fin ? 0.08 : 0.05;
   if (down) {
-    p.state = 'fall'; p.t = 0; p.melee = 1;
+    p.state = 'fall'; p.t = 0; p.melee = 1; p.hop = 0.05; p.vy = fin ? 4.2 : 3.1; p.spin = 0; p.dust = 0;
     if (p.hp <= 0 && !p.counted) { p.counted = 1; if (!SAVE.stats) SAVE.stats = {}; SAVE.stats.meleeDown = (SAVE.stats.meleeDown | 0) + 1; if (typeof checkAchievements === 'function') checkAchievements(); }
-  } else if (p.role === 'tough') { p.state = 'fight'; p.t = 0.45; }
-  else { p.state = 'flee'; p.t = 3.2; p.fx = player.x; p.fz = player.z; }
-  if (!p.crimeAt || performance.now() - p.crimeAt > 2600) { p.crimeAt = performance.now(); if (typeof crime === 'function') crime('ped'); }
+  } else {
+    p.flinch = 0.22;
+    if (p.role === 'tough') { p.state = 'fight'; p.t = 0.35; }
+    else { p.state = 'flee'; p.t = 3.2; p.fx = player.x; p.fz = player.z; }
+  }
+  if (!p.crimeAt || performance.now() - p.crimeAt > 2600) { p.crimeAt = performance.now(); if (typeof crime === 'function') crime('brawl'); }
+}
+function meleeDust(x, z) {
+  if (typeof emitPart !== 'function' || typeof DRV === 'undefined' || !DRV.smoke) return;
+  const y = groundH(x, z) + 0.15;
+  emitPart(DRV.smoke, x, y, z, 0.6, 0.8, 0.2, 0.35, 0.25, 0.7, '#d9d0c4', 0.7, 0, 2);
+  emitPart(DRV.smoke, x, y, z, -0.5, 0.6, -0.3, 0.35, 0.2, 0.6, '#efe8dc', 0.65, 0, 2);
 }
 function meleeHurtPlayer(n, x, z) {
   if (G.cut || G.mode !== 'foot' || MELEE.dodge > 0) return;
@@ -179,12 +233,12 @@ function meleeHurtPlayer(n, x, z) {
     player.x += dx / L * 0.35; player.z += dz / L * 0.35;
     meleeBurst('POW', player.x, player.y + 1.5, player.z); G.shake = Math.min(0.4, (G.shake || 0) + 0.12);
   }
-  meleeSfx(false); if (typeof hpHud === 'function') hpHud();
+  meleeThump(false); if (typeof hpHud === 'function') hpHud();
   if (MELEE.hp <= 0) meleeKo();
 }
 function meleeKo() {
   if (G.cut) return; MELEE.hp = 100;
-  banner('NOKAUT!', 'wasted', 2800); meleeSfx(true);
+  banner('NOKAUT!', 'wasted', 2800); meleeThump(true);
   const fee = Math.min(SAVE.money, 40);
   G.cut = { t: 1.8, fn: () => {
     meleeDrop(true); if (typeof setStars === 'function') setStars(0);
@@ -194,13 +248,89 @@ function meleeKo() {
     if (typeof hpHud === 'function') hpHud();
   } };
 }
+function meleePedPose(p) {
+  if (!(p.wind > 0)) return 0;
+  const u = 1 - p.wind / (p.wind0 || 0.5);
+  if (u < 0.5) return 0.95 * (u / 0.5);
+  if (u < 0.72) return 0.95 - ((u - 0.5) / 0.22) * 2.7;
+  return -1.75 * Math.max(0, 1 - (u - 0.72) / 0.28);
+}
 function meleePedFight(p, dt, f) {
+  if (p.freeze > 0) return;
   const dx = f.x - p.x, dz = f.z - p.z, L = Math.hypot(dx, dz) || 1;
-  p.h = Math.atan2(dx, dz); p.t -= dt;
-  if (L > 1.35) {
-    const nx = p.x + dx / L * 2.3 * dt, nz = p.z + dz / L * 2.3 * dt;
+  p.h = Math.atan2(dx, dz);
+  if (p.wind > 0) {
+    p.wind -= dt;
+    const u = 1 - p.wind / (p.wind0 || 0.5);
+    if (!p.swung && u >= 0.62) { p.swung = 1; if (L < 1.65 && G.mode === 'foot') meleeHurtPlayer(7, p.x, p.z); }
+    if (p.wind <= 0) { p.wind = 0; p.swung = 0; p.t = 0.65; }
+    return;
+  }
+  p.t -= dt;
+  if (L > 1.4) {
+    const nx = p.x + dx / L * 2.1 * dt, nz = p.z + dz / L * 2.1 * dt;
     collideCircle(nx, nz, 0.35, col, true); p.x = col.x; p.z = col.z;
-  } else if (p.t <= 0 && G.mode === 'foot') { p.t = 0.95; meleeHurtPlayer(7, p.x, p.z); }
+  } else if (p.t <= 0 && G.mode === 'foot') { p.wind0 = 0.5; p.wind = 0.5; p.swung = 0; p.t = 0.4; }
+}
+function meleeMix(rest, wind, hit, k, w0, a1) {
+  if (k < w0) return rest + (wind - rest) * (k / (w0 || 1));
+  if (k < a1) return wind + (hit - wind) * ((k - w0) / ((a1 - w0) || 1));
+  return hit + (rest - hit) * ((k - a1) / ((1 - a1) || 1));
+}
+function meleePose() {
+  const u = player.mesh && player.mesh.userData; if (!u || !u.armR) return;
+  u.body.rotation.x = 0; u.body.rotation.y = 0; u.body.rotation.z = 0;
+  u.armL.rotation.z = 0; u.armR.rotation.z = 0; u.legL.rotation.z = 0; u.legR.rotation.z = 0;
+  if (MELEE.block > 0 && !MELEE.atk) {
+    u.armL.rotation.x = u.armR.rotation.x = -2.15; u.armL.rotation.z = 0.45; u.armR.rotation.z = -0.45; return;
+  }
+  if (MELEE.dodge > 0 && !MELEE.atk) {
+    const s = Math.sin((0.32 - MELEE.dodge) / 0.32 * Math.PI);
+    u.body.rotation.z = s * 0.75; u.body.rotation.x = s * 0.35; return;
+  }
+  if (!MELEE.atk) {
+    if (MELEE.weapon) { u.armR.rotation.x = -1.05; u.armR.rotation.z = -0.45; }
+    return;
+  }
+  const k = Math.min(1, MELEE.atkT / (MELEE.dur || 0.4));
+  const w0 = MELEE.atk === 'weapon' ? 0.34 : MELEE.atk === 'kick' ? 0.32 : 0.28;
+  const a1 = MELEE.atk === 'weapon' ? 0.52 : MELEE.atk === 'kick' ? 0.5 : 0.46;
+  const side = MELEE.side ? -1 : 1;
+  const arm = side > 0 ? u.armR : u.armL;
+  const other = side > 0 ? u.armL : u.armR;
+  if (MELEE.atk === 'punch') {
+    if (MELEE.fin) {
+      arm.rotation.x = meleeMix(0.15, 0.7, -2.45, k, w0, a1);
+      arm.rotation.z = side * meleeMix(0, 0.2, 0.55, k, w0, a1);
+      u.body.rotation.x = meleeMix(0, 0.28, -0.4, k, w0, a1);
+    } else {
+      arm.rotation.x = meleeMix(0, 0.85, -2.15, k, w0, a1);
+      arm.rotation.z = side * meleeMix(0, 0.2, 0.85, k, w0, a1);
+      u.body.rotation.y = side * meleeMix(0, -0.45, 0.7, k, w0, a1);
+    }
+    other.rotation.x = meleeMix(0, -0.3, -0.2, k, w0, a1);
+  } else if (MELEE.atk === 'kick') {
+    u.body.rotation.x = meleeMix(0, 0.4, 0.05, k, w0, a1);
+    if (MELEE.fin) {
+      u.body.rotation.y = meleeMix(0, -0.55, 1.05, k, w0, a1);
+      u.legR.rotation.x = meleeMix(0, 0.3, 1.45, k, w0, a1);
+      u.legR.rotation.z = meleeMix(0, 0.2, 1.15, k, w0, a1);
+    } else {
+      u.legR.rotation.x = meleeMix(0, -0.35, 1.6, k, w0, a1);
+    }
+  } else {
+    u.armR.rotation.x = meleeMix(-1, -2.55, -0.25, k, w0, a1);
+    u.armR.rotation.z = meleeMix(-0.4, 0.7, -1.45, k, w0, a1);
+    u.body.rotation.y = meleeMix(0, -0.35, 0.85, k, w0, a1);
+  }
+  if (!MELEE.stepped && k >= w0 && k < a1) {
+    MELEE.stepped = 1;
+    const fx = Math.sin(player.h), fz = Math.cos(player.h);
+    const nx = player.x + fx * 0.42, nz = player.z + fz * 0.42;
+    collideCircle(nx, nz, 0.35, col, true);
+    if (!(typeof waterAt === 'function' && waterAt(col.x, col.z) === 'deep')) { player.x = col.x; player.z = col.z; }
+  }
+  if (!MELEE.hitDone && k >= a1 - 0.04) { MELEE.hitDone = 1; meleeConnect(); }
 }
 function meleeHint() {
   if (G.mode !== 'foot') return '';
@@ -209,8 +339,11 @@ function meleeHint() {
 }
 function updateMelee(dt) {
   if (!MELEE.drops) return;
+  if (MELEE.freeze > 0) MELEE.freeze = Math.max(0, MELEE.freeze - dt);
+  const live = MELEE.freeze > 0 ? 0 : dt;
   MELEE.cdP = Math.max(0, MELEE.cdP - dt); MELEE.cdK = Math.max(0, MELEE.cdK - dt); MELEE.cdD = Math.max(0, MELEE.cdD - dt);
-  MELEE.dodge = Math.max(0, MELEE.dodge - dt); MELEE.swing = Math.max(0, MELEE.swing - dt);
+  MELEE.dodge = Math.max(0, MELEE.dodge - live);
+  if (MELEE.atk) { MELEE.atkT += live; if (MELEE.atkT >= MELEE.dur) MELEE.atk = ''; }
   if (MELEE.comboT > 0) { MELEE.comboT -= dt; if (MELEE.comboT <= 0) MELEE.combo = 0; }
   const foot = G.mode === 'foot' && !G.cut && player.onGround;
   const hold = !!(G.touch.unik || G.keys.has('KeyN') || MELEE.holdBlock);
@@ -222,7 +355,7 @@ function updateMelee(dt) {
     const punch = MELEE.reqPunch || G.keys.has('KeyV');
     const kick = MELEE.reqKick || G.keys.has('KeyB');
     const dodge = MELEE.reqDodge;
-    if (dodge && MELEE.cdD <= 0 && MELEE.swing <= 0) {
+    if (dodge && MELEE.cdD <= 0 && !MELEE.atk) {
       MELEE.cdD = 0.85; MELEE.dodge = 0.28;
       const { f, s } = inputAxes();
       let mx = -Math.sin(player.h), mz = -Math.cos(player.h);
@@ -233,24 +366,18 @@ function updateMelee(dt) {
       const nx = player.x + mx * 1.6, nz = player.z + mz * 1.6;
       collideCircle(nx, nz, 0.35, col, true);
       if (!(typeof waterAt === 'function' && waterAt(col.x, col.z) === 'deep')) { player.x = col.x; player.z = col.z; }
-    } else if (kick && MELEE.block <= 0) meleeSwing('kick');
-    else if (punch && MELEE.block <= 0) meleeSwing('punch');
+    } else if (kick && MELEE.block <= 0) meleeBegin('kick');
+    else if (punch && MELEE.block <= 0) meleeBegin('punch');
   }
   MELEE.reqPunch = MELEE.reqKick = MELEE.reqDodge = 0;
   const hand = MELEE.weapon ? MELEE.hand[MELEE.weapon] : null;
-  for (const k in MELEE.hand) if (MELEE.hand[k] !== hand) MELEE.hand[k].visible = false;
-  if (hand) {
+  for (const k in MELEE.hand) if (MELEE.hand[k] !== hand) { MELEE.hand[k].visible = false; if (MELEE.hand[k].parent) MELEE.hand[k].parent.remove(MELEE.hand[k]); }
+  if (hand && player.mesh && player.mesh.userData && player.mesh.userData.armR) {
+    const arm = player.mesh.userData.armR;
+    if (hand.parent !== arm) { if (hand.parent) hand.parent.remove(hand); arm.add(hand); hand.position.set(0.02, -0.58, 0.08); hand.rotation.set(0.15, 0, 0); hand.scale.setScalar(1); }
     hand.visible = foot;
-    const fx = Math.sin(player.h), fz = Math.cos(player.h), rx = Math.cos(player.h), rz = -Math.sin(player.h);
-    hand.position.set(player.x + rx * 0.38 + fx * 0.25, player.y + 0.85, player.z + rz * 0.38 + fz * 0.25);
-    hand.rotation.set(MELEE.swing > 0 ? -1.1 : -0.35, player.h, 0.4);
   }
-  if (foot && player.mesh && player.mesh.userData) {
-    const u = player.mesh.userData;
-    if (MELEE.block > 0) { u.armL.rotation.x = u.armR.rotation.x = -1.55; }
-    else if (MELEE.swing > 0 && MELEE.kind === 'kick') u.legR.rotation.x = 1.15;
-    else if (MELEE.swing > 0) u.armR.rotation.x = -1.7;
-  }
+  if (foot) meleePose();
   const bob = Math.sin(performance.now() * 0.003);
   for (const d of MELEE.drops) if (d.on) d.mesh.position.y = d.y + 0.15 + bob * 0.06;
   for (const p of MELEE.pow) {
@@ -261,7 +388,7 @@ function updateMelee(dt) {
   if (typeof TR !== 'undefined') for (const ped of TR.peds) {
     if (!ped.on || ped.state !== 'fall' || !ped.melee || si >= MELEE.stars.length) continue;
     const st = MELEE.stars[si++]; st.ped = ped.i; st.s.visible = true;
-    st.s.position.set(ped.x, groundH(ped.x, ped.z) + 1.85 + bob * 0.08, ped.z);
+    st.s.position.set(ped.x, groundH(ped.x, ped.z) + (ped.hop || 0) + 1.15 + bob * 0.08, ped.z);
   }
   for (; si < MELEE.stars.length; si++) if (MELEE.stars[si].s.visible) MELEE.stars[si].s.visible = false;
   const near = foot ? meleeNear() : null;
