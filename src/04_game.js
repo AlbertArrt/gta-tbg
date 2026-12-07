@@ -391,7 +391,8 @@ function updateCamera(dt) {
     const fov = 68; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
     return;
   }
-  let tx, tz, ty, dist, height;
+  let tx, tz, ty, dist, height, fight = 0, fightSide = 0;
+  if (typeof meleeCam === 'function') fight = meleeCam(dt);
   if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
     tx = BOAT.x; tz = BOAT.z; ty = (BOAT.y || 0.4) + 1.1;
     dist = 8.6; height = 3.1;
@@ -402,9 +403,21 @@ function updateCamera(dt) {
     if (!G.mouseLooking) { let d = c.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3.2); }
   } else {
     tx = player.x; tz = player.z; ty = player.y + 1.6; dist = G.camZoom ? 3.6 : 5.6; height = 0.35;
+    // FIGHT-CAM: ta sama kamera z tyłu, bliżej i w trzech czwartych, bez trybu z pierwszej osoby.
+    if (fight > 0.001) {
+      fightSide = MELEE.camSide || 1;
+      dist = lerp(dist, G.camZoom ? 2.7 : 3.15, fight);
+      height = lerp(height, -0.4, fight);
+      if (MELEE.camHas) {
+        const k = fight * 0.62;
+        tx = lerp(player.x, MELEE.camTx, k); tz = lerp(player.z, MELEE.camTz, k);
+        ty = lerp(ty, player.y + 1.2, fight);
+      }
+    }
   }
   const cp = Math.cos(G.pitch), sp = Math.sin(G.pitch);
   let px = tx - Math.sin(G.yaw) * dist * cp, pz = tz - Math.cos(G.yaw) * dist * cp, py = ty + height - sp * dist;
+  if (fight > 0.001) { const s = 1.9 * fight * fightSide; px += Math.cos(G.yaw) * s; pz -= Math.sin(G.yaw) * s; }
   if (G.mode === 'car') py = ty + height - sp * dist * 0.5;
   // camPull: chase camera only (no first person). Pull in when a building sits between the lens and the player.
   const steps = 16; let lastOk = 1;
@@ -422,7 +435,7 @@ function updateCamera(dt) {
   camLook.set(tx, ty + (G.mode === 'car' ? 0.4 : 0.1), tz);
   camera.lookAt(camLook);
   if (G.shake > 0.001) { const k = G.shake * G.shake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; camera.position.z += (Math.random() - 0.5) * k; camera.rotation.z += (Math.random() - 0.5) * k * 0.06; G.shake = Math.max(0, G.shake - dt * 2.2); }
-  const fov = 65 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+  const fov = 65 + fight * 9 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
 }
 function camBlocked(x, z, y) {
   if (insideBuildingH(x, z, y)) return true;

@@ -3010,7 +3010,8 @@ function updateCamera(dt) {
     const fov = 68; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
     return;
   }
-  let tx, tz, ty, dist, height;
+  let tx, tz, ty, dist, height, fight = 0, fightSide = 0;
+  if (typeof meleeCam === 'function') fight = meleeCam(dt);
   if (G.mode === 'boat' && typeof BOAT !== 'undefined') {
     tx = BOAT.x; tz = BOAT.z; ty = (BOAT.y || 0.4) + 1.1;
     dist = 8.6; height = 3.1;
@@ -3021,9 +3022,21 @@ function updateCamera(dt) {
     if (!G.mouseLooking) { let d = c.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3.2); }
   } else {
     tx = player.x; tz = player.z; ty = player.y + 1.6; dist = G.camZoom ? 3.6 : 5.6; height = 0.35;
+    // FIGHT-CAM: ta sama kamera z tyłu, bliżej i w trzech czwartych, bez trybu z pierwszej osoby.
+    if (fight > 0.001) {
+      fightSide = MELEE.camSide || 1;
+      dist = lerp(dist, G.camZoom ? 2.7 : 3.15, fight);
+      height = lerp(height, -0.4, fight);
+      if (MELEE.camHas) {
+        const k = fight * 0.62;
+        tx = lerp(player.x, MELEE.camTx, k); tz = lerp(player.z, MELEE.camTz, k);
+        ty = lerp(ty, player.y + 1.2, fight);
+      }
+    }
   }
   const cp = Math.cos(G.pitch), sp = Math.sin(G.pitch);
   let px = tx - Math.sin(G.yaw) * dist * cp, pz = tz - Math.cos(G.yaw) * dist * cp, py = ty + height - sp * dist;
+  if (fight > 0.001) { const s = 1.9 * fight * fightSide; px += Math.cos(G.yaw) * s; pz -= Math.sin(G.yaw) * s; }
   if (G.mode === 'car') py = ty + height - sp * dist * 0.5;
   // camPull: chase camera only (no first person). Pull in when a building sits between the lens and the player.
   const steps = 16; let lastOk = 1;
@@ -3041,7 +3054,7 @@ function updateCamera(dt) {
   camLook.set(tx, ty + (G.mode === 'car' ? 0.4 : 0.1), tz);
   camera.lookAt(camLook);
   if (G.shake > 0.001) { const k = G.shake * G.shake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; camera.position.z += (Math.random() - 0.5) * k; camera.rotation.z += (Math.random() - 0.5) * k * 0.06; G.shake = Math.max(0, G.shake - dt * 2.2); }
-  const fov = 65 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+  const fov = 65 + fight * 9 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
 }
 function camBlocked(x, z, y) {
   if (insideBuildingH(x, z, y)) return true;
@@ -5444,7 +5457,7 @@ function btnAt(x, y, holdOnly) {
 function bPress(b) {
   b.el.classList.add('active'); buzz(b.kind === 'hold' ? 8 : 12);
   if (b.kind === 'hold') { if (b.key === 'unik' && !TP.held[b.key] && typeof MELEE !== 'undefined') MELEE.reqDodge = 1; TP.held[b.key] = (TP.held[b.key] || 0) + 1; G.touch[b.key] = true; return; }
-  if (b.key === 'jump') G.touch.jump = true; else if (b.key === 'cios' && typeof MELEE !== 'undefined') MELEE.reqPunch = 1; else if (b.key === 'kop' && typeof MELEE !== 'undefined') MELEE.reqKick = 1; else if (b.key === 'enter') actionE(); else if (b.key === 'radio') radioStep(1);
+  if (b.key === 'jump') G.touch.jump = true; else if (b.key === 'cios' && typeof MELEE !== 'undefined') MELEE.reqPunch = 1; else if (b.key === 'enter') actionE(); else if (b.key === 'radio') radioStep(1);
 }
 function bRelease(b) {
   if (!b) return; if (b.kind === 'hold') { TP.held[b.key] = Math.max(0, (TP.held[b.key] || 0) - 1); if (!TP.held[b.key]) { G.touch[b.key] = false; b.el.classList.remove('active'); } }
@@ -8064,8 +8077,8 @@ function padPoll(rawDt) {
     if (b(1) || b(10)) want.add('ShiftLeft');       // ○ lub L3: bieg / nitro
     if (b(2)) want.add('KeyJ');                     // □ dziennik misji
     if (b(3)) want.add('KeyE');                     // △ wsiądź / wysiądź / akcja
-    if (G.mode === 'foot' && typeof MELEE !== 'undefined') { // L1 kopniak, R1 cios, L2 unik, R2 blok
-      if (b(4)) MELEE.reqKick = 1; if (b(5)) MELEE.reqPunch = 1; if (b(7)) MELEE.holdBlock = 1; else MELEE.holdBlock = 0; if (b(6) && !PADS.prevBtn[6]) MELEE.reqDodge = 1;
+    if (G.mode === 'foot' && typeof MELEE !== 'undefined') { // KICK-REMOVED: L1 z powrotem radio, R1 cios, L2 unik, R2 blok
+      if (b(4)) want.add('KeyQ'); if (b(5)) MELEE.reqPunch = 1; if (b(7)) MELEE.holdBlock = 1; else MELEE.holdBlock = 0; if (b(6) && !PADS.prevBtn[6]) MELEE.reqDodge = 1;
     } else { if (b(4)) want.add('KeyQ'); if (b(5)) want.add('KeyR'); } // L1 / R1 radio
     if (b(8)) want.add('KeyM');                     // Select: mapa
     if (b(9)) want.add('Escape');                   // Start: pauza
@@ -8367,6 +8380,8 @@ function drawBoatMinimap(g, sc) {
 
 // MELEE-FIGHT
 // MELEE-FEEL: zamach, trafienie i powrót, stopklatka przy ciosie, odrzut ofiary.
+// KICK-REMOVED: bez kopniaka, bez klawisza B, bez L1 i bez przycisku KOPNIAK.
+// FIGHT-CAM: w bójce ta sama kamera z tyłu podjeżdża bliżej i lekko z boku.
 // Pięści i broń biała na piechotę. Własne bryły, efekty i dźwięki.
 // Bez broni palnej. Pula sprite'ów, wspólne materiały, bez alokacji na klatkę.
 const MELEE_KINDS = {
@@ -8382,11 +8397,11 @@ const MELEE_SPOTS = [
 const MELEE = {
   hp: 100, combo: 0, comboT: 0, atk: '', atkT: 0, dur: 0.42, side: 0, fin: 0, hitDone: 0, stepped: 0,
   kind: '', weapon: '', slot: -1, freeze: 0,
-  cdP: 0, cdK: 0, cdD: 0, dodge: 0, block: 0, hurtT: 0, swingId: 0,
-  reqPunch: 0, reqKick: 0, reqDodge: 0, holdBlock: 0, bufW: null, bufT: null, bufC: null,
+  cdP: 0, cdD: 0, dodge: 0, block: 0, hurtT: 0, swingId: 0,
+  reqPunch: 0, reqDodge: 0, holdBlock: 0, bufW: null, bufT: null, bufC: null,
+  hitAge: 99, cam: 0, camSide: 0, camHas: 0, camTx: 0, camTz: 0,
 };
 const MELEE_FIST = { dmg: 8, reach: 1.2, cd: 0.34 };
-const MELEE_KICK = { dmg: 12, reach: 1.4, cd: 0.52 };
 
 function meleeTex(draw) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128;
@@ -8530,26 +8545,24 @@ function meleeAim() {
   let dh = want - player.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
   player.h += dh * 0.72; G.yaw = player.h;
 }
-function meleeBegin(kind) {
-  const spec = kind === 'kick' ? MELEE_KICK : (MELEE.weapon ? MELEE_KINDS[MELEE.weapon] : MELEE_FIST);
-  if (MELEE.atk) return;
-  if (kind === 'kick' ? MELEE.cdK > 0 : MELEE.cdP > 0) return;
-  if (kind === 'kick') MELEE.cdK = spec.cd; else MELEE.cdP = MELEE.weapon ? spec.cd : MELEE_FIST.cd;
+function meleeBegin() {
+  const spec = MELEE.weapon ? MELEE_KINDS[MELEE.weapon] : MELEE_FIST;
+  if (MELEE.atk || MELEE.cdP > 0) return;
+  MELEE.cdP = spec.cd;
   MELEE.fin = MELEE.combo >= 2 ? 1 : 0;
-  MELEE.atk = MELEE.weapon && kind !== 'kick' ? 'weapon' : kind;
-  MELEE.kind = kind; MELEE.atkT = 0; MELEE.hitDone = 0; MELEE.stepped = 0; MELEE.swingId++;
-  MELEE.dur = MELEE.atk === 'weapon' ? 0.58 : kind === 'kick' ? 0.5 : 0.4;
+  MELEE.atk = MELEE.weapon ? 'weapon' : 'punch';
+  MELEE.kind = MELEE.atk; MELEE.atkT = 0; MELEE.hitDone = 0; MELEE.stepped = 0; MELEE.swingId++;
+  MELEE.dur = MELEE.atk === 'weapon' ? 0.58 : 0.4;
   MELEE.side = MELEE.side ? 0 : 1;
   meleeAim(); meleeWhoosh();
 }
 function meleeConnect() {
-  const kind = MELEE.kind;
-  const spec = kind === 'kick' ? MELEE_KICK : (MELEE.weapon ? MELEE_KINDS[MELEE.weapon] : MELEE_FIST);
+  const spec = MELEE.weapon ? MELEE_KINDS[MELEE.weapon] : MELEE_FIST;
   const fx = Math.sin(player.h), fz = Math.cos(player.h);
   const hx = player.x + fx * spec.reach * 0.72, hz = player.z + fz * spec.reach * 0.72;
   let hit = 0;
   const mul = 1 + Math.min(2, MELEE.combo) * 0.22;
-  const word = MELEE.fin || kind === 'kick' || MELEE.weapon ? 'BAM' : 'POW';
+  const word = MELEE.fin || MELEE.weapon ? 'BAM' : 'POW';
   if (typeof TR !== 'undefined') for (const p of TR.peds) {
     if (!p.on || p.state === 'fall' || p.hitId === MELEE.swingId) continue;
     const dx = p.x - player.x, dz = p.z - player.z;
@@ -8560,7 +8573,7 @@ function meleeConnect() {
   }
   if (hit) {
     MELEE.combo = Math.min(3, MELEE.combo + 1); MELEE.comboT = 1.2;
-    MELEE.freeze = MELEE.fin ? 0.08 : 0.055;
+    MELEE.hitAge = 0; MELEE.freeze = MELEE.fin ? 0.08 : 0.055;
     if (!SAVE.stats) SAVE.stats = {}; SAVE.stats.meleeHits = (SAVE.stats.meleeHits | 0) + 1;
     if (typeof checkAchievements === 'function') checkAchievements();
     meleeThump(!!MELEE.weapon); G.shake = Math.min(0.7, (G.shake || 0) + (MELEE.fin ? 0.42 : 0.22));
@@ -8594,7 +8607,7 @@ function meleeDust(x, z) {
 function meleeHurtPlayer(n, x, z) {
   if (G.cut || G.mode !== 'foot' || MELEE.dodge > 0) return;
   const hit = MELEE.block > 0 ? Math.max(1, n * 0.25) : n;
-  MELEE.hp = Math.max(0, MELEE.hp - hit); MELEE.hurtT = 0;
+  MELEE.hp = Math.max(0, MELEE.hp - hit); MELEE.hurtT = 0; MELEE.hitAge = 0;
   if (MELEE.block <= 0) {
     const dx = player.x - x, dz = player.z - z, L = Math.hypot(dx, dz) || 1;
     player.x += dx / L * 0.35; player.z += dz / L * 0.35;
@@ -8622,6 +8635,7 @@ function meleePedPose(p) {
   if (u < 0.72) return 0.95 - ((u - 0.5) / 0.22) * 2.7;
   return -1.75 * Math.max(0, 1 - (u - 0.72) / 0.28);
 }
+// KICK-REMOVED: przechodzień oddaje tylko ciosem, z krótkim zamachem.
 function meleePedFight(p, dt, f) {
   if (p.freeze > 0) return;
   const dx = f.x - p.x, dz = f.z - p.z, L = Math.hypot(dx, dz) || 1;
@@ -8660,8 +8674,8 @@ function meleePose() {
     return;
   }
   const k = Math.min(1, MELEE.atkT / (MELEE.dur || 0.4));
-  const w0 = MELEE.atk === 'weapon' ? 0.34 : MELEE.atk === 'kick' ? 0.32 : 0.28;
-  const a1 = MELEE.atk === 'weapon' ? 0.52 : MELEE.atk === 'kick' ? 0.5 : 0.46;
+  const w0 = MELEE.atk === 'weapon' ? 0.34 : 0.28;
+  const a1 = MELEE.atk === 'weapon' ? 0.52 : 0.46;
   const side = MELEE.side ? -1 : 1;
   const arm = side > 0 ? u.armR : u.armL;
   const other = side > 0 ? u.armL : u.armR;
@@ -8676,15 +8690,6 @@ function meleePose() {
       u.body.rotation.y = side * meleeMix(0, -0.45, 0.7, k, w0, a1);
     }
     other.rotation.x = meleeMix(0, -0.3, -0.2, k, w0, a1);
-  } else if (MELEE.atk === 'kick') {
-    u.body.rotation.x = meleeMix(0, 0.4, 0.05, k, w0, a1);
-    if (MELEE.fin) {
-      u.body.rotation.y = meleeMix(0, -0.55, 1.05, k, w0, a1);
-      u.legR.rotation.x = meleeMix(0, 0.3, 1.45, k, w0, a1);
-      u.legR.rotation.z = meleeMix(0, 0.2, 1.15, k, w0, a1);
-    } else {
-      u.legR.rotation.x = meleeMix(0, -0.35, 1.6, k, w0, a1);
-    }
   } else {
     u.armR.rotation.x = meleeMix(-1, -2.55, -0.25, k, w0, a1);
     u.armR.rotation.z = meleeMix(-0.4, 0.7, -1.45, k, w0, a1);
@@ -8699,6 +8704,42 @@ function meleePose() {
   }
   if (!MELEE.hitDone && k >= a1 - 0.04) { MELEE.hitDone = 1; meleeConnect(); }
 }
+function meleeCamSide() {
+  const yaw = G.yaw, y = player.y + 1.15;
+  const bx = -Math.sin(yaw) * 2.2, bz = -Math.cos(yaw) * 2.2;
+  const rx = Math.cos(yaw) * 1.7, rz = -Math.sin(yaw) * 1.7;
+  const right = typeof camBlocked !== 'function' || !camBlocked(player.x + bx + rx, player.z + bz + rz, y);
+  const left = typeof camBlocked !== 'function' || !camBlocked(player.x + bx - rx, player.z + bz - rz, y);
+  return right || !left ? 1 : -1;
+}
+// FIGHT-CAM: 0..1. Wejście szybkie, powrót około 2 s po końcu bójki. Jedno przejście po przechodniach.
+function meleeCam(dt) {
+  let on = G.mode === 'foot' && !G.cut && MELEE.hitAge < 3;
+  let best = null, bd = 6, rank = 9;
+  if (G.mode === 'foot' && !G.cut && typeof TR !== 'undefined') {
+    const fx = Math.sin(player.h), fz = Math.cos(player.h);
+    for (const p of TR.peds) {
+      if (!p.on) continue;
+      const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz);
+      if (d > 5.5 || d < 0.15) continue;
+      const front = (dx * fx + dz * fz) / d > 0.2;
+      if (!on && d <= 4 && p.state !== 'fall' && (p.state === 'fight' || (MELEE.atk && front))) on = true;
+      const r = p.state === 'fight' ? 0 : (p.state === 'fall' && p.melee) || p.flinch > 0 ? 1 : (front ? 2 : 3);
+      if (r > 2 || (r === 2 && d > 4)) continue;
+      if (r < rank || (r === rank && d < bd)) { rank = r; bd = d; best = p; }
+    }
+  }
+  if (on) MELEE.cam = Math.min(1, MELEE.cam + dt * 3.2);
+  else MELEE.cam = Math.max(0, MELEE.cam - dt * 0.5);
+  if (MELEE.cam > 0.02 && best) {
+    if (!MELEE.camHas) { MELEE.camTx = best.x; MELEE.camTz = best.z; }
+    else { const k = Math.min(1, dt * 8); MELEE.camTx += (best.x - MELEE.camTx) * k; MELEE.camTz += (best.z - MELEE.camTz) * k; }
+    MELEE.camHas = 1;
+  } else if (MELEE.cam <= 0.02) MELEE.camHas = 0;
+  if (MELEE.cam < 0.04) MELEE.camSide = 0;
+  else if (!MELEE.camSide) MELEE.camSide = meleeCamSide();
+  return G.mode === 'foot' ? MELEE.cam : 0;
+}
 function meleeHint() {
   if (G.mode !== 'foot') return '';
   const n = meleeNear(); if (!n) return '';
@@ -8708,7 +8749,8 @@ function updateMelee(dt) {
   if (!MELEE.drops) return;
   if (MELEE.freeze > 0) MELEE.freeze = Math.max(0, MELEE.freeze - dt);
   const live = MELEE.freeze > 0 ? 0 : dt;
-  MELEE.cdP = Math.max(0, MELEE.cdP - dt); MELEE.cdK = Math.max(0, MELEE.cdK - dt); MELEE.cdD = Math.max(0, MELEE.cdD - dt);
+  if (MELEE.hitAge < 30) MELEE.hitAge += dt;
+  MELEE.cdP = Math.max(0, MELEE.cdP - dt); MELEE.cdD = Math.max(0, MELEE.cdD - dt);
   MELEE.dodge = Math.max(0, MELEE.dodge - live);
   if (MELEE.atk) { MELEE.atkT += live; if (MELEE.atkT >= MELEE.dur) MELEE.atk = ''; }
   if (MELEE.comboT > 0) { MELEE.comboT -= dt; if (MELEE.comboT <= 0) MELEE.combo = 0; }
@@ -8720,7 +8762,6 @@ function updateMelee(dt) {
   if (foot) {
     const nDown = G.keys.has('KeyN'); if (nDown && !MELEE.nWas) MELEE.reqDodge = 1; MELEE.nWas = nDown ? 1 : 0;
     const punch = MELEE.reqPunch || G.keys.has('KeyV');
-    const kick = MELEE.reqKick || G.keys.has('KeyB');
     const dodge = MELEE.reqDodge;
     if (dodge && MELEE.cdD <= 0 && !MELEE.atk) {
       MELEE.cdD = 0.85; MELEE.dodge = 0.28;
@@ -8733,10 +8774,9 @@ function updateMelee(dt) {
       const nx = player.x + mx * 1.6, nz = player.z + mz * 1.6;
       collideCircle(nx, nz, 0.35, col, true);
       if (!(typeof waterAt === 'function' && waterAt(col.x, col.z) === 'deep')) { player.x = col.x; player.z = col.z; }
-    } else if (kick && MELEE.block <= 0) meleeBegin('kick');
-    else if (punch && MELEE.block <= 0) meleeBegin('punch');
+    } else if (punch && MELEE.block <= 0) meleeBegin();
   }
-  MELEE.reqPunch = MELEE.reqKick = MELEE.reqDodge = 0;
+  MELEE.reqPunch = MELEE.reqDodge = 0;
   const hand = MELEE.weapon ? MELEE.hand[MELEE.weapon] : null;
   for (const k in MELEE.hand) if (MELEE.hand[k] !== hand) { MELEE.hand[k].visible = false; if (MELEE.hand[k].parent) MELEE.hand[k].parent.remove(MELEE.hand[k]); }
   if (hand && player.mesh && player.mesh.userData && player.mesh.userData.armR) {
