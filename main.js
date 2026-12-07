@@ -3022,31 +3022,39 @@ function updateCamera(dt) {
     if (!G.mouseLooking) { let d = c.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3.2); }
   } else {
     tx = player.x; tz = player.z; ty = player.y + 1.6; dist = G.camZoom ? 3.6 : 5.6; height = 0.35;
-    // FIGHT-CAM: ta sama kamera z tyłu, bliżej i w trzech czwartych, bez trybu z pierwszej osoby.
+    // FIGHT-CAM-2: środek między walczącymi, klatka z boku ręki, ta sama kamera z tyłu.
     if (fight > 0.001) {
       fightSide = MELEE.camSide || 1;
-      dist = lerp(dist, G.camZoom ? 2.7 : 3.15, fight);
-      height = lerp(height, -0.4, fight);
+      const sep = MELEE.camSep || 1.5;
+      const wantDist = Math.min(4.8, Math.max(3.15, 2.55 + sep * 0.55));
+      MELEE.camReach = Math.min(3.05, Math.max(2.15, 1.85 + sep * 0.22));
+      dist = lerp(dist, wantDist, fight);
+      height = lerp(height, -0.22, fight);
       if (MELEE.camHas) {
-        const k = fight * 0.62;
-        tx = lerp(player.x, MELEE.camTx, k); tz = lerp(player.z, MELEE.camTz, k);
-        ty = lerp(ty, player.y + 1.2, fight);
+        const mx = (player.x + MELEE.camTx) * 0.5, mz = (player.z + MELEE.camTz) * 0.5;
+        tx = lerp(player.x, mx, fight); tz = lerp(player.z, mz, fight);
+        ty = lerp(ty, player.y + 1.15, fight);
       }
     }
   }
   const cp = Math.cos(G.pitch), sp = Math.sin(G.pitch);
-  let px = tx - Math.sin(G.yaw) * dist * cp, pz = tz - Math.cos(G.yaw) * dist * cp, py = ty + height - sp * dist;
-  if (fight > 0.001) { const s = 1.9 * fight * fightSide; px += Math.cos(G.yaw) * s; pz -= Math.sin(G.yaw) * s; }
+  const orbit = fight > 0.02 && MELEE.camYawIn ? MELEE.camYaw : G.yaw;
+  let px = tx - Math.sin(orbit) * dist * cp, pz = tz - Math.cos(orbit) * dist * cp, py = ty + height - sp * dist;
+  if (fight > 0.001) { const s = (MELEE.camReach || 1.9) * fight * fightSide; px += Math.cos(orbit) * s; pz -= Math.sin(orbit) * s; }
   if (G.mode === 'car') py = ty + height - sp * dist * 0.5;
   // camPull: chase camera only (no first person). Pull in when a building sits between the lens and the player.
   const steps = 16; let lastOk = 1;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps; const sx = lerp(tx, px, t), sz = lerp(tz, pz, t), sy = lerp(ty + 0.3, py, t);
-    if (camBlocked(sx, sz, sy)) { lastOk = Math.max(0.08, (i - 1) / steps * 0.92); break; }
+    if (camBlocked(sx, sz, sy) || (fight > 0.15 && typeof fightCamBlocked === 'function' && fightCamBlocked(sx, sz))) { lastOk = Math.max(0.08, (i - 1) / steps * 0.92); break; }
   }
   if (typeof bvhCamDist === 'function') {
     const tB = bvhCamDist(tx, ty + 0.3, tz, px - tx, py - (ty + 0.3), pz - tz);
     if (tB != null) lastOk = Math.min(lastOk, tB);
+  }
+  if (fight > 0.45 && lastOk < 0.5) {
+    const sx = lerp(tx, px, 0.5), sz = lerp(tz, pz, 0.5), sy = lerp(ty + 0.3, py, 0.5);
+    if (!camBlocked(sx, sz, sy) && !(typeof fightCamBlocked === 'function' && fightCamBlocked(sx, sz))) lastOk = 0.5;
   }
   px = lerp(tx, px, lastOk); pz = lerp(tz, pz, lastOk); py = Math.max(groundH(px, pz) + 0.45, lerp(ty, py, lastOk));
   camPos.set(px, py, pz);
@@ -3054,7 +3062,7 @@ function updateCamera(dt) {
   camLook.set(tx, ty + (G.mode === 'car' ? 0.4 : 0.1), tz);
   camera.lookAt(camLook);
   if (G.shake > 0.001) { const k = G.shake * G.shake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; camera.position.z += (Math.random() - 0.5) * k; camera.rotation.z += (Math.random() - 0.5) * k * 0.06; G.shake = Math.max(0, G.shake - dt * 2.2); }
-  const fov = 65 + fight * 9 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+  const fov = 65 + fight * 6 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
 }
 function camBlocked(x, z, y) {
   if (insideBuildingH(x, z, y)) return true;
@@ -8382,6 +8390,7 @@ function drawBoatMinimap(g, sc) {
 // MELEE-FEEL: zamach, trafienie i powrót, stopklatka przy ciosie, odrzut ofiary.
 // KICK-REMOVED: bez kopniaka, bez klawisza B, bez L1 i bez przycisku KOPNIAK.
 // FIGHT-CAM: w bójce ta sama kamera z tyłu podjeżdża bliżej i lekko z boku.
+// FIGHT-CAM-2: kadr na obu, z boku ręki która bije, bez skakania na każdy cios.
 // Pięści i broń biała na piechotę. Własne bryły, efekty i dźwięki.
 // Bez broni palnej. Pula sprite'ów, wspólne materiały, bez alokacji na klatkę.
 const MELEE_KINDS = {
@@ -8399,7 +8408,8 @@ const MELEE = {
   kind: '', weapon: '', slot: -1, freeze: 0,
   cdP: 0, cdD: 0, dodge: 0, block: 0, hurtT: 0, swingId: 0,
   reqPunch: 0, reqDodge: 0, holdBlock: 0, bufW: null, bufT: null, bufC: null,
-  hitAge: 99, cam: 0, camSide: 0, camHas: 0, camTx: 0, camTz: 0,
+  hitAge: 99, cam: 0, camSide: 0, camHold: 0, camHas: 0, camTx: 0, camTz: 0,
+  camYaw: 0, camYawIn: 0, sideWait: 0, camSep: 1.6,
 };
 const MELEE_FIST = { dmg: 8, reach: 1.2, cd: 0.34 };
 
@@ -8704,41 +8714,102 @@ function meleePose() {
   }
   if (!MELEE.hitDone && k >= a1 - 0.04) { MELEE.hitDone = 1; meleeConnect(); }
 }
-function meleeCamSide() {
-  const yaw = G.yaw, y = player.y + 1.15;
-  const bx = -Math.sin(yaw) * 2.2, bz = -Math.cos(yaw) * 2.2;
-  const rx = Math.cos(yaw) * 1.7, rz = -Math.sin(yaw) * 1.7;
-  const right = typeof camBlocked !== 'function' || !camBlocked(player.x + bx + rx, player.z + bz + rz, y);
-  const left = typeof camBlocked !== 'function' || !camBlocked(player.x + bx - rx, player.z + bz - rz, y);
-  return right || !left ? 1 : -1;
+function fightCamBlocked(x, z) {
+  if (typeof W !== 'undefined' && W.treeGrid) {
+    let tree = false;
+    W.treeGrid.query(x, z, 1.15, (i) => {
+      const s = W.treeGrid.s;
+      if ((s[i * 4] - x) ** 2 + (s[i * 4 + 1] - z) ** 2 < 0.5 ** 2) tree = true;
+    });
+    if (tree) return true;
+  }
+  if (typeof cars !== 'undefined') for (const c of cars) {
+    if (!c.g || !c.g.visible) continue;
+    if (Math.abs(c.x - x) > 6 || Math.abs(c.z - z) > 6) continue;
+    if ((c.x - x) ** 2 + (c.z - z) ** 2 < 1.65 ** 2) return true;
+  }
+  return false;
 }
-// FIGHT-CAM: 0..1. Wejście szybkie, powrót około 2 s po końcu bójki. Jedno przejście po przechodniach.
+function meleeCamClear(side) {
+  const yaw = MELEE.camYawIn ? MELEE.camYaw : player.h;
+  const back = 3.3, off = 1.7 * side;
+  const x = player.x - Math.sin(yaw) * back + Math.cos(yaw) * off;
+  const z = player.z - Math.cos(yaw) * back - Math.sin(yaw) * off;
+  const y = player.y + 1.25;
+  if (typeof camBlocked === 'function' && camBlocked(x, z, y)) return 0.12;
+  if (fightCamBlocked(x, z)) return 0.22;
+  if (typeof bvhCamDist === 'function') {
+    const t = bvhCamDist(player.x, y, player.z, x - player.x, 0, z - player.z);
+    if (t != null && t < 0.9) return t;
+  }
+  return 1;
+}
+// FIGHT-CAM-2: 0..1. Jedna strona trzymana z histerezą. Powrót około 2 s. Auto gasi od razu.
 function meleeCam(dt) {
-  let on = G.mode === 'foot' && !G.cut && MELEE.hitAge < 3;
-  let best = null, bd = 6, rank = 9;
-  if (G.mode === 'foot' && !G.cut && typeof TR !== 'undefined') {
+  if (G.mode !== 'foot') {
+    MELEE.cam = 0; MELEE.camHas = 0; MELEE.camHold = 0; MELEE.camSide = 0; MELEE.camYawIn = 0; MELEE.sideWait = 0;
+    return 0;
+  }
+  let on = !G.cut && MELEE.hitAge < 3;
+  let best = null, bd = 8, rank = 9;
+  if (!G.cut && typeof TR !== 'undefined') {
     const fx = Math.sin(player.h), fz = Math.cos(player.h);
     for (const p of TR.peds) {
       if (!p.on) continue;
       const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz);
-      if (d > 5.5 || d < 0.15) continue;
-      const front = (dx * fx + dz * fz) / d > 0.2;
-      if (!on && d <= 4 && p.state !== 'fall' && (p.state === 'fight' || (MELEE.atk && front))) on = true;
-      const r = p.state === 'fight' ? 0 : (p.state === 'fall' && p.melee) || p.flinch > 0 ? 1 : (front ? 2 : 3);
-      if (r > 2 || (r === 2 && d > 4)) continue;
+      if (d > 7.2 || d < 0.15) continue;
+      const front = (dx * fx + dz * fz) / d > 0.15;
+      const fallen = p.state === 'fall' && p.melee;
+      const hostile = p.state === 'fight';
+      if (!on && d <= 4 && (hostile || (MELEE.atk && front))) on = true;
+      let r = 4;
+      if (fallen && MELEE.hitAge < 2.4) r = 0;
+      else if (hostile) r = 1;
+      else if (fallen || p.flinch > 0) r = 2;
+      else if (front && (MELEE.atk || MELEE.hitAge < 3)) r = 3;
+      if (r > 3 || (r === 3 && d > 4)) continue;
       if (r < rank || (r === rank && d < bd)) { rank = r; bd = d; best = p; }
     }
   }
-  if (on) MELEE.cam = Math.min(1, MELEE.cam + dt * 3.2);
+  if (!G.cut && !on && typeof POL !== 'undefined' && typeof WANT !== 'undefined' && WANT.stars > 0) {
+    for (const f of POL.foot) {
+      if (!f.on || f.leave) continue;
+      const d = Math.hypot(f.x - player.x, f.z - player.z);
+      if (d > 4 || d < 0.2) continue;
+      on = true;
+      if (d < bd) { bd = d; best = f; rank = 1; }
+    }
+  }
+  if (on) MELEE.cam = Math.min(1, MELEE.cam + dt * 2.6);
   else MELEE.cam = Math.max(0, MELEE.cam - dt * 0.5);
-  if (MELEE.cam > 0.02 && best) {
-    if (!MELEE.camHas) { MELEE.camTx = best.x; MELEE.camTz = best.z; }
-    else { const k = Math.min(1, dt * 8); MELEE.camTx += (best.x - MELEE.camTx) * k; MELEE.camTz += (best.z - MELEE.camTz) * k; }
+  if (!MELEE.camYawIn) { MELEE.camYaw = player.h; MELEE.camYawIn = 1; }
+  let dy = player.h - MELEE.camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  MELEE.camYaw += dy * Math.min(1, dt * 3.2);
+  if (MELEE.cam > 0.04 && best) {
+    const sep = Math.hypot(best.x - player.x, best.z - player.z);
+    if (!MELEE.camHas) { MELEE.camTx = best.x; MELEE.camTz = best.z; MELEE.camSep = sep; }
+    else {
+      const k = Math.min(1, dt * 4.5);
+      MELEE.camTx += (best.x - MELEE.camTx) * k; MELEE.camTz += (best.z - MELEE.camTz) * k;
+      MELEE.camSep += (sep - MELEE.camSep) * k;
+    }
     MELEE.camHas = 1;
-  } else if (MELEE.cam <= 0.02) MELEE.camHas = 0;
-  if (MELEE.cam < 0.04) MELEE.camSide = 0;
-  else if (!MELEE.camSide) MELEE.camSide = meleeCamSide();
-  return G.mode === 'foot' ? MELEE.cam : 0;
+    const prefer = (MELEE.weapon || !MELEE.side) ? 1 : -1;
+    if (!MELEE.camHold) {
+      const a = meleeCamClear(prefer), b = meleeCamClear(-prefer);
+      MELEE.camHold = a + 0.08 >= b ? prefer : -prefer;
+      MELEE.camSide = MELEE.camHold;
+      MELEE.sideWait = 0;
+    } else {
+      const cur = meleeCamClear(MELEE.camHold), alt = meleeCamClear(-MELEE.camHold);
+      if (cur < 0.5 && alt > cur + 0.28) MELEE.sideWait += dt; else MELEE.sideWait = Math.max(0, MELEE.sideWait - dt);
+      if (MELEE.sideWait > 0.32) { MELEE.camHold = -MELEE.camHold; MELEE.sideWait = 0; }
+    }
+    MELEE.camSide += (MELEE.camHold - MELEE.camSide) * Math.min(1, dt * 2.4);
+  } else if (MELEE.cam <= 0.04) {
+    MELEE.camHas = 0; MELEE.camHold = 0; MELEE.camSide = 0; MELEE.camYawIn = 0; MELEE.sideWait = 0;
+  }
+  return MELEE.cam;
 }
 function meleeHint() {
   if (G.mode !== 'foot') return '';

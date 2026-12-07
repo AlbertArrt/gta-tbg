@@ -403,31 +403,39 @@ function updateCamera(dt) {
     if (!G.mouseLooking) { let d = c.h - G.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); G.yaw += d * Math.min(1, dt * 3.2); }
   } else {
     tx = player.x; tz = player.z; ty = player.y + 1.6; dist = G.camZoom ? 3.6 : 5.6; height = 0.35;
-    // FIGHT-CAM: ta sama kamera z tyłu, bliżej i w trzech czwartych, bez trybu z pierwszej osoby.
+    // FIGHT-CAM-2: środek między walczącymi, klatka z boku ręki, ta sama kamera z tyłu.
     if (fight > 0.001) {
       fightSide = MELEE.camSide || 1;
-      dist = lerp(dist, G.camZoom ? 2.7 : 3.15, fight);
-      height = lerp(height, -0.4, fight);
+      const sep = MELEE.camSep || 1.5;
+      const wantDist = Math.min(4.8, Math.max(3.15, 2.55 + sep * 0.55));
+      MELEE.camReach = Math.min(3.05, Math.max(2.15, 1.85 + sep * 0.22));
+      dist = lerp(dist, wantDist, fight);
+      height = lerp(height, -0.22, fight);
       if (MELEE.camHas) {
-        const k = fight * 0.62;
-        tx = lerp(player.x, MELEE.camTx, k); tz = lerp(player.z, MELEE.camTz, k);
-        ty = lerp(ty, player.y + 1.2, fight);
+        const mx = (player.x + MELEE.camTx) * 0.5, mz = (player.z + MELEE.camTz) * 0.5;
+        tx = lerp(player.x, mx, fight); tz = lerp(player.z, mz, fight);
+        ty = lerp(ty, player.y + 1.15, fight);
       }
     }
   }
   const cp = Math.cos(G.pitch), sp = Math.sin(G.pitch);
-  let px = tx - Math.sin(G.yaw) * dist * cp, pz = tz - Math.cos(G.yaw) * dist * cp, py = ty + height - sp * dist;
-  if (fight > 0.001) { const s = 1.9 * fight * fightSide; px += Math.cos(G.yaw) * s; pz -= Math.sin(G.yaw) * s; }
+  const orbit = fight > 0.02 && MELEE.camYawIn ? MELEE.camYaw : G.yaw;
+  let px = tx - Math.sin(orbit) * dist * cp, pz = tz - Math.cos(orbit) * dist * cp, py = ty + height - sp * dist;
+  if (fight > 0.001) { const s = (MELEE.camReach || 1.9) * fight * fightSide; px += Math.cos(orbit) * s; pz -= Math.sin(orbit) * s; }
   if (G.mode === 'car') py = ty + height - sp * dist * 0.5;
   // camPull: chase camera only (no first person). Pull in when a building sits between the lens and the player.
   const steps = 16; let lastOk = 1;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps; const sx = lerp(tx, px, t), sz = lerp(tz, pz, t), sy = lerp(ty + 0.3, py, t);
-    if (camBlocked(sx, sz, sy)) { lastOk = Math.max(0.08, (i - 1) / steps * 0.92); break; }
+    if (camBlocked(sx, sz, sy) || (fight > 0.15 && typeof fightCamBlocked === 'function' && fightCamBlocked(sx, sz))) { lastOk = Math.max(0.08, (i - 1) / steps * 0.92); break; }
   }
   if (typeof bvhCamDist === 'function') {
     const tB = bvhCamDist(tx, ty + 0.3, tz, px - tx, py - (ty + 0.3), pz - tz);
     if (tB != null) lastOk = Math.min(lastOk, tB);
+  }
+  if (fight > 0.45 && lastOk < 0.5) {
+    const sx = lerp(tx, px, 0.5), sz = lerp(tz, pz, 0.5), sy = lerp(ty + 0.3, py, 0.5);
+    if (!camBlocked(sx, sz, sy) && !(typeof fightCamBlocked === 'function' && fightCamBlocked(sx, sz))) lastOk = 0.5;
   }
   px = lerp(tx, px, lastOk); pz = lerp(tz, pz, lastOk); py = Math.max(groundH(px, pz) + 0.45, lerp(ty, py, lastOk));
   camPos.set(px, py, pz);
@@ -435,7 +443,7 @@ function updateCamera(dt) {
   camLook.set(tx, ty + (G.mode === 'car' ? 0.4 : 0.1), tz);
   camera.lookAt(camLook);
   if (G.shake > 0.001) { const k = G.shake * G.shake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; camera.position.z += (Math.random() - 0.5) * k; camera.rotation.z += (Math.random() - 0.5) * k * 0.06; G.shake = Math.max(0, G.shake - dt * 2.2); }
-  const fov = 65 + fight * 9 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+  const fov = 65 + fight * 6 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
 }
 function camBlocked(x, z, y) {
   if (insideBuildingH(x, z, y)) return true;
