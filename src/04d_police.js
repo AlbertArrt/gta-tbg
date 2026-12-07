@@ -313,7 +313,13 @@ function bustHud() {
   b.classList.remove('hidden'); b.firstChild.style.width = Math.min(100, k * 100).toFixed(0) + '%';
 }
 function hpHud() {
-  const b = $('hpbar'); if (!b) return; const c = activeCar;
+  const b = $('hpbar'); if (!b) return;
+  if (G.mode === 'foot' && typeof MELEE !== 'undefined') {
+    if (MELEE.hp >= 99.5) { b.classList.add('hidden'); return; }
+    b.classList.remove('hidden'); const i = b.firstChild; i.style.width = MELEE.hp + '%'; i.style.background = MELEE.hp > 60 ? '#5bd35b' : MELEE.hp > 30 ? '#ffc21a' : '#ff4b3a';
+    return;
+  }
+  const c = activeCar;
   if (!c || G.mode !== 'car') { b.classList.add('hidden'); return; }
   b.classList.remove('hidden'); const i = b.firstChild; i.style.width = c.hp + '%'; i.style.background = c.hp > 60 ? '#5bd35b' : c.hp > 30 ? '#ffc21a' : '#ff4b3a';
 }

@@ -67,6 +67,7 @@ body.pad #touch{display:none!important}
 
 #tbtns{position:absolute;right:14px;bottom:24px;display:grid;grid-template-columns:repeat(3,auto);gap:10px;pointer-events:none}
 .tb{pointer-events:auto;width:72px;height:60px;border-radius:16px;font-weight:800;font-size:13px;background:rgba(20,45,75,.7);padding:0}
+.tb.melee{width:68px;height:48px;font-size:11px}
 .tb.wide{grid-column:1 / span 3;width:auto;height:44px;background:rgba(224,134,31,.85)}
 .tb.active{background:#e0861f}
 #touch.incar .foot{display:none}

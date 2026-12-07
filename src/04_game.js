@@ -71,7 +71,7 @@ async function init() {
   player = { x: 0, z: 0, y: 0, vy: 0, h: 0, mesh: makeWalker({ comic: true, hairStyle: 'cap', shirt: 0xf6d34a, jacket: 0xe8503a, pants: 0x243056, bag: 0xf7f1e4 }), speed: 0, onGround: true };
   scene.add(player.mesh);
   spawnAtRynek();
-  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED
+  spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); if (typeof initMelee === 'function') initMelee(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED MELEE-FIGHT
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -150,6 +150,7 @@ function enterExit() {
     if (!best) { toast('Podejdź bliżej do samochodu'); return false; }
     if (best.wrecked) { toast('Ten wrak już nie pojedzie'); return false; }
     if (best.ai) carjack(best); else if (best.police) { if (best.pai) policeLeave(best); crime('carjack'); toast('Kradniesz radiowóz!', 1600); }
+    if (typeof meleeStow === 'function') meleeStow();
     if (best.rider) best.rider.visible = true;
     activeCar = best; G.mode = 'car'; player.mesh.visible = false; G.yaw = best.h;
     $('speedo').classList.remove('hidden'); $('touch').classList.add('incar'); $('tEnter').textContent = 'Wysiądź';
@@ -461,12 +462,13 @@ function loop() {
     else if (G.mode === 'foot') updateFoot(dt); else updateCar(activeCar, dt, true);
     updateParked(dt);
     updateTraffic(dt); updatePolice(dt); updateDamage(dt); updateShops(dt);
-    updateEgg(dt); updateMissions(dt); updateNav(dt); updateGarages(dt); updateDriveFx(dt); if (typeof foamTick === 'function') foamTick(dt); if (typeof updateRange === 'function') updateRange(dt);
+    updateEgg(dt); updateMissions(dt); updateNav(dt); updateGarages(dt); updateDriveFx(dt); if (typeof foamTick === 'function') foamTick(dt); if (typeof updateMelee === 'function') updateMelee(dt); if (typeof updateRange === 'function') updateRange(dt);
     const eh = G.inRange ? null : (eggHint() || missionHint() || (typeof rangeHint === 'function' ? rangeHint() : null) || garageHint() || shopHint());
     const near = G.mode === 'foot' && cars.some((c) => Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
     const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
     const bh = typeof boatHint === 'function' ? boatHint() : '';
-    hint(bh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
+    const mh = typeof meleeHint === 'function' ? meleeHint() : '';
+    hint(bh || mh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
     const lbl = G.mode === 'boat' ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }

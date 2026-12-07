@@ -21,6 +21,8 @@ const ACH_DEFS = [
   { id: 'cars3', ic: '🚗', n: 'Kolekcjoner', d: 'Miej 3 auta w garażu', goal: 3, v: () => SAVE.garage.cars.length },
   { id: 'tuned', ic: '🔧', n: 'Pełny tuning', d: 'Wymaksuj wszystkie ulepszenia w jednym aucie', goal: 1, v: () => achTunedCars() },
   { id: 'stars5', ic: '🚨', n: 'Najbardziej poszukiwany', d: 'Wejdź na 5 gwiazdek', goal: 5, v: () => SAVE.stats.maxStars | 0 },
+  { id: 'melee1', ic: '👊', n: 'Pierwsza bójka', d: 'Uderz kogoś na ulicy', goal: 1, v: () => SAVE.stats.meleeHits | 0 },
+  { id: 'melee5', ic: '💫', n: 'Uliczny sędzia', d: 'Powal 5 przechodniów', goal: 5, v: () => SAVE.stats.meleeDown | 0 },
 ];
 const ACH = { first: true, at: 0 };
 

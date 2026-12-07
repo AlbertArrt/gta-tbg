@@ -440,7 +440,7 @@ function pedSide(e, s, side, out) {
 function pedBlocked(x, z) { return insideBuilding(x, z, 0.35); }
 function spawnPedAt(x, z) {
   const p = TR.peds.find((q) => !q.on); if (!p) return null;
-  Object.assign(p, { on: true, x, z, h: Math.random() * 6.28, v: 1.25, state: 'walk', t: 0, e: -1, kind: '', side: 1, dir: 1, fall: 0, next: null }); pedColors(p); return p;
+  Object.assign(p, { on: true, x, z, h: Math.random() * 6.28, v: 1.25, state: 'walk', t: 0, e: -1, kind: '', side: 1, dir: 1, fall: 0, next: null, hp: 40, role: (p.i % 5 === 0) ? 'tough' : 'calm', melee: 0, counted: 0, hitId: 0 }); pedColors(p); return p;
 }
 function pedHide(p) { p.on = false; for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ); }
 function nearestSidewalk(x, z, maxR) {
@@ -597,9 +597,17 @@ function updatePeds(dt) {
     let pitch = 0, swing = 0, run = false;
     if (p.state === 'fall') {
       p.t += dt; const k = Math.max(0, 1 - p.t * 2.2); p.x += p.fvx * dt * k; p.z += p.fvz * dt * k; p.h = p.fh;
-      pitch = p.t < 2.4 ? -Math.min(1, p.t * 4) * 1.45 : -1.45 * Math.max(0, 1 - (p.t - 2.4) * 2.5);
-      if (p.t > 2.8) { p.state = 'flee'; p.t = 2.2; p.fx = f.x; p.fz = f.z; }
-    } else if (p.state === 'flee') {
+      const upAt = p.melee ? 4.4 : 2.8;
+      const rise = upAt - 0.45;
+      pitch = p.t < rise ? -Math.min(1, p.t * 4) * 1.45 : -1.45 * Math.max(0, 1 - (p.t - rise) * 2.5);
+      if (p.t > upAt) {
+        const back = p.role === 'tough' && p.hp > 0 && Math.hypot(p.x - f.x, p.z - f.z) < 10;
+        p.melee = 0;
+        if (back) { p.state = 'fight'; p.t = 0.4; }
+        else { p.state = 'flee'; p.t = 2.2; p.fx = f.x; p.fz = f.z; }
+      }
+    } else if (p.state === 'fight' && typeof meleePedFight === 'function') { meleePedFight(p, dt, f); run = true; }
+    else if (p.state === 'flee') {
       p.t -= dt; const ax = p.x - p.fx, az = p.z - p.fz, L = Math.hypot(ax, az) || 1; p.h = Math.atan2(ax / L, az / L);
       const nx = p.x + ax / L * 3.2 * dt, nz = p.z + az / L * 3.2 * dt; collideCircle(nx, nz, 0.35, col, true); p.x = col.x; p.z = col.z; run = true;
       if (p.t <= 0) pedRescue(p);

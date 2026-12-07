@@ -159,6 +159,7 @@ function boatAction() {
 function boatStart() {
   BOAT.on = true; BOAT.done = false; BOAT.lap = 0; BOAT.i = 0; BOAT.t0 = performance.now(); BOAT.beach = 0;
   boatPark();
+  if (typeof meleeStow === 'function') meleeStow();
   G.mode = 'boat'; player.mesh.visible = false;
   $('touch').classList.add('incar'); $('speedo').classList.add('hidden');
   BOAT.hud.classList.remove('hidden');

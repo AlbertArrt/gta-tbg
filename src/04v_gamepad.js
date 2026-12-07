@@ -107,7 +107,9 @@ function padPoll(rawDt) {
     if (b(1) || b(10)) want.add('ShiftLeft');       // ○ lub L3: bieg / nitro
     if (b(2)) want.add('KeyJ');                     // □ dziennik misji
     if (b(3)) want.add('KeyE');                     // △ wsiądź / wysiądź / akcja
-    if (b(4)) want.add('KeyQ'); if (b(5)) want.add('KeyR'); // L1 / R1 radio
+    if (G.mode === 'foot' && typeof MELEE !== 'undefined') { // L1 kopniak, R1 cios, L2 unik, R2 blok
+      if (b(4)) MELEE.reqKick = 1; if (b(5)) MELEE.reqPunch = 1; if (b(7)) MELEE.holdBlock = 1; else MELEE.holdBlock = 0; if (b(6) && !PADS.prevBtn[6]) MELEE.reqDodge = 1;
+    } else { if (b(4)) want.add('KeyQ'); if (b(5)) want.add('KeyR'); } // L1 / R1 radio
     if (b(8)) want.add('KeyM');                     // Select: mapa
     if (b(9)) want.add('Escape');                   // Start: pauza
     if (b(11)) want.add('KeyC');                    // R3: kamera (zbliżenie)
