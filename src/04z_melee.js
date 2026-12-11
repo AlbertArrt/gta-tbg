@@ -6,9 +6,9 @@
 // Pięści i broń biała na piechotę. Własne bryły, efekty i dźwięki.
 // Bez broni palnej. Pula sprite'ów, wspólne materiały, bez alokacji na klatkę.
 const MELEE_KINDS = {
-  bat: { name: 'kij bejsbolowy', dmg: 18, reach: 1.75, cd: 0.48, color: 0xc9843a },
-  bar: { name: 'łom', dmg: 26, reach: 1.5, cd: 0.62, color: 0x8a939c },
-  plank: { name: 'deska', dmg: 14, reach: 1.95, cd: 0.55, color: 0xd7a15a },
+  bat: { name: bi('kij bejsbolowy', 'baseball bat'), dmg: 18, reach: 1.75, cd: 0.48, color: 0xc9843a },
+  bar: { name: bi('łom', 'crowbar'), dmg: 26, reach: 1.5, cd: 0.62, color: 0x8a939c },
+  plank: { name: bi('deska', 'plank'), dmg: 14, reach: 1.95, cd: 0.55, color: 0xd7a15a },
 };
 const MELEE_SPOTS = [
   ['bat', 18, 28], ['bar', -70, 400], ['plank', -330, 900],
@@ -103,7 +103,7 @@ function meleeNear() {
 function meleeTake(d) {
   if (MELEE.slot >= 0) meleeDrop(true);
   d.on = false; d.mesh.visible = false; MELEE.weapon = d.kind; MELEE.slot = MELEE.drops.indexOf(d);
-  toast('Podnosisz: ' + MELEE_KINDS[d.kind].name + '.', 1200);
+  toast(txt('Podnosisz: ', 'You pick up the ') + MELEE_KINDS[d.kind].name + '.', 1200);
 }
 function meleeDrop(quiet) {
   if (!MELEE.weapon) return;
@@ -111,7 +111,7 @@ function meleeDrop(quiet) {
   if (d) { d.on = true; d.x = player.x; d.z = player.z; d.y = groundH(player.x, player.z); d.mesh.visible = true; d.mesh.position.set(d.x, d.y, d.z); }
   if (MELEE.hand[MELEE.weapon]) { const h = MELEE.hand[MELEE.weapon]; h.visible = false; if (h.parent) h.parent.remove(h); scene.add(h); }
   MELEE.weapon = ''; MELEE.slot = -1;
-  if (!quiet) toast('Rzuciłeś broń.', 900);
+  if (!quiet) toast(txt('Rzuciłeś broń.', 'You dropped the weapon.'), 900);
 }
 function meleeAction() {
   if (G.mode !== 'foot' || G.cut) return false;
@@ -240,7 +240,7 @@ function meleeHurtPlayer(n, x, z) {
 }
 function meleeKo() {
   if (G.cut) return; MELEE.hp = 100;
-  banner('NOKAUT!', 'wasted', 2800); meleeThump(true);
+  banner(txt('NOKAUT!', 'KNOCKOUT!'), 'wasted', 2800); meleeThump(true);
   const fee = Math.min(SAVE.money, 40);
   G.cut = { t: 1.8, fn: () => {
     meleeDrop(true); if (typeof setStars === 'function') setStars(0);
@@ -426,7 +426,7 @@ function meleeCam(dt) {
 function meleeHint() {
   if (G.mode !== 'foot') return '';
   const n = meleeNear(); if (!n) return '';
-  return (padOn() ? '△' : isTouch ? 'Dotknij' : 'E') + ': podnieś – ' + MELEE_KINDS[n.kind].name;
+  return (padOn() ? '△' : isTouch ? txt('Dotknij', 'Tap') : 'E') + txt(': podnieś – ', ': pick up – ') + MELEE_KINDS[n.kind].name;
 }
 function updateMelee(dt) {
   if (!MELEE.drops) return;

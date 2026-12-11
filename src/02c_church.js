@@ -74,5 +74,5 @@ function buildDominicanChurch(scene, ring, cx, cz) {
   putBox(g, 1.15, 1.5, 0.2, 0x8ec5ea, 3.2, 4.6, -8.9);
   scene.add(g);
   W.visObjects.push({ obj: g, x: cx, z: cz, r: 28, bias: 120 });
-  W.landmarkChurch = { name: 'Kościół Wniebowzięcia NMP', x: cx, z: cz, h: 34, landmark: 'kosciol-wniebowziecia' };
+  W.landmarkChurch = { name: 'Kościół Wniebowzięcia NMP', x: cx, z: cz, h: 34, landmark: 'kosciol-wniebowziecia' }; // visPin / visPlace translate the label
 }

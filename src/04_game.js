@@ -10,8 +10,8 @@ const clock = new THREE.Clock();
 const FOG_DAY = new THREE.Color(TOON ? '#cfe6f7' : '#bcd3e6'), FOG_NIGHT = new THREE.Color('#0b1424');
 
 function sessionBusy() { return G.mode === 'boat'; }
-function toast(msg, ms = 1400) { if (sessionBusy() && /Nowość/.test(msg || '')) return; const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
-function hideNewsToast() { const t = $('toast'); if (t && /Nowość/.test(t.textContent || '')) { t.style.opacity = 0; clearTimeout(toast._t); } }
+function toast(msg, ms = 1400) { if (sessionBusy() && /Nowość|New:/.test(msg || '')) return; const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.opacity = 0; }, ms); }
+function hideNewsToast() { const t = $('toast'); if (t && /Nowość|New:/.test(t.textContent || '')) { t.style.opacity = 0; clearTimeout(toast._t); } }
 function hint(msg) { const h = $('hint'); if (msg) { h.textContent = msg; h.style.display = 'block'; } else h.style.display = 'none'; }
 
 function applyQuality() {
@@ -56,11 +56,11 @@ async function init() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 70000);
-  setLoad(0.05, 'Wczytywanie danych OpenStreetMap…');
+  setLoad(0.05, txt('Wczytywanie danych OpenStreetMap…', 'Loading OpenStreetMap data…'));
   const data = await loadData();
-  setLoad(0.15, 'Teren i zieleń…'); await nextFrame();
+  setLoad(0.15, txt('Teren i zieleń…', 'Ground and greenery…')); await nextFrame();
   await buildWorld(data, scene, renderer);
-  if (typeof initRelief === 'function') { setLoad(0.16, 'Rzeźba terenu (NMT)…'); await initRelief(); }
+  if (typeof initRelief === 'function') { setLoad(0.16, txt('Rzeźba terenu (NMT)…', 'Terrain relief (DEM)…')); await initRelief(); }
   W.treeDensity = QUALITY[settings.quality].trees;
   sky = makeSky(scene);
   hemi = new THREE.HemisphereLight(0xdfefff, 0x6f7a5a, 1.6); scene.add(hemi);
@@ -75,7 +75,7 @@ async function init() {
   applyTime(); applyQuality();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
-  setLoad(1, 'Gotowe!');
+  setLoad(1, txt('Gotowe!', 'Ready!'));
   $('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
   G.ready = true;
   renderer.setAnimationLoop(loop);
@@ -147,23 +147,23 @@ function enterExit() {
   if (G.mode === 'foot') {
     let best = null, bd = 3.8;
     for (const c of cars) { if (!c.g.visible) continue; const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; best = c; } }
-    if (!best) { toast('Podejdź bliżej do samochodu'); return false; }
-    if (best.wrecked) { toast('Ten wrak już nie pojedzie'); return false; }
-    if (best.ai) carjack(best); else if (best.police) { if (best.pai) policeLeave(best); crime('carjack'); toast('Kradniesz radiowóz!', 1600); }
+    if (!best) { toast(txt('Podejdź bliżej do samochodu', 'Get closer to the car')); return false; }
+    if (best.wrecked) { toast(txt('Ten wrak już nie pojedzie', 'That wreck is not going anywhere')); return false; }
+    if (best.ai) carjack(best); else if (best.police) { if (best.pai) policeLeave(best); crime('carjack'); toast(txt('Kradniesz radiowóz!', 'You steal a police cruiser!'), 1600); }
     if (typeof meleeStow === 'function') meleeStow();
     if (best.rider) best.rider.visible = true;
     activeCar = best; G.mode = 'car'; player.mesh.visible = false; G.yaw = best.h;
-    $('speedo').classList.remove('hidden'); $('touch').classList.add('incar'); $('tEnter').textContent = 'Wysiądź';
+    $('speedo').classList.remove('hidden'); $('touch').classList.add('incar'); $('tEnter').textContent = txt('Wysiądź', 'Get out');
     return true;
   }
-  const c = activeCar; if (c.speed > 4) { toast('Zwolnij, aby wysiąść'); return false; }
+  const c = activeCar; if (c.speed > 4) { toast(txt('Zwolnij, aby wysiąść', 'Slow down to get out')); return false; }
   const fx = Math.sin(c.h), fz = Math.cos(c.h); const rx = Math.cos(c.h), rz = -Math.sin(c.h);
   let px = c.x - rx * 2.0, pz = c.z - rz * 2.0;
   if (insideBuilding(px, pz, 0.5)) { px = c.x + rx * 2.0; pz = c.z + rz * 2.0; }
   if (insideBuilding(px, pz, 0.5)) { [px, pz] = findFree(c.x - fx * 3.5, c.z - fz * 3.5, 0.6); }
   player.x = px; player.z = pz; player.y = groundH(px, pz); player.h = c.h; player.mesh.visible = true;
   c.vx = c.vz = 0; activeCar = null; G.mode = 'foot'; if (c.rider) c.rider.visible = false;
-  $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); $('tEnter').textContent = 'Wsiądź';
+  $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); $('tEnter').textContent = txt('Wsiądź', 'Get in');
   return true;
 }
 
@@ -197,7 +197,7 @@ function updateFoot(dt) {
     if (typeof waterAt === 'function' && waterAt(px, pz) === 'deep') {
       px = player.x; pz = player.z;
       const now = performance.now();
-      if (now - (G.wetFoot || 0) > 1600) { G.wetFoot = now; toast('Za głęboko! Tu się nie przejdzie.'); }
+      if (now - (G.wetFoot || 0) > 1600) { G.wetFoot = now; toast(txt('Za głęboko! Tu się nie przejdzie.', 'Too deep! You cannot walk here.')); }
     }
     for (const c of cars) for (const [cx, cz] of c.circles()) { const dx = px - cx, dz = pz - cz, d = Math.hypot(dx, dz); if (d < 1.3 && d > 1e-4) { px = cx + dx / d * 1.3; pz = cz + dz / d * 1.3; } }
     player.x = px; player.z = pz;
@@ -302,7 +302,7 @@ function updateCar(c, dt, drive) {
       if (back) { c.x = back.x; c.z = back.z; c.dry = { x: back.x, z: back.z }; }
       else { c.x = ox; c.z = oz; }
       c.vx = 0; c.vz = 0;
-      if (isPlayer && performance.now() - (G.wetCar || 0) > 1600) { G.wetCar = performance.now(); toast('Auto nie pływa!'); }
+      if (isPlayer && performance.now() - (G.wetCar || 0) > 1600) { G.wetCar = performance.now(); toast(txt('Auto nie pływa!', 'The car cannot swim!')); }
       break;
     }
   }
@@ -325,7 +325,7 @@ function updateCar(c, dt, drive) {
   }
   const now = performance.now();
   if (impact > 4) collisionFx(c, impact);
-  if (impact > 3) { damageCar(c, impactDamage(impact)); if (c === activeCar && now - (G.lastHit || 0) > 700) { G.lastHit = now; G.collisions++; if (typeof missionImpact === 'function') missionImpact(impact); toast('Bum! Kolizja'); } }
+  if (impact > 3) { damageCar(c, impactDamage(impact)); if (c === activeCar && now - (G.lastHit || 0) > 700) { G.lastHit = now; G.collisions++; if (typeof missionImpact === 'function') missionImpact(impact); toast(txt('Bum! Kolizja', 'Boom! Collision')); } }
   updateCarVertical(c, dt);
   c.sync();
   { const hs = Math.sin(c.h), hc = Math.cos(c.h); c.vFl = c.vx * hs + c.vz * hc; c.vRl = c.vx * hc - c.vz * hs; } c.thrl = thr; c.handl = hand; c.brkl = brk;
@@ -345,7 +345,7 @@ function updateCarVertical(c, dt) {
   const gv = (gh - (c.pgh === undefined ? gh : c.pgh)) / Math.max(dt, 1e-3);
   c.vy -= 24 * dt; c.y += c.vy * dt;
   if (c.y <= gh) {
-    if (c.air && c.vy < -3) { c.susV -= Math.min(6, -c.vy * 0.45); if (c === activeCar && -c.vy > 9) toast('Twarde lądowanie!', 900); }
+    if (c.air && c.vy < -3) { c.susV -= Math.min(6, -c.vy * 0.45); if (c === activeCar && -c.vy > 9) toast(txt('Twarde lądowanie!', 'Hard landing!'), 900); }
     else c.susV -= clamp(gv - (c.pgv || 0), -40, 40) * 0.03;
     c.y = gh; c.vy = clamp(gv, -12, 14); c.air = false;
   } else c.air = c.y > gh + 0.3;
@@ -490,8 +490,8 @@ function loop() {
     const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
     const bh = typeof boatHint === 'function' ? boatHint() : '';
     const mh = typeof meleeHint === 'function' ? meleeHint() : '';
-    hint(bh || mh || eh || (near ? (padOn() ? 'Naciśnij △, aby wsiąść' : isTouch ? 'Naciśnij Wsiądź' : 'Naciśnij E albo F, aby wsiąść') : '') || ride);
-    const lbl = G.mode === 'boat' ? 'Wyjdź' : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : 'AKCJA') : 'Wsiądź') : 'Wysiądź');
+    hint(bh || mh || eh || (near ? (padOn() ? txt('Naciśnij △, aby wsiąść', 'Press △ to get in') : isTouch ? txt('Naciśnij Wsiądź', 'Press Get in') : txt('Naciśnij E albo F, aby wsiąść', 'Press E or F to get in')) : '') || ride);
+    const lbl = G.mode === 'boat' ? txt('Wyjdź', 'Exit') : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : txt('AKCJA', 'ACTION')) : txt('Wsiądź', 'Get in')) : txt('Wysiądź', 'Get out'));
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }
   engineTick(rawDt);

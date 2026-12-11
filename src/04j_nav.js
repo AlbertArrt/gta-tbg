@@ -84,7 +84,7 @@ function closestOnNet(src, x, z, maxR) {
 
 function fmtM(m) {
   if (!isFinite(m) || m < 0) m = 0;
-  if (m >= 950) return (m / 1000).toFixed(1).replace('.', ',') + ' km';
+  if (m >= 950) return dec(m / 1000, 1) + ' km';
   return Math.round(m) + ' m';
 }
 function angNorm(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
@@ -182,7 +182,7 @@ function remainAlong(pts, pr) {
   return d;
 }
 function nextTurn(pts, pr, hP) {
-  if (!pts || pts.length < 4) return 'prosto';
+  if (!pts || pts.length < 4) return txt('prosto', 'straight');
   const i0 = pr.i;
   const h0 = Math.atan2(pts[i0 + 2] - pts[i0], pts[i0 + 3] - pts[i0 + 1]);
   const fx = Math.sin(hP), fz = Math.cos(hP);
@@ -192,14 +192,17 @@ function nextTurn(pts, pr, hP) {
     const h1 = Math.atan2(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
     const ang = angNorm(h1 - h0);
     if (Math.abs(ang) > 0.55 && acc > 12) {
-      const dir = ang < 0 ? 'w prawo' : 'w lewo';
-      return (dot < -0.45 && acc < 40 ? 'zawróć, potem ' : 'za ' + fmtM(acc) + ' ') + dir;
+      const right = ang < 0;
+      const sidePl = right ? 'w prawo' : 'w lewo';
+      const sideEn = right ? 'right' : 'left';
+      if (dot < -0.45 && acc < 40) return txt('zawróć, potem ' + sidePl, 'turn around, then ' + sideEn);
+      return txt('za ' + fmtM(acc) + ' ' + sidePl, sideEn + ' in ' + fmtM(acc));
     }
     acc += Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
     if (acc > 220) break;
   }
-  if (dot < -0.55) return 'zawróć';
-  return 'prosto';
+  if (dot < -0.55) return txt('zawróć', 'turn around');
+  return txt('prosto', 'straight');
 }
 function routeClass(x, z) {
   const id = nearestNode(x, z, 220);
@@ -229,7 +232,7 @@ function saneDest(x, z) {
 }
 function planRoute(px, pz, dx, dz) {
   const dest = saneDest(dx, dz);
-  if (dest.water || inWater(dx, dz)) return { status: 'water', pts: [], tail: null, note: 'Cel leży na wodzie. Trasy nie rysuję – wybierz brzeg.' };
+  if (dest.water || inWater(dx, dz)) return { status: 'water', pts: [], tail: null, note: txt('Cel leży na wodzie. Trasy nie rysuję – wybierz brzeg.', 'The goal is on the water. No route is drawn – pick the shore.') };
   dx = dest.x; dz = dest.z;
   const pOff = routeClass(px, pz) === 'off';
   const dOff = routeClass(dx, dz) === 'off';
@@ -242,13 +245,13 @@ function planRoute(px, pz, dx, dz) {
       if (path) {
         let pts = simplifyPath(pathPointsGraph(TRAIL, path), 16);
         if (pts.length >= 2 && segmentClear(px, pz, pts[0], pts[1])) pts = [px, pz].concat(pts);
-        return { status: 'trail', pts, tail: null, note: 'Ścieżki off-road (OSM), bez skrótu przez jezioro.' };
+        return { status: 'trail', pts, tail: null, note: txt('Ścieżki off-road (OSM), bez skrótu przez jezioro.', 'Off-road paths (OSM), no shortcut across the lake.') };
       }
     }
-    return { status: 'disconnected', pts: [], tail: null, note: 'Te punkty nie łączy żadna ścieżka. Nie prowadzę na skróty przez jezioro.' };
+    return { status: 'disconnected', pts: [], tail: null, note: txt('Te punkty nie łączy żadna ścieżka. Nie prowadzę na skróty przez jezioro.', 'No path joins these points. I will not cut across the lake.') };
   }
   if (pOff && !dOff) {
-    return { status: 'disconnected', pts: [], tail: null, note: 'Jesteś na trasach nad jeziorem. Ulicami stąd nie dojedziesz – wróć przyciskiem przy starcie trasy (pod pomnik).' };
+    return { status: 'disconnected', pts: [], tail: null, note: txt('Jesteś na trasach nad jeziorem. Ulicami stąd nie dojedziesz – wróć przyciskiem przy starcie trasy (pod pomnik).', 'You are on the trails above the lake. Streets do not reach here – use the button at the trail start (back to the monument).') };
   }
 
   const pCity = nearestNode(px, pz, 280);
@@ -262,36 +265,37 @@ function planRoute(px, pz, dx, dz) {
       if (path) {
         let pts = simplifyPath(pathPointsGraph(GPSG || { nodes: TR.nodes, adj: TR.adj, edges: TR.edges }, path), 18);
         if (pts.length >= 2 && segmentClear(px, pz, pts[0], pts[1])) pts = [px, pz].concat(pts);
-        return { status: 'road-stop', pts, tail: null, note: 'Ulica urywa się przed off-roadem. Dalej tylko ścieżki albo teleport przy pomniku Głowackiego.' };
+        return { status: 'road-stop', pts, tail: null, note: txt('Ulica urywa się przed off-roadem. Dalej tylko ścieżki albo teleport przy pomniku Głowackiego.', 'The street ends before the off-road. From here, only the paths or the teleport by the Głowacki monument.') };
       }
     }
-    return { status: 'disconnected', pts: [], tail: null, note: 'Cel jest na trasach nad jeziorem. Z tej ulicy nie ma przejazdu – pomnik Głowackiego (teleport) albo plaża.' };
+    return { status: 'disconnected', pts: [], tail: null, note: txt('Cel jest na trasach nad jeziorem. Z tej ulicy nie ma przejazdu – pomnik Głowackiego (teleport) albo plaża.', 'The goal is on the trails above the lake. This street does not connect – Głowacki monument (teleport) or the beach.') };
   }
 
   if (pCity >= 0 && dCity >= 0 && pCd < 300 && dCd < 1400) {
     const gph = GPSG || { nodes: TR.nodes, adj: TR.adj, edges: TR.edges };
     const path = astarGraph(gph, pCity, dCity, 12000);
-    if (!path) return { status: 'disconnected', pts: [], tail: null, note: 'Brak połączenia w grafie ulic. Nie rysuję skrótu przez zabudowę ani wodę.' };
+    if (!path) return { status: 'disconnected', pts: [], tail: null, note: txt('Brak połączenia w grafie ulic. Nie rysuję skrótu przez zabudowę ani wodę.', 'No connection in the street graph. No shortcut through buildings or water.') };
     let pts = simplifyPath(pathPointsGraph(gph, path), 18);
     const end = TR.nodes[dCity];
     if (pts.length < 2) pts = [end.x, end.z, end.x, end.z];
     if (segmentClear(px, pz, pts[0], pts[1]) && Math.hypot(px - pts[0], pz - pts[1]) > 6) pts = [px, pz].concat(pts);
     const leg = Math.hypot(dx - end.x, dz - end.z);
     if (leg > 26) {
-      if (segmentClear(end.x, end.z, dx, dz)) return { status: 'walk', pts, tail: [end.x, end.z, dx, dz], note: 'Koniec ulicy, dalej ' + fmtM(leg) + ' pieszo otwartym terenem.' };
-      return { status: 'road-stop', pts, tail: null, note: 'Ulica kończy się ' + fmtM(leg) + ' przed celem (zabudowa albo woda). Dalej bez linii.' };
+      if (segmentClear(end.x, end.z, dx, dz)) return { status: 'walk', pts, tail: [end.x, end.z, dx, dz], note: txt('Koniec ulicy, dalej ' + fmtM(leg) + ' pieszo otwartym terenem.', 'End of the street, then ' + fmtM(leg) + ' on foot across open ground.') };
+      return { status: 'road-stop', pts, tail: null, note: txt('Ulica kończy się ' + fmtM(leg) + ' przed celem (zabudowa albo woda). Dalej bez linii.', 'The street ends ' + fmtM(leg) + ' before the goal (buildings or water). No line after that.') };
     }
     return { status: 'road', pts, tail: null, note: '' };
   }
-  return { status: 'disconnected', pts: [], tail: null, note: 'Za daleko od sieci ulic. Została odległość w linii prostej, bez narysowanej trasy.' };
+  return { status: 'disconnected', pts: [], tail: null, note: txt('Za daleko od sieci ulic. Została odległość w linii prostej, bez narysowanej trasy.', 'Too far from the street network. Only a straight-line distance is left, with no drawn route.') };
 }
 function refreshInstr(px, pz) {
   const straight = Math.hypot(NAV.dx - px, NAV.dz - pz);
   NAV.straight = straight;
   if (!NAV.on) { NAV.instr = ''; return; }
-  if (NAV.status === 'water') { NAV.dist = straight; NAV.instr = 'Cel na wodzie · ' + fmtM(straight) + ' · bez trasy'; return; }
+  NAV.atGoal = false;
+  if (NAV.status === 'water') { NAV.dist = straight; NAV.instr = txt('Cel na wodzie · ', 'Goal on the water · ') + fmtM(straight) + txt(' · bez trasy', ' · no route'); return; }
   if (NAV.status === 'disconnected' || !NAV.pts || NAV.pts.length < 4) {
-    NAV.dist = straight; NAV.instr = fmtM(straight) + ' w linii prostej · ' + (NAV.note || 'brak trasy ulicami'); return;
+    NAV.dist = straight; NAV.instr = fmtM(straight) + txt(' w linii prostej · ', ' as the crow flies · ') + (NAV.note || txt('brak trasy ulicami', 'no street route')); return;
   }
   const pr = projRoute(px, pz, NAV.pts); NAV.pr = pr;
   const along = remainAlong(NAV.pts, pr);
@@ -299,12 +303,12 @@ function refreshInstr(px, pz) {
   NAV.dist = along + tailL;
   const hP = G.mode === 'car' && activeCar ? activeCar.h : player.h;
   let dir = nextTurn(NAV.pts, pr, hP);
-  if (NAV.status === 'walk' && along < 22) dir = 'dalej pieszo ' + fmtM(Math.max(0, tailL - Math.max(0, 22 - along)));
-  if (NAV.status === 'road' || NAV.status === 'trail') NAV.instr = dir + ' · zostało ' + fmtM(NAV.dist);
-  else if (NAV.status === 'walk') NAV.instr = dir + ' · ' + fmtM(NAV.dist) + ' · dalej pieszo, bez skrótu przez budynki';
+  if (NAV.status === 'walk' && along < 22) dir = txt('dalej pieszo ', 'on foot ') + fmtM(Math.max(0, tailL - Math.max(0, 22 - along)));
+  if (NAV.status === 'road' || NAV.status === 'trail') NAV.instr = dir + txt(' · zostało ', ' · left ') + fmtM(NAV.dist);
+  else if (NAV.status === 'walk') NAV.instr = dir + ' · ' + fmtM(NAV.dist) + txt(' · dalej pieszo, bez skrótu przez budynki', ' · on foot from here, no shortcut through buildings');
   else NAV.instr = dir + ' · ' + fmtM(NAV.dist) + ' · ' + NAV.note;
-  if (pr.d > 42) NAV.instr = 'do ulicy ' + fmtM(pr.d) + ' · ' + NAV.instr;
-  if (straight < 14 && along < 18) NAV.instr = 'Jesteś przy celu';
+  if (pr.d > 42) NAV.instr = txt('do ulicy ', 'to the road ') + fmtM(pr.d) + ' · ' + NAV.instr;
+  if (straight < 14 && along < 18) { NAV.atGoal = true; NAV.instr = txt('Jesteś przy celu', 'You are at the goal'); }
 }
 function buildPlan(px, pz) {
   NAV.plannedAt = performance.now(); NAV.plans++; NAV.anchorX = px; NAV.anchorZ = pz; NAV.cls = routeClass(px, pz); NAV.dirty = false;
@@ -312,13 +316,13 @@ function buildPlan(px, pz) {
     const plan = planRoute(px, pz, NAV.dx, NAV.dz);
     NAV.status = plan.status; NAV.note = plan.note || ''; NAV.pts = plan.pts || []; NAV.tail = plan.tail;
     NAV.tailClear = !!(plan.tail && segmentClear(plan.tail[0], plan.tail[1], plan.tail[2], plan.tail[3]));
-    if (plan.tail && !NAV.tailClear) { NAV.tail = null; NAV.status = 'road-stop'; if (!NAV.note) NAV.note = 'Ostatni odcinek przecina zabudowę albo wodę – linii nie rysuję.'; }
+    if (plan.tail && !NAV.tailClear) { NAV.tail = null; NAV.status = 'road-stop'; if (!NAV.note) NAV.note = txt('Ostatni odcinek przecina zabudowę albo wodę – linii nie rysuję.', 'The last stretch cuts through buildings or water – no line there.'); }
     const end = NAV.pts.length >= 2 ? Math.round(NAV.pts[NAV.pts.length - 2]) + ',' + Math.round(NAV.pts[NAV.pts.length - 1]) : '';
     const start = NAV.pts.length >= 2 ? Math.round(NAV.pts[0]) + ',' + Math.round(NAV.pts[1]) : '';
     NAV.sig = NAV.status + '|' + start + '>' + end + '|' + NAV.pts.length;
     if (NAV.status !== 'road-stop') NAV.stuckGate = false;
   } catch (e) {
-    console.error(e); NAV.status = 'disconnected'; NAV.note = 'Nie udało się policzyć trasy.'; NAV.pts = []; NAV.tail = null;
+    console.error(e); NAV.status = 'disconnected'; NAV.note = txt('Nie udało się policzyć trasy.', 'Could not work out a route.'); NAV.pts = []; NAV.tail = null;
   }
   refreshInstr(px, pz); placeMarkers();
 }
@@ -357,7 +361,7 @@ function navSet(x, z, name, opt) {
   opt = opt || {}; if (!player) return;
   const dest = saneDest(x, z);
   NAV.on = true; NAV.dx = dest.water ? x : dest.x; NAV.dz = dest.water ? z : dest.z;
-  NAV.name = name || 'Cel'; NAV.src = opt.src || 'place'; NAV.follow = NAV.src === 'mission';
+  NAV.name = name || txt('Cel', 'Goal'); NAV.src = opt.src || 'place'; NAV.follow = NAV.src === 'mission';
   NAV.dirty = true; NAV.offT = 0; NAV.offSince = 0; NAV.stuckGate = false; NAV.holdUntil = 0;
   const f = focusXZ(); buildPlan(f.x, f.z);
 }
@@ -430,10 +434,10 @@ const OBJ = { open: true, pref: null, introAt: 0, introDone: false };
 function objShort() { return !!(window.matchMedia && matchMedia('(max-height: 520px)').matches); }
 function objDirShort() {
   if (!NAV.on || !NAV.instr) return '';
-  if (NAV.instr === 'Jesteś przy celu') return 'u celu';
+  if (NAV.atGoal) return txt('u celu', 'at goal');
   const parts = NAV.instr.split(' · ').map((s) => s.trim()).filter(Boolean);
-  const dir = parts.find((p) => /^(za |w lewo|w prawo|zawróć|prosto|dalej |do ulicy)/i.test(p)) || parts[0] || '';
-  return dir.length > 24 ? dir.slice(0, 23) + '…' : dir;
+  const dir = parts.find((p) => /^(za |w lewo|w prawo|zawróć|prosto|dalej |do ulicy|in |left|right|turn around|straight|on foot|to the road)/i.test(p)) || parts[0] || '';
+  return dir.length > 28 ? dir.slice(0, 27) + '…' : dir;
 }
 function objWantOpen() {
   if (OBJ.pref !== null) return !!OBJ.pref;
@@ -473,7 +477,7 @@ function paintHud() {
   objApply(el);
   const title = $('objTitle'), text = $('objText'), time = $('objTime'), gps = $('objGps'), btn = $('gpsX');
   if (title) title.textContent = m ? m.name : 'GPS';
-  if (text) text.textContent = m && m.obj ? m.obj : (NAV.name || '');
+  if (text) text.textContent = m && m.obj ? m.obj : visPlace(NAV.name || '');
   const cargo = $('objCargo');
   if (cargo) {
     const on = !!(m && typeof m.cargo === 'number');
@@ -536,7 +540,7 @@ function initNav() {
   const zg = new THREE.TorusGeometry(100, 0.5, 6, 48); zg.rotateX(Math.PI / 2);
   NAV.zone = new THREE.Mesh(zg, new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.85 }));
   NAV.zone.visible = false; scene.add(NAV.zone);
-  const x = $('gpsX'); if (x) { x.onclick = (e) => { e.stopPropagation(); navClear(); toast('GPS wyłączony', 1200); }; x.addEventListener('pointerdown', (e) => e.stopPropagation()); }
+  const x = $('gpsX'); if (x) { x.onclick = (e) => { e.stopPropagation(); navClear(); toast(txt('GPS wyłączony', 'GPS off'), 1200); }; x.addEventListener('pointerdown', (e) => e.stopPropagation()); }
   bindObjPanel();
   bindJournal(); bindTutor(); bindMapGps();
   for (const id of ['journal', 'tutor']) { const n = $(id); if (!n) continue; n.addEventListener('pointerdown', (e) => e.stopPropagation()); n.addEventListener('mousedown', (e) => e.stopPropagation()); }
@@ -552,7 +556,7 @@ function misBucket(m) {
 }
 function bestLabel(m) {
   if (!m.bestKey || SAVE.best[m.bestKey] == null) return '';
-  return m.bestLow ? ('rekord ' + fmtT(SAVE.best[m.bestKey])) : ('rekord ' + Math.round(SAVE.best[m.bestKey]) + ' pkt');
+  return m.bestLow ? (txt('rekord ', 'record ') + fmtT(SAVE.best[m.bestKey])) : (txt('rekord ', 'record ') + Math.round(SAVE.best[m.bestKey]) + txt(' pkt', ' pts'));
 }
 function openJournal() {
   if (!G.started || G.tutor || G.dialogOpen || G.inGarage || G.inRange || (typeof POL !== 'undefined' && POL.shop)) return;
@@ -567,7 +571,7 @@ function closeJournal() {
 function renderJournal() {
   const tabs = $('jTabs'); const body = $('jBody'); if (!tabs || !body) return;
   tabs.innerHTML = '';
-  for (const [id, label] of [['active', 'Aktywna'], ['open', 'Dostępne'], ['jobs', 'Zlecenia'], ['done', 'Ukończone']]) {
+  for (const [id, label] of [['active', txt('Aktywna', 'Active')], ['open', txt('Dostępne', 'Available')], ['jobs', txt('Zlecenia', 'Jobs')], ['done', txt('Ukończone', 'Done')]]) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = JRN.tab === id ? 'on' : '';
     b.onclick = () => { JRN.tab = id; renderJournal(); }; tabs.appendChild(b);
   }
@@ -577,12 +581,12 @@ function renderJournal() {
   const rows = MIS.list.filter((m) => (JRN.tab === 'active' ? misBucket(m) === 'active' : JRN.tab === 'done' ? (m.done && misBucket(m) !== 'active') : misBucket(m) === 'open' || misBucket(m) === 'locked'));
   if (JRN.tab === 'active' && MIS.active) {
     const info = document.createElement('div'); info.className = 'jNow';
-    info.textContent = (MIS.active.obj || 'Jedź według dziennika') + (typeof MIS.active.t === 'number' ? ' · ⏱ ' + fmtT(Math.max(0, MIS.active.t)).slice(0, 5) : '');
+    info.textContent = (MIS.active.obj || txt('Jedź według dziennika', 'Follow the journal')) + (typeof MIS.active.t === 'number' ? ' · ⏱ ' + fmtT(Math.max(0, MIS.active.t)).slice(0, 5) : '');
     body.appendChild(info);
   }
   if (!rows.length) {
     const e = document.createElement('div'); e.className = 'jEmpty';
-    e.textContent = JRN.tab === 'active' ? 'Brak aktywnej misji. Wejdź w Dostępne albo szukaj świecącego „!”.' : (JRN.tab === 'done' ? 'Jeszcze nic nie ukończone.' : 'Wszystko już zaliczone – powtórki są w zakładce Ukończone.');
+    e.textContent = JRN.tab === 'active' ? txt('Brak aktywnej misji. Wejdź w Dostępne albo szukaj świecącego „!”.', 'No active mission. Open Available, or look for a glowing “!”.') : (JRN.tab === 'done' ? txt('Jeszcze nic nie ukończone.', 'Nothing finished yet.') : txt('Wszystko już zaliczone – powtórki są w zakładce Ukończone.', 'Everything is done – replays are on the Done tab.'));
     body.appendChild(e); return;
   }
   for (const m of rows) body.appendChild(journalCard(m));
@@ -593,11 +597,11 @@ function journalCard(m) {
   const who = document.createElement('div'); who.className = 'jWho'; who.textContent = m.who + (m.where ? ' · ' + m.where : '') + (typeof npcPin === 'function' ? ' · ' + npcPin(m) : ''); card.appendChild(who);
   const rec = document.createElement('div'); rec.className = 'jPay';
   const paid = m.side && SAVE.claimed[m.id];
-  rec.textContent = m.range ? ('Wypłata za przebieg, zwykle 150–250 zł' + (bestLabel(m) ? ' · ' + bestLabel(m) : '')) : ('Nagroda: ' + m.reward + ' zł' + (m.side ? (paid ? ' · już odebrana (zostaje premia za rekord)' : ' · pierwszy raz') : ' · można powtarzać') + (bestLabel(m) ? ' · ' + bestLabel(m) : ''));
+  rec.textContent = m.range ? (txt('Wypłata za przebieg, zwykle 150–250 zł', 'Payout per run, usually 150–250 zł') + (bestLabel(m) ? ' · ' + bestLabel(m) : '')) : (txt('Nagroda: ', 'Reward: ') + m.reward + ' zł' + (m.side ? (paid ? txt(' · już odebrana (zostaje premia za rekord)', ' · already collected (a record bonus remains)') : txt(' · pierwszy raz', ' · first time')) : txt(' · można powtarzać', ' · can be repeated')) + (bestLabel(m) ? ' · ' + bestLabel(m) : ''));
   card.appendChild(rec);
   if (m.steps && m.steps.length) { const ol = document.createElement('ol'); for (const s of m.steps) { const li = document.createElement('li'); li.textContent = s; ol.appendChild(li); } card.appendChild(ol); }
   else { const p = document.createElement('p'); p.textContent = m.text; card.appendChild(p); }
-  if (misBucket(m) === 'locked') { const l = document.createElement('div'); l.className = 'jLock'; l.textContent = 'Zablokowane: ukończ ' + m.needs + ' misji fabularnych (masz ' + storyDoneCount() + ').'; card.appendChild(l); return card; }
+  if (misBucket(m) === 'locked') { const l = document.createElement('div'); l.className = 'jLock'; l.textContent = txt('Zablokowane: ukończ ', 'Locked: finish ') + m.needs + txt(' misji fabularnych (masz ', ' story missions (you have ') + storyDoneCount() + ').'; card.appendChild(l); return card; }
   const btns = document.createElement('div'); btns.className = 'jBtns';
   const gps = document.createElement('button'); gps.type = 'button'; gps.textContent = 'GPS';
   gps.onclick = () => {
@@ -607,13 +611,13 @@ function journalCard(m) {
   };
   btns.appendChild(gps);
   if (MIS.active && MIS.active.id === m.id) {
-    const c = document.createElement('button'); c.type = 'button'; c.className = 'sec'; c.textContent = 'Anuluj';
+    const c = document.createElement('button'); c.type = 'button'; c.className = 'sec'; c.textContent = txt('Anuluj', 'Cancel');
     c.onclick = () => { missionCancel(); renderJournal(); };
-    const r = document.createElement('button'); r.type = 'button'; r.textContent = 'Od nowa';
+    const r = document.createElement('button'); r.type = 'button'; r.textContent = txt('Od nowa', 'Restart');
     r.onclick = () => { missionCancel(); missionStart(m); closeJournal(); };
     btns.appendChild(r); btns.appendChild(c);
   } else if (!MIS.active && !m.range) {
-    const go = document.createElement('button'); go.type = 'button'; go.textContent = m.done ? 'Jedź ponownie' : 'Przyjmij';
+    const go = document.createElement('button'); go.type = 'button'; go.textContent = m.done ? txt('Jedź ponownie', 'Run it again') : txt('Przyjmij', 'Accept');
     go.onclick = () => { closeJournal(); missionStart(m); };
     btns.appendChild(go);
   }
@@ -626,10 +630,10 @@ function bindJournal() {
 
 // ---- samouczek
 const TUTOR = [
-  { h: 'Ruszaj', p: 'Komputer: WASD albo strzałki, mysz rozgląda się po kliknięciu w ekran. Telefon: lewy joystick to ruch, przeciąganie prawej strony obraca kamerę. Shift / BIEG to bieg, w aucie nitro (gdy je masz).' },
-  { h: 'Auto, mapa, GPS', p: 'E, F albo Wsiądź – wsiądź i wysiądź. Pieszo: WASD i Shift (bieg), na telefonie joystick i BIEG. M albo minimapa otwiera dużą mapę: przeciągnij, uszczypnij albo kółko, żeby przybliżyć. Dotknięcie punktu ustawia GPS. Lista po prawej nadal teleportuje. G albo „Anuluj GPS” kasuje cel.' },
-  { h: 'Misje i dziennik', p: 'Świecące „!” to zleceniodawcy. Dziennik (J albo 📒) ma zakładki Aktywna, Dostępne i Ukończone: kroki, nagroda, rekord. Można przyjąć, przerwać i jechać od nowa. Zegar misji stoi, gdy dziennik albo mapa jest otwarta.' },
-  { h: 'Policja, garaż, radio', p: 'Gwiazdki za potrącenie, taran radiowozu, kradzież i pędzenie obok policji. Zgub pościg albo wpadnij do lakierni. Niebieskie G to garaż i tuning. Q / R zmienia stację (Antyradio, Jazz Kultura, Opera, Radio Leliwa). T wycisza. Gdy stacja milczy, radio samo bierze następną. Ten samouczek włączysz ponownie z menu.' },
+  { h: bi('Ruszaj', 'Move'), p: bi('Komputer: WASD albo strzałki, mysz rozgląda się po kliknięciu w ekran. Telefon: lewy joystick to ruch, przeciąganie prawej strony obraca kamerę. Shift / BIEG to bieg, w aucie nitro (gdy je masz).', 'Computer: WASD or the arrows, the mouse looks around after you click the screen. Phone: the left stick moves you, dragging the right side turns the camera. Shift / SPRINT is a run, and nitro in a car (once you have it).') },
+  { h: bi('Auto, mapa, GPS', 'Car, map, GPS'), p: bi('E, F albo Wsiądź – wsiądź i wysiądź. Pieszo: WASD i Shift (bieg), na telefonie joystick i BIEG. M albo minimapa otwiera dużą mapę: przeciągnij, uszczypnij albo kółko, żeby przybliżyć. Dotknięcie punktu ustawia GPS. Lista po prawej nadal teleportuje. G albo „Anuluj GPS” kasuje cel.', 'E, F, or Get in – get in and get out. On foot: WASD and Shift (sprint); on a phone, the stick and SPRINT. M or the minimap opens the big map: drag, pinch, or use the wheel to zoom. Tapping a point sets GPS. The list on the right still teleports. G or “Cancel GPS” clears the goal.') },
+  { h: bi('Misje i dziennik', 'Missions and the journal'), p: bi('Świecące „!” to zleceniodawcy. Dziennik (J albo 📒) ma zakładki Aktywna, Dostępne i Ukończone: kroki, nagroda, rekord. Można przyjąć, przerwać i jechać od nowa. Zegar misji stoi, gdy dziennik albo mapa jest otwarta.', 'A glowing “!” is a mission giver. The journal (J or 📒) has Active, Available, and Done tabs: steps, reward, record. You can accept, cancel, and run it again. The mission clock pauses while the journal or the map is open.') },
+  { h: bi('Policja, garaż, radio', 'Police, garage, radio'), p: bi('Gwiazdki za potrącenie, taran radiowozu, kradzież i pędzenie obok policji. Zgub pościg albo wpadnij do lakierni. Niebieskie G to garaż i tuning. Q / R zmienia stację (Antyradio, Jazz Kultura, Opera, Radio Leliwa). T wycisza. Gdy stacja milczy, radio samo bierze następną. Ten samouczek włączysz ponownie z menu.', 'Stars for hitting someone, ramming a cruiser, stealing a car, and speeding past the police. Lose the chase or duck into a paint shop. A blue G is a garage and tuning. Q / R changes the station (Antyradio, Jazz Kultura, Opera, Radio Leliwa). T mutes. If a station is silent, the radio skips ahead. You can open this tutorial again from the menu.') },
 ];
 let TUT = { i: 0 };
 function openTutor() {
@@ -645,7 +649,7 @@ function closeTutor() {
 function tutorShow() {
   const t = TUTOR[TUT.i]; $('tutH').textContent = t.h; $('tutP').textContent = t.p;
   $('tutN').textContent = (TUT.i + 1) + ' / ' + TUTOR.length;
-  $('tutNext').textContent = TUT.i === TUTOR.length - 1 ? 'Gram' : 'Dalej';
+  $('tutNext').textContent = TUT.i === TUTOR.length - 1 ? txt('Gram', 'Play') : txt('Dalej', 'Next');
 }
 function tutorKey(code) {
   if (code === 'Escape') closeTutor();
@@ -659,7 +663,7 @@ function bindTutor() {
 }
 function bindMapGps() {
   const mode = $('mapGpsMode'); const clr = $('mapGpsClear');
-  if (mode) mode.onclick = () => { BM.gpsClick = !BM.gpsClick; mode.textContent = BM.gpsClick ? 'Klik: GPS' : 'Klik: teleport'; mode.classList.toggle('on', !!BM.gpsClick); };
-  if (mode && BM.gpsClick) { mode.textContent = 'Klik: GPS'; mode.classList.add('on'); }
-  if (clr) clr.onclick = () => { navClear(); toast('GPS wyłączony', 1200); if (BM.c) drawBigMap(); };
+  if (mode) mode.onclick = () => { BM.gpsClick = !BM.gpsClick; mode.textContent = BM.gpsClick ? txt('Klik: GPS', 'Click: GPS') : txt('Klik: teleport', 'Click: teleport'); mode.classList.toggle('on', !!BM.gpsClick); };
+  if (mode && BM.gpsClick) { mode.textContent = txt('Klik: GPS', 'Click: GPS'); mode.classList.add('on'); }
+  if (clr) clr.onclick = () => { navClear(); toast(txt('GPS wyłączony', 'GPS off'), 1200); if (BM.c) drawBigMap(); };
 }

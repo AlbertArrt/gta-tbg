@@ -27,7 +27,7 @@ const WANT = { stars: 0, evade: 0, seen: false, seenT: 0, cool: {}, crimes: 0, m
 const POL = { cars: [], pool: [], foot: [], blocks: [], spawnT: 0, blockT: 0, losT: 0, bustT: 0, siren: null, events: [] };
 const PLACES = {
   komenda: [-497, 303], szpital: [-68, 776], rynek: [-7, 10],
-  shops: [{ n: 'Lakiernia „Warsztat”', x: 1081, z: 471 }, { n: 'Lakiernia DULUX', x: -442, z: 377 }, { n: 'Lakiernia przy myjni', x: 1381, z: -1262 }],
+  shops: [{ n: bi('Lakiernia „Warsztat”', '“Warsztat” paint shop'), x: 1081, z: 471 }, { n: bi('Lakiernia DULUX', 'DULUX paint shop'), x: -442, z: 377 }, { n: bi('Lakiernia przy myjni', 'Paint shop by the car wash'), x: 1381, z: -1262 }],
 };
 function ensureHud() {
   const hud = $('hud'); if ($('wanted')) return;
@@ -35,12 +35,12 @@ function ensureHud() {
   mk('div', 'wanted', '', '<span>★</span><span>★</span><span>★</span><span>★</span><span>★</span>');
   mk('div', 'money', '', '100 zł');
   mk('div', 'hpbar', 'hidden', '<i></i>');
-  mk('div', 'bustbar', 'hidden', '<i></i><b>ZATRZYMANIE – ruszaj się!</b>');
+  mk('div', 'bustbar', 'hidden', '<i></i><b id="bustLbl">BUSTED – move!</b>');
   mk('div', 'nitrobar', 'hidden', '<i></i><b>NITRO</b>');
   mk('div', 'drift', 'hidden', '');
   const b = document.createElement('div'); b.id = 'banner'; b.className = 'hidden'; document.body.appendChild(b);
   const sm = document.createElement('div'); sm.id = 'shopMenu'; sm.className = 'cdialog hidden';
-  sm.innerHTML = '<h3>🎨 Lakiernia</h3><p id="shopTxt"></p><div class="btns"><button id="shopPaint">1 · Przemaluj – 100 zł</button><button id="shopFix">2 · Napraw – 50 zł</button><button id="shopExit" class="sec">Esc · Wyjdź</button></div>';
+  sm.innerHTML = '<h3 id="shopTitle">🎨 Paint shop</h3><p id="shopTxt"></p><div class="btns"><button id="shopPaint">1 · Repaint – 100 zł</button><button id="shopFix">2 · Repair – 50 zł</button><button id="shopExit" class="sec">Esc · Leave</button></div>';
   document.body.appendChild(sm);
   $('shopPaint').onclick = () => shopBuy('paint'); $('shopFix').onclick = () => shopBuy('fix'); $('shopExit').onclick = () => shopClose();
   moneyHud(0); starsHud();
@@ -63,12 +63,12 @@ function setStars(n, why) {
   n = clamp(Math.round(n), 0, 5); const old = WANT.stars; if (n === old) return;
   WANT.stars = n; WANT.evade = 0; WANT.maxSeen = Math.max(WANT.maxSeen, n);
   if (SAVE.stats) SAVE.stats.maxStars = Math.max(SAVE.stats.maxStars | 0, n);
-  if (n > old) { WANT.seen = true; WANT.seenT = 0; WANT.knowT = BAL.knowT[n]; const ff = focusXZ(); WANT.lx = ff.x; WANT.lz = ff.z; toast('★'.repeat(n) + ' Poszukiwany!' + (why ? ' · ' + why : ''), 1800); }
+  if (n > old) { WANT.seen = true; WANT.seenT = 0; WANT.knowT = BAL.knowT[n]; const ff = focusXZ(); WANT.lx = ff.x; WANT.lz = ff.z; toast('★'.repeat(n) + txt(' Poszukiwany!', ' Wanted!') + (why ? ' · ' + why : ''), 1800); }
   if (n === 0 && old > 0) { policeStandDown(); }
   POL.events.push({ t: performance.now(), stars: n, why: why || '' });
   starsHud();
 }
-const CRIMES = { ped: [1, 2.5, 'potrącenie pieszego'], brawl: [1, 2.5, 'bójka'], ramPolice: [1, 6, 'taranowanie policji'], carjack: [1, 8, 'kradzież auta'], speed: [1, 15, 'przekroczenie prędkości'], shootout: [1, 1, ''] };
+const CRIMES = { ped: [1, 2.5, bi('potrącenie pieszego', 'hitting a pedestrian')], brawl: [1, 2.5, bi('bójka', 'a street fight')], ramPolice: [1, 6, bi('taranowanie policji', 'ramming the police')], carjack: [1, 8, bi('kradzież auta', 'stealing a car')], speed: [1, 15, bi('przekroczenie prędkości', 'speeding')], shootout: [1, 1, ''] };
 function crime(kind) {
   const c = CRIMES[kind]; if (!c) return; const now = performance.now() / 1000;
   if (WANT.cool[kind] && now - WANT.cool[kind] < c[1]) return; WANT.cool[kind] = now; WANT.crimes++;
@@ -101,7 +101,7 @@ function initPolice() {
     const ring = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.2, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3fa4, transparent: true, opacity: 0.8, depthWrite: false })); ring.position.y = 0.2; g.add(ring);
     const can = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.8, 14), mkMat({ color: 0xff3fa4 })); can.position.y = 4.5; g.add(can);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 0.5, 10), mkMat({ color: 0xffffff })); cap.position.y = 5.6; g.add(cap);
-    const lab = labelSprite('🎨 LAKIERNIA', '#ff3fa4', 5); lab.position.y = 7.4; g.add(lab);
+    const lab = labelSprite(txt('🎨 LAKIERNIA', '🎨 PAINT'), '#ff3fa4', 5); lab.position.y = 7.4; g.add(lab); watchLabel(lab, '🎨 LAKIERNIA', '🎨 PAINT');
     scene.add(g); s.g = g; s.ring = ring; s.can = can;
   }
   POL.fx = makeFx();
@@ -170,7 +170,7 @@ function updatePolice(dt) {
     if (rp && POL.pool.length >= 2 && Math.hypot(rp.x - f.x, rp.z - f.z) > 70) {
       const nx = -Math.cos(rp.h), nz = Math.sin(rp.h); const half = Math.max(2.2, rp.road.width / 4);
       for (const s of [-1, 1]) { const c = freePolice(); const p = { x: rp.x + nx * half * s, z: rp.z + nz * half * s, h: rp.h + Math.PI / 2 + (s > 0 ? 0.25 : -0.25) }; activatePolice(c, p); c.block = true; c.pai = null; POL.blocks.push(c); }
-      toast('🚧 Blokada policji przed tobą!', 1800);
+      toast(txt('🚧 Blokada policji przed tobą!', '🚧 Police roadblock ahead!'), 1800);
     }
   }
   // drive chasers
@@ -195,8 +195,8 @@ function updatePolice(dt) {
     if (seen) { WANT.lx = f.x; WANT.lz = f.z; }
   }
   if (S > 0 && !G.cut) {
-    if (WANT.seen) { WANT.evade = 0; WANT.seenT += dt; if (WANT.seenT > BAL.escalateT && S < BAL.escalateMax) { WANT.seenT = 0; setStars(S + 1, 'pościg trwa'); } }
-    else { WANT.evade += dt; if (WANT.evade > BAL.evadeBase + BAL.evadeK * S) { setStars(0); toast('Zgubiłeś policję! 😎', 2200); if (typeof missionEvent === 'function') missionEvent('lost'); } }
+    if (WANT.seen) { WANT.evade = 0; WANT.seenT += dt; if (WANT.seenT > BAL.escalateT && S < BAL.escalateMax) { WANT.seenT = 0; setStars(S + 1, txt('pościg trwa', 'the chase goes on')); } }
+    else { WANT.evade += dt; if (WANT.evade > BAL.evadeBase + BAL.evadeK * S) { setStars(0); toast(txt('Zgubiłeś policję! 😎', 'You lost the police! 😎'), 2200); if (typeof missionEvent === 'function') missionEvent('lost'); } }
   }
   updateFootCops(dt, f);
   // BUSTED
@@ -273,22 +273,22 @@ function clearPolice() {
 }
 function busted() {
   if (G.cut) return; POL.bustT = 0; G.bustedN = (G.bustedN || 0) + 1;
-  banner('ZATRZYMANY!', 'busted', 3200); sfxHit(0.5);
+  banner(txt('ZATRZYMANY!', 'BUSTED!'), 'busted', 3200); sfxHit(0.5);
   const fine = Math.min(SAVE.money, 50 + Math.round(SAVE.money * 0.1));
-  if (typeof missionFail === 'function') missionFail('Zatrzymała cię policja');
+  if (typeof missionFail === 'function') missionFail(txt('Zatrzymała cię policja', 'The police caught you'));
   G.cut = { t: 2.2, fn: () => {
     if (G.mode === 'car') { activeCar.vx = activeCar.vz = 0; enterExit(); }
-    setStars(0); clearPolice(); if (fine) addMoney(-fine, 'mandat'); respawnAt(PLACES.komenda, 'Komenda Policji – wychodzisz za kaucją');
+    setStars(0); clearPolice(); if (fine) addMoney(-fine, txt('mandat', 'the fine')); respawnAt(PLACES.komenda, txt('Komenda Policji – wychodzisz za kaucją', 'Police station – you walk out on bail'));
   } };
 }
 function wasted() {
   if (G.cut) return; G.wastedN = (G.wastedN || 0) + 1;
-  banner('ROZBITY!', 'wasted', 3400);
+  banner(txt('ROZBITY!', 'WASTED!'), 'wasted', 3400);
   const fee = Math.min(SAVE.money, 75 + Math.round(SAVE.money * 0.05));
-  if (typeof missionFail === 'function') missionFail('Auto wybuchło');
+  if (typeof missionFail === 'function') missionFail(txt('Auto wybuchło', 'The car exploded'));
   G.cut = { t: 2.4, fn: () => {
-    const c = activeCar; if (typeof ownWrecked === 'function') ownWrecked(c); if (c) { activeCar = null; G.mode = 'foot'; player.mesh.visible = true; if (c.rider) c.rider.visible = false; $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); $('tEnter').textContent = 'Wsiądź'; }
-    setStars(0); clearPolice(); if (fee) addMoney(-fee, 'rachunek ze szpitala'); respawnAt(PLACES.szpital, 'Szpital – poskładali cię jak nowego');
+    const c = activeCar; if (typeof ownWrecked === 'function') ownWrecked(c); if (c) { activeCar = null; G.mode = 'foot'; player.mesh.visible = true; if (c.rider) c.rider.visible = false; $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); $('tEnter').textContent = txt('Wsiądź', 'Get in'); }
+    setStars(0); clearPolice(); if (fee) addMoney(-fee, txt('rachunek ze szpitala', 'the hospital bill')); respawnAt(PLACES.szpital, txt('Szpital – poskładali cię jak nowego', 'Hospital – they put you back together'));
   } };
 }
 function respawnAt(pl, msg) {
@@ -302,9 +302,9 @@ function damageCar(c, n) {
   if (c.pai && c !== activeCar) n *= 0.35; // police cruisers are reinforced (they ram a lot)
   if (c.st) n *= c.st.armor; // model toughness + armour upgrade
   if (n <= 0) return;
-  const was = c.hp; c.hp = Math.max(0, c.hp - n); if (c.hp <= 0 && !c.burn) { c.burn = BAL.burnT; if (c === activeCar) toast('🔥 Auto się pali! Wysiadaj (E)!', 2500); }
-  if (c === activeCar && was >= 60 && c.hp < 60 && c.hp > 0) toast('Spod maski leci dym…', 1400);
-  if (c === activeCar && was >= 15 && c.hp < 15 && c.hp > 0) toast('🔥 Silnik się zapala! Do warsztatu!', 2200);
+  const was = c.hp; c.hp = Math.max(0, c.hp - n); if (c.hp <= 0 && !c.burn) { c.burn = BAL.burnT; if (c === activeCar) toast(txt('🔥 Auto się pali! Wysiadaj (E)!', '🔥 The car is on fire! Get out (E)!'), 2500); }
+  if (c === activeCar && was >= 60 && c.hp < 60 && c.hp > 0) toast(txt('Spod maski leci dym…', 'Smoke is pouring from the hood…'), 1400);
+  if (c === activeCar && was >= 15 && c.hp < 15 && c.hp > 0) toast(txt('🔥 Silnik się zapala! Do warsztatu!', '🔥 The engine is catching fire! Get to a workshop!'), 2200);
   if (c === activeCar) hpHud();
 }
 function bustHud() {
@@ -362,7 +362,7 @@ function explode(c) {
   c.vy = 6; c.vx *= 0.3; c.vz *= 0.3;
   for (let i = 0; i < 14; i++) emitFx(c.x, (c.y || 0) + 0.8 + Math.random() * 1.5, c.z, i % 3 ? '#ff7a1a' : '#ffe14a', 3.2, 0.9, 1 + Math.random() * 3);
   const f = focusXZ(); const d = Math.hypot(c.x - f.x, c.z - f.z);
-  if (d < 120) { toast('BUM! 💥', 1200); sfxHit(1); }
+  if (d < 120) { toast(txt('BUM! 💥', 'BOOM! 💥'), 1200); sfxHit(1); }
   for (const o of cars) if (o !== c && o.g.visible && Math.hypot(o.x - c.x, o.z - c.z) < 6) { damageCar(o, 25); const nx = o.x - c.x, nz = o.z - c.z, L = Math.hypot(nx, nz) || 1; o.vx += nx / L * 6; o.vz += nz / L * 6; }
   for (const p of TR.peds) if (p.on && Math.hypot(p.x - c.x, p.z - c.z) < 7 && p.state !== 'fall') { p.state = 'fall'; p.t = 0; p.fvx = (p.x - c.x) * 2; p.fvz = (p.z - c.z) * 2; p.fh = p.h; }
   if (c === activeCar && G.mode === 'car') wasted();
@@ -373,20 +373,20 @@ function unwreck(c) { c.wrecked = false; c.hp = 100; c.burn = 0; if (c.wreckPain
 function nearShop(r = 7) { const f = focusXZ(); return PLACES.shops.find((s) => Math.hypot(s.x - f.x, s.z - f.z) < r) || null; }
 function shopHint() {
   const s = nearShop(9); if (!s) return null;
-  if (G.mode === 'foot') return s.n + ' – wjedź tu autem: przemalowanie gubi pościg';
-  return WANT.stars ? s.n + ': zatrzymaj się, by przemalować (50 zł)' : s.n + ': zatrzymaj się (E)';
+  if (G.mode === 'foot') return s.n + txt(' – wjedź tu autem: przemalowanie gubi pościg', ' – drive in: a new paint job loses the chase');
+  return WANT.stars ? s.n + txt(': zatrzymaj się, by przemalować (50 zł)', ': stop to repaint (50 zł)') : s.n + txt(': zatrzymaj się (E)', ': stop here (E)');
 }
 function shopAction() { const s = nearShop(9); if (!s || G.mode !== 'car') return false; shopOpen(s); return true; }
 function shopOpen(s) {
   POL.shop = s; const m = $('shopMenu'); m.classList.remove('hidden');
-  $('shopTxt').textContent = s.n + ' · stan auta ' + Math.round(activeCar.hp) + '% · masz ' + SAVE.money + ' zł';
+  $('shopTxt').textContent = s.n + txt(' · stan auta ', ' · car condition ') + Math.round(activeCar.hp) + txt('% · masz ', '% · you have ') + SAVE.money + ' zł';
 }
 function shopClose() { $('shopMenu').classList.add('hidden'); if (POL.shop) POL.shop.cool = true; POL.shop = null; }
 function shopBuy(what) {
   const c = activeCar; if (!c || !POL.shop) return shopClose();
-  const price = what === 'paint' ? 100 : 50; if (SAVE.money < price) { toast('Za mało kasy! Potrzeba ' + price + ' zł', 1800); return; }
+  const price = what === 'paint' ? 100 : 50; if (SAVE.money < price) { toast(txt('Za mało kasy! Potrzeba ', 'Not enough cash! You need ') + price + ' zł', 1800); return; }
   if (what === 'paint') repaint(c); else { c.hp = 100; hpHud(); }
-  addMoney(-price, what === 'paint' ? 'nowy lakier' : 'naprawa'); flash(); shopClose();
+  addMoney(-price, what === 'paint' ? txt('nowy lakier', 'a new paint job') : txt('naprawa', 'repairs')); flash(); shopClose();
 }
 function repaint(c) {
   const pal = TOON_CAR_COLORS.filter((x) => x !== c.color); const col = pal[Math.floor(Math.random() * pal.length)];
@@ -399,8 +399,8 @@ function updateShops(dt) {
   if (!s) { for (const q of PLACES.shops) q.cool = false; if (POL.shop) shopClose(); return; }
   if (G.mode !== 'car' || activeCar.speed > 3 || s.cool || G.cut || (MIS.active && MIS.active.id === 'steal')) return;
   if (WANT.stars > 0) {
-    if (SAVE.money >= 50) { repaint(activeCar); addMoney(-50, 'szybkie malowanie'); setStars(0); flash(); toast('Nowy lakier – policja cię nie poznaje! 🎨', 2400); s.cool = true; if (typeof missionEvent === 'function') missionEvent('lost'); }
-    else { toast('Za mało kasy na lakier (50 zł)!', 1800); s.cool = true; }
+    if (SAVE.money >= 50) { repaint(activeCar); addMoney(-50, txt('szybkie malowanie', 'a quick paint job')); setStars(0); flash(); toast(txt('Nowy lakier – policja cię nie poznaje! 🎨', 'New paint – the police do not recognize you! 🎨'), 2400); s.cool = true; if (typeof missionEvent === 'function') missionEvent('lost'); }
+    else { toast(txt('Za mało kasy na lakier (50 zł)!', 'Not enough cash for paint (50 zł)!'), 1800); s.cool = true; }
   } else if (!POL.shop) shopOpen(s);
 }
 // ---------- Web Audio siren + hit sound

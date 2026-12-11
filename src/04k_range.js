@@ -12,10 +12,10 @@ const RANGE_KINDS = {
   gold: { pts: 55, r: 0.36, col: 0xf6c431, rib: 0xfff1a8 },
 };
 const RANGE_WAVES = [
-  { id: 1, t0: 0, t1: 15, name: 'Rozgrzewka', kinds: ['pumpkin'], modes: ['rail'], speed: 0.9 },
-  { id: 2, t0: 17, t1: 34, name: 'Tory i wahadła', kinds: ['pumpkin', 'melon', 'melon'], modes: ['rail', 'swing'], speed: 1.35 },
-  { id: 3, t0: 36, t1: 50, name: 'Wyskakujące', kinds: ['melon', 'water', 'water'], modes: ['pop', 'swing'], speed: 1.8 },
-  { id: 4, t0: 50, t1: 60, name: 'Złote owoce', kinds: ['gold'], modes: ['rail', 'pop'], speed: 1.5 },
+  { id: 1, t0: 0, t1: 15, name: bi('Rozgrzewka', 'Warm-up'), kinds: ['pumpkin'], modes: ['rail'], speed: 0.9 },
+  { id: 2, t0: 17, t1: 34, name: bi('Tory i wahadła', 'Rails and swings'), kinds: ['pumpkin', 'melon', 'melon'], modes: ['rail', 'swing'], speed: 1.35 },
+  { id: 3, t0: 36, t1: 50, name: bi('Wyskakujące', 'Pop-ups'), kinds: ['melon', 'water', 'water'], modes: ['pop', 'swing'], speed: 1.8 },
+  { id: 4, t0: 50, t1: 60, name: bi('Złote owoce', 'Golden fruit'), kinds: ['gold'], modes: ['rail', 'pop'], speed: 1.5 },
 ];
 const rangeV = new THREE.Vector3(), rangeV2 = new THREE.Vector3();
 const rangeRay = new THREE.Raycaster();
@@ -73,7 +73,7 @@ function initRange() {
   for (const x of [-1.7, 0, 1.7]) rangeBox(board, 1.7, 2.15, 0.06, x, 0.05, -0.16, 0xf6ead2);
   for (const x of [-2.4, 0, 2.4]) rangeBox(g, 1.15, 0.42, 0.62, x, 0.28, 11.55, hay);
   rangeBox(g, 0.85, 0.5, 0.7, -2.55, 0.32, -2.55, wood);
-  const sign = rangeBoard('STRZELNICA ZWIERZYNIEC'); sign.position.set(0, 1.62, -2.95); g.add(sign);
+  const sign = rangeBoard(txt('STRZELNICA ZWIERZYNIEC', 'ZWIERZYNIEC RANGE')); sign.position.set(0, 1.62, -2.95); g.add(sign); RANGE.sign = sign;
   const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 3.05, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe8503a, transparent: true, opacity: 0.9, depthWrite: false }));
   ring.position.set(0, 0.1, -4.6); g.add(ring); RANGE.ring = ring;
   scene.add(g); g.updateMatrixWorld(true);
@@ -96,9 +96,9 @@ function initRange() {
   if (W.travel) W.travel.push(['🎯 Strzelnica Zwierzyniec', RANGE.px, RANGE.pz]);
   if (typeof MIS !== 'undefined') {
     MIS.list.push({
-      id: 'strzelnica', name: 'Strzelnica Zwierzyniec', who: 'Strzelnica', where: 'Las Zwierzyniec, ul. Borów',
+      id: 'strzelnica', name: bi('Strzelnica Zwierzyniec', 'Zwierzyniec shooting range'), who: bi('Strzelnica', 'Shooting range'), where: bi('Las Zwierzyniec, ul. Borów', 'Zwierzyniec forest, Borów St.'),
       reward: 200, side: true, range: true, bestKey: 'strzelnica', bestLow: false, col: '#e8503a',
-      text: 'Wiatrówka sportowa, trzy tory i tylko owoce: dynie, melony, arbuzy. Minuta, 15 nabojów. Wynik z celności, serii i czasu. Przyzwoity przebieg to około 150–250 zł. W mieście nie ma strzelania.',
+      text: bi('Wiatrówka sportowa, trzy tory i tylko owoce: dynie, melony, arbuzy. Minuta, 15 nabojów. Wynik z celności, serii i czasu. Przyzwoity przebieg to około 150–250 zł. W mieście nie ma strzelania.', 'A sporting air rifle, three lanes, and fruit only: pumpkins, melons, watermelons. One minute, 15 rounds. The score comes from accuracy, combos, and time. A decent run pays about 150–250 zł. There is no shooting in the city.'),
       gx: RANGE.px, gz: RANGE.pz, done: !!(SAVE.done && SAVE.done.strzelnica), obj3: null, cool: false,
     });
   }
@@ -119,6 +119,29 @@ function buildRangeHud() {
     const n = $(id); if (!n) continue;
     n.addEventListener('pointerdown', (e) => e.stopPropagation());
   }
+  rangeChrome();
+}
+function rangeChrome() {
+  const end = $('rangeEnd');
+  if (end) {
+    const spans = end.querySelectorAll('li span');
+    const labels = [txt('Trafienia', 'Hits'), txt('Najlepsza seria', 'Best combo'), txt('Punkty', 'Points'), txt('Wypłata', 'Payout'), txt('Rekord', 'Record')];
+    spans.forEach((s, i) => { if (labels[i]) s.textContent = labels[i]; });
+  }
+  if ($('rangeAgain')) $('rangeAgain').textContent = txt('Jeszcze raz', 'Again');
+  if ($('rangeLeave')) $('rangeLeave').textContent = txt('Wyjdź', 'Leave');
+  if ($('rangeFire')) $('rangeFire').textContent = txt('STRZAŁ', 'SHOOT');
+  if ($('rangeOut')) $('rangeOut').textContent = txt('Wyjdź', 'Leave');
+}
+function paintRangeSign() {
+  if (!RANGE.sign || !RANGE.sign.material || !RANGE.sign.material.map) return;
+  const img = RANGE.sign.material.map.image;
+  if (!img || !img.getContext) return;
+  const c = img.getContext('2d');
+  c.fillStyle = '#2a211c'; c.fillRect(0, 0, 1024, 192); c.fillStyle = '#ffd21f';
+  c.font = 'bold 58px Fredoka, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(txt('STRZELNICA ZWIERZYNIEC', 'ZWIERZYNIEC RANGE'), 512, 100);
+  RANGE.sign.material.map.needsUpdate = true;
 }
 function rangeNear() {
   if (!rangeStand) return false;
@@ -127,16 +150,16 @@ function rangeNear() {
 function rangeHint() {
   if (!rangeStand || RANGE.on) return null;
   if (!rangeNear()) return null;
-  if (WANT.stars) return 'Strzelnica zamknięta, dopóki ściga cię policja';
-  if (G.mode === 'car') return 'Strzelnica Zwierzyniec: wysiądź, potem ' + actName('AKCJA');
-  return actName('AKCJA') + ': Strzelnica Zwierzyniec – wiatrówka, tylko owoce';
+  if (WANT.stars) return txt('Strzelnica zamknięta, dopóki ściga cię policja', 'The range is closed while the police are chasing you');
+  if (G.mode === 'car') return txt('Strzelnica Zwierzyniec: wysiądź, potem ', 'Zwierzyniec range: get out, then ') + actName('AKCJA');
+  return actName('AKCJA') + txt(': Strzelnica Zwierzyniec – wiatrówka, tylko owoce', ': Zwierzyniec range – air rifle, fruit only');
 }
 function rangeAction() {
   if (RANGE.on) { rangeExit(); return true; }
   if (!rangeNear() || G.cut) return false;
   if (RANGE.cool > 0) return true;
-  if (WANT.stars) { toast('Najpierw zgub policję. Na strzelnicy nie ma kryjówki.', 1800); return true; }
-  if (G.mode !== 'foot') { toast('Wysiądź – na stanowisko wchodzisz pieszo.', 1600); return true; }
+  if (WANT.stars) { toast(txt('Najpierw zgub policję. Na strzelnicy nie ma kryjówki.', 'Lose the police first. The range is not a hideout.'), 1800); return true; }
+  if (G.mode !== 'foot') { toast(txt('Wysiądź – na stanowisko wchodzisz pieszo.', 'Get out – you walk onto the stand.'), 1600); return true; }
   rangeEnter(); return true;
 }
 function rangeEnter() {
@@ -197,15 +220,15 @@ function rangeFinish() {
   const m = MIS.list.find((q) => q.id === 'strzelnica');
   if (m) { m.done = true; SAVE.done.strzelnica = true; }
   if (SAVE.claimed) SAVE.claimed.strzelnica = true;
-  if (pay) addMoney(pay, 'strzelnica');
+  if (pay) addMoney(pay, txt('strzelnica', 'shooting range'));
   else saveGame();
-  $('rangeEndTitle').textContent = improved ? 'Nowy rekord!' : 'Koniec przebiegu';
+  $('rangeEndTitle').textContent = improved ? txt('Nowy rekord!', 'New record!') : txt('Koniec przebiegu', 'Run over');
   $('rangeStatHits').textContent = RANGE.hits + ' / ' + Math.max(RANGE.shots, RANGE.hits);
   $('rangeStatCombo').textContent = '×' + RANGE.bestCombo;
-  $('rangeStatScore').textContent = RANGE.score + ' pkt';
+  $('rangeStatScore').textContent = RANGE.score + txt(' pkt', ' pts');
   $('rangeStatPay').textContent = pay + ' zł';
-  $('rangeStatBest').textContent = Math.round(SAVE.best.strzelnica || RANGE.score) + ' pkt';
-  $('rangeEndNote').textContent = improved ? 'Zapisane w dzienniku.' : ('Rekord bez zmian: ' + Math.round(prev) + ' pkt.');
+  $('rangeStatBest').textContent = Math.round(SAVE.best.strzelnica || RANGE.score) + txt(' pkt', ' pts');
+  $('rangeEndNote').textContent = improved ? txt('Zapisane w dzienniku.', 'Saved in the journal.') : (txt('Rekord bez zmian: ', 'Record unchanged: ') + Math.round(prev) + txt(' pkt.', ' pts.'));
   $('rangeEnd').classList.remove('hidden'); $('rangeHud').classList.add('done');
   rangeHud();
 }
@@ -213,13 +236,13 @@ function rangeHud() {
   const left = RANGE.phase === 'play' ? Math.max(0, 60 - RANGE.t) : (RANGE.phase === 'intro' ? 60 : 0);
   const w = rangeWave(RANGE.t);
   const re = rangeReloading(RANGE.t) && RANGE.phase === 'play';
-  $('rangeWave').textContent = RANGE.phase === 'intro' ? 'Gotowi…' : (RANGE.phase === 'done' ? 'Wynik' : (re ? 'Przeładowanie' : (w ? w.name : 'Strzelnica')));
+  $('rangeWave').textContent = RANGE.phase === 'intro' ? txt('Gotowi…', 'Ready…') : (RANGE.phase === 'done' ? txt('Wynik', 'Result') : (re ? txt('Przeładowanie', 'Reloading') : (w ? w.name : txt('Strzelnica', 'Range'))));
   $('rangeTime').textContent = '0:' + String(Math.ceil(left)).padStart(2, '0');
-  $('rangeScore').textContent = RANGE.score + ' pkt';
+  $('rangeScore').textContent = RANGE.score + txt(' pkt', ' pts');
   const pips = $('rangePips'); if (pips) for (let i = 0; i < 5; i++) pips.children[i].className = i < RANGE.mag ? 'on' : '';
   const leftN = RANGE.mag + RANGE.reserve;
-  $('rangeLeft').textContent = re ? 'przeładowanie' : ('zostało ' + leftN + ' / 15');
-  $('rangeCombo').textContent = RANGE.combo > 1 ? ('seria ×' + RANGE.combo) : '';
+  $('rangeLeft').textContent = re ? txt('przeładowanie', 'reloading') : (txt('zostało ', 'left ') + leftN + ' / 15');
+  $('rangeCombo').textContent = RANGE.combo > 1 ? (txt('seria ×', 'combo ×') + RANGE.combo) : '';
   const c = $('c').getBoundingClientRect();
   const cross = $('rangeCross');
   cross.style.left = ((RANGE.ax * 0.5 + 0.5) * c.width) + 'px';
@@ -333,7 +356,7 @@ function rangeFire() {
     rangeMark('+' + gained, true);
     if (settings.vibrate && isTouch) buzz(14);
   } else {
-    RANGE.combo = 0; rangeMark('pudło', false);
+    RANGE.combo = 0; rangeMark(txt('pudło', 'miss'), false);
     const planeZ = new THREE.Vector3(); rangeBack.getWorldPosition(planeZ);
     const n = new THREE.Vector3(0, 0, 1).applyQuaternion(rangeStand.quaternion);
     const denom = rangeRay.ray.direction.dot(n);

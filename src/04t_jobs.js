@@ -3,16 +3,22 @@
 // Zlecenia uruchamiają zwykły silnik misji, więc mają GPS, znacznik, panel celu i zegar.
 const JOBS = { offers: [], pts: null, seq: 0 };
 const JOB_KINDS = [
-  { id: 'paczka', ic: '📦', label: 'Paczka', what: 'paczkę', who: 'Punkt odbioru', col: '#45b65a', mul: 1, timeMul: 1, car: false,
-    pick: 'Paczka odebrana. Zawieź ją pod wskazany adres.' },
-  { id: 'pilne', ic: '⚡', label: 'Ekspres', what: 'przesyłkę ekspresową', who: 'Kurier ekspresowy', col: '#ffd21f', mul: 1.5, timeMul: 0.65, car: true,
-    pick: 'Ekspres odebrany – klient czeka, nie ma chwili do stracenia!' },
-  { id: 'taxi', ic: '🚕', label: 'Kurs', what: 'pasażera', who: 'Pasażer', col: '#f6c431', mul: 1.2, timeMul: 0.9, car: true,
-    pick: 'Pasażer wsiadł. Jedź spokojnie, ale bez ociągania.' },
+  { id: 'paczka', ic: '📦', label: bi('Paczka', 'Package'), what: bi('paczkę', 'the package'), who: bi('Punkt odbioru', 'Pickup point'), col: '#45b65a', mul: 1, timeMul: 1, car: false,
+    pick: bi('Paczka odebrana. Zawieź ją pod wskazany adres.', 'Package collected. Take it to the address.') },
+  { id: 'pilne', ic: '⚡', label: bi('Ekspres', 'Express'), what: bi('przesyłkę ekspresową', 'the express parcel'), who: bi('Kurier ekspresowy', 'Express courier'), col: '#ffd21f', mul: 1.5, timeMul: 0.65, car: true,
+    pick: bi('Ekspres odebrany – klient czeka, nie ma chwili do stracenia!', 'Express collected – the client is waiting, not a second to lose!') },
+  { id: 'taxi', ic: '🚕', label: bi('Kurs', 'Fare'), what: bi('pasażera', 'the passenger'), who: bi('Pasażer', 'Passenger'), col: '#f6c431', mul: 1.2, timeMul: 0.9, car: true,
+    pick: bi('Pasażer wsiadł. Jedź spokojnie, ale bez ociągania.', 'The passenger is in. Drive smoothly, but do not dawdle.') },
 ];
 function jobStreet(name) {
   if (!name) return 'nieznana ulica';
   return /^(ul\.|al\.|aleja|plac|pl\.|rondo|rynek|os\.|osiedle|park)\b/i.test(name) ? name : 'ul. ' + name;
+}
+function jobTitle(off) { return off.kind.ic + ' ' + off.kind.label + ' · ' + visStreet(off.drop.name); }
+function jobWho(off) { return off.kind.who + ' · ' + visStreet(off.pickup.name); }
+function jobDesc(off) {
+  return txt('Odbierz ', 'Pick up ') + off.kind.what + txt(' na ', ' on ') + visStreet(off.pickup.name) + txt(' i zawieź na ', ' and take it to ') + visStreet(off.drop.name) + '. ' +
+    (off.kind.car ? txt('Potrzebujesz auta. ', 'You need a car. ') : '') + txt('Czas: ', 'Time: ') + fmtT(off.limit).slice(0, 5) + txt(', nagroda ', ', pay ') + off.pay + ' zł.';
 }
 function jobPoints() {
   if (JOBS.pts) return JOBS.pts;
@@ -71,8 +77,7 @@ function makeJob() {
     uid: 'j' + JOBS.seq, kind, pickup: pick, drop, pay, limit, car: kind.car, col: kind.col, what: kind.what,
     name: kind.ic + ' ' + kind.label + ' · ' + drop.name,
     who: kind.who + ' · ' + pick.name,
-    desc: 'Odbierz ' + kind.what + ' na ' + pick.name + ' i zawieź na ' + drop.name + '. ' +
-      (kind.car ? 'Potrzebujesz auta. ' : '') + 'Czas: ' + fmtT(limit).slice(0, 5) + ', nagroda ' + pay + ' zł.',
+    desc: '',
   };
 }
 function jobOffers(reset) {
@@ -89,16 +94,18 @@ function jobMission(off) {
     update(m) {
       if (m.stage === 0) {
         m.target = m.pickup;
-        m.obj = (off.car && G.mode !== 'car' ? 'Wsiądź do auta · ' : '') + 'Odbierz ' + off.what + ' · ' + off.pickup.name;
+        m.name = jobTitle(off);
+        m.obj = (off.car && G.mode !== 'car' ? txt('Wsiądź do auta · ', 'Get in a car · ') : '') + txt('Odbierz ', 'Pick up ') + off.what + ' · ' + visStreet(off.pickup.name);
         if (at(m.pickup, 11, 6) && (!off.car || G.mode === 'car')) {
           m.stage = 1; m.t = m.limit;
           toast(off.kind.pick, 2400);
         }
         return;
       }
-      if (m.t <= 0) return 'Czas minął – zlecenie przepadło';
+      if (m.t <= 0) return txt('Czas minął – zlecenie przepadło', 'Time is up – the job is lost');
       m.target = m.drop;
-      m.obj = 'Zawieź ' + off.what + ' · ' + off.drop.name + (G.mode === 'car' ? '' : ' · wsiądź do auta');
+      m.name = jobTitle(off);
+      m.obj = txt('Zawieź ', 'Deliver ') + off.what + ' · ' + visStreet(off.drop.name) + (G.mode === 'car' ? '' : txt(' · wsiądź do auta', ' · get in a car'));
       if (G.mode === 'car' && at(m.drop, 14, 6)) {
         SAVE.stats.jobs = (SAVE.stats.jobs | 0) + 1; saveGame();
         return 'win';
@@ -110,7 +117,7 @@ function jobAccept(off) {
   if (!off || MIS.active) return false;
   const i = JOBS.offers.indexOf(off);
   if (i >= 0) JOBS.offers[i] = makeJob();
-  if (off.car && G.mode !== 'car') toast('To zlecenie wymaga auta – weź swoje z garażu albo porwij z ulicy', 2600);
+  if (off.car && G.mode !== 'car') toast(txt('To zlecenie wymaga auta – weź swoje z garażu albo porwij z ulicy', 'This job needs a car – take yours from the garage or carjack one'), 2600);
   SAVE.claimed.zlecenie = false;
   if (typeof closeJournal === 'function') closeJournal();
   missionStart(jobMission(off));
@@ -118,29 +125,29 @@ function jobAccept(off) {
 }
 function renderJobsTab(body) {
   const info = document.createElement('div'); info.className = 'jNow';
-  if (MIS.active) info.textContent = 'Najpierw dokończ aktywną misję: ' + (MIS.active.name || MIS.active.id) + '.';
-  else info.textContent = 'Zlecenia powstają z prawdziwych ulic Tarnobrzegu (OpenStreetMap). Po przyjęciu nowe oferty pojawią się od razu.';
+  if (MIS.active) info.textContent = txt('Najpierw dokończ aktywną misję: ', 'Finish the active mission first: ') + (MIS.active.name || MIS.active.id) + '.';
+  else info.textContent = txt('Zlecenia powstają z prawdziwych ulic Tarnobrzegu (OpenStreetMap). Po przyjęciu nowe oferty pojawią się od razu.', 'Jobs are built from real Tarnobrzeg streets (OpenStreetMap). After you accept one, new offers show up right away.');
   body.appendChild(info);
   const offers = jobOffers();
   if (!offers.length) {
     const e = document.createElement('div'); e.className = 'jEmpty';
-    e.textContent = 'Brak zleceń – spróbuj ponownie po wczytaniu mapy.';
+    e.textContent = txt('Brak zleceń – spróbuj ponownie po wczytaniu mapy.', 'No jobs yet – try again after the map has loaded.');
     body.appendChild(e); return;
   }
   for (const off of offers) {
     const card = document.createElement('div'); card.className = 'jCard';
-    const h = document.createElement('b'); h.textContent = off.name; card.appendChild(h);
-    const who = document.createElement('div'); who.className = 'jWho'; who.textContent = off.who; card.appendChild(who);
-    const pay = document.createElement('div'); pay.className = 'jPay'; pay.textContent = 'Nagroda: ' + off.pay + ' zł · czas ' + fmtT(off.limit).slice(0, 5); card.appendChild(pay);
-    const p = document.createElement('p'); p.textContent = off.desc; card.appendChild(p);
+    const h = document.createElement('b'); h.textContent = jobTitle(off); card.appendChild(h);
+    const who = document.createElement('div'); who.className = 'jWho'; who.textContent = jobWho(off); card.appendChild(who);
+    const pay = document.createElement('div'); pay.className = 'jPay'; pay.textContent = txt('Nagroda: ', 'Reward: ') + off.pay + txt(' zł · czas ', ' zł · time ') + fmtT(off.limit).slice(0, 5); card.appendChild(pay);
+    const p = document.createElement('p'); p.textContent = jobDesc(off); card.appendChild(p);
     const btns = document.createElement('div'); btns.className = 'jBtns';
-    const go = document.createElement('button'); go.type = 'button'; go.textContent = 'Przyjmij zlecenie';
+    const go = document.createElement('button'); go.type = 'button'; go.textContent = txt('Przyjmij zlecenie', 'Accept job');
     go.disabled = !!MIS.active;
     go.onclick = () => jobAccept(off);
     btns.appendChild(go); card.appendChild(btns);
     body.appendChild(card);
   }
-  const more = document.createElement('button'); more.type = 'button'; more.textContent = 'Nowe zlecenia';
+  const more = document.createElement('button'); more.type = 'button'; more.textContent = txt('Nowe zlecenia', 'New jobs');
   more.onclick = () => { jobOffers(true); if (typeof renderJournal === 'function') renderJournal(); };
   body.appendChild(more);
 }

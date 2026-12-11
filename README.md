@@ -1,11 +1,11 @@
-# GTA TBG – Tarnobrzeg – open world
+# TGA-TGB – Tarnobrzeg – open world
 
 Przeglądarkowa gra 3D z otwartym światem, której mapą jest **Tarnobrzeg**. Można chodzić pieszo albo jeździć samochodem po prawdziwym układzie ulic. Ulice, budynki, rzeki, jeziora, parki i lasy pochodzą z **OpenStreetMap**.
 
 > Dane mapy © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licencja **ODbL**.
 > Silnik grafiki: [three.js](https://threejs.org) r160, licencja MIT (dołączony w `vendor/`).
 > Czcionka: [Fredoka](https://fonts.google.com/specimen/Fredoka) (OFL 1.1, podzbiór z polskimi literami). Dodatkowe auta: [Kenney Car Kit](https://kenney.nl/assets/car-kit) (CC0). Autobus jest modelem własnym. Trzy sklepy przy Rynku: [KayKit City Builder Bits](https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0) (CC0, Kay Lousberg).
-> „GTA TBG” to fanowski projekt hobbystyczny. Logo jest własnym projektem i nie korzysta z materiałów Rockstar Games.
+> „TGA-TGB” to fanowski projekt hobbystyczny. Logo jest własnym projektem i nie korzysta z materiałów Rockstar Games.
 > Szum miasta i kroki są syntetyzowane w przeglądarce (WebAudio, przefiltrowany szum). Nie ma zewnętrznych próbek dźwięku. Szum miasta milknie, gdy gra radio. Suwak „Głośność silnika i efektów” ścisza też te odgłosy; zero to cisza.
 > Biblioteki (MIT): [Yuka](https://github.com/Mugen87/yuka) © Mugen87 — sterowanie pieszych i ruchu (`YUKA-STEER`). [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) © Garrett Johnson — BVH przy kamerze i kolizjach (`MESH-BVH`). [nipplejs](https://github.com/yoannmoinet/nipplejs) © Yoann Moinet — joystick na telefonie (`NIPPLEJS`).
 > Zleceniodawcy misji mają prostą rutynę według czasu lokalnego (Europe/Warsaw): 7:00–22:00 stoją na posterunku, na chwilę odchodzą kilka metrów, w nocy są senni, ale nadal da się z nimi pogadać. Pamiętają kilka ostatnich spotkań w tej przeglądarce i witają inaczej, gdy są zadowoleni albo źli (`NPC-ROUTINE`).
@@ -52,7 +52,7 @@ vendor/three.module.min.js
 vendor/game-libs.js
 ```
 
-1. `git add . && git commit -m "GTA TBG" && git push`
+1. `git add . && git commit -m "TGA-TGB" && git push`
 2. **Settings → Pages → Source: Deploy from a branch**, gałąź `main`, katalog `/ (root)`.
 3. Po chwili gra jest pod `https://<login>.github.io/<repo>/`.
 
@@ -169,7 +169,7 @@ Kilka etapów na jedną robotę: odbiór, dojazd, dostawa, czasem pościg. Dzien
 | List z Dzikowa | brama Zamku w Dzikowie | auto, list przy bramie (do parku nie wchodzi ulica), Urząd Miasta, odpowiedź na stację kolejową | 260 zł |
 | Paczka na Siarkowiec | Dworzec PKS | furgonetka, odbiór na stacji, 2 ★ i dojazd do kościoła św. Barbary | 290 zł |
 
-- **📻 Radio (jak w GTA):** 17 stacji w 8 gatunkach. W aucie włącza się samo i pokazuje nazwę stacji, pieszo – ikoną 📻 w HUD. Tytuł utworu pobierany na żywo (SomaFM, Jazz Kultura, Radio Leliwa). Gdy strumień nie wstanie, radio pisze „Stacja nie działa – następna.” i przełącza się dalej. Bez internetu pokazuje krótki komunikat, a gra działa dalej. Lista stacji jest w jednej tablicy `RADIO_STATIONS` w `src/01_head.js`.
+- **📻 Radio:** 17 stacji w 8 gatunkach. W aucie włącza się samo i pokazuje nazwę stacji, pieszo – ikoną 📻 w HUD. Tytuł utworu pobierany na żywo (SomaFM, Jazz Kultura, Radio Leliwa). Gdy strumień nie wstanie, radio pisze „Stacja nie działa – następna.” i przełącza się dalej. Bez internetu pokazuje krótki komunikat, a gra działa dalej. Lista stacji jest w jednej tablicy `RADIO_STATIONS` w `src/01_head.js`.
 
 | # | Gatunek | Stacja | Strumień | Źródło |
 |---|---|---|---|---|
