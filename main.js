@@ -3890,6 +3890,7 @@ function placeBusStop() {
   if (insideBuilding(x, z, 1.6)) return;
   const c = new Car(scene, 0x3d8fe0, x, z, h, { model: 'bus' });
   c.busStop = true; cars.push(c);
+  TR.busStopPos = { x, z }; // PACZKA B: postój autobusu (aiTrafficTick)
 }
 function despawnCar(c) {
   const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1);
@@ -3926,6 +3927,7 @@ function updateTraffic(dt) {
     if (a.next && a.next.turn > 2.5 && rem < 10) target = Math.min(target, 3);
     if (c.bus) target = Math.min(target, 9.5);
     if (typeof yukaTrafficSpeed === 'function') target = Math.min(target, yukaTrafficSpeed(c, a, e, dt, target));
+    if (typeof aiTrafficTick === 'function') target = aiTrafficTick(c, a, e, dt, target); // PACZKA B: ustępowanie pieszym, postój autobusu
     const look = 7 + a.v * 1.4; let block = 1e9;
     const chk = (ox, oz, rr) => { const dx = ox - c.x, dz = oz - c.z; const fw = dx * fx + dz * fz; if (fw <= 0 || fw > look) return; const lat = Math.abs(dx * fz - dz * fx); if (lat < (c.rad || 0.95) + 1.15 + rr) block = Math.min(block, fw); };
     for (const o of cars) if (o !== c && o.g.visible && Math.abs(o.x - c.x) < look && Math.abs(o.z - c.z) < look) chk(o.x, o.z, 0);
@@ -3934,7 +3936,16 @@ function updateTraffic(dt) {
     if (block < 1e9) target = Math.min(target, Math.max(0, (block - 6.5) * 0.9));
     a.v += clamp(target - a.v, -9 * dt, 3.5 * dt); if (a.v < 0.05 && target <= 0) a.v = 0;
     a.s += a.v * dt; TR.stats.moved += a.v * dt;
-    if (a.v < 0.2 && block < 1e9) { a.wait = (a.wait || 0) + dt; if (a.wait > 14 && dP > 60) { despawnCar(c); continue; } } else a.wait = 0;
+    // PACZKA B: po 6 s blokady próba powrotu na drogę (resnap) zamiast 14 s czekania
+    // na despawn; despawn dopiero po drugiej nieudanej próbie i z dala od gracza.
+    if (a.v < 0.2 && block < 1e9) {
+      a.wait = (a.wait || 0) + dt;
+      if (a.wait > 6) {
+        a.wait = 0; a.blockN = (a.blockN || 0) + 1;
+        if (a.blockN >= 2 && dP > 60) { despawnCar(c); continue; }
+        resnapAgent(c);
+      }
+    } else { a.wait = 0; a.blockN = 0; }
     while (a.s > e.len) {
       const ov = a.s - TR.edges[a.e].len; const nx = a.next || chooseNext(c); if (!nx) { a.dir = -a.dir; a.s = 0; break; }
       a.e = nx.e; a.dir = nx.dir; a.s = ov; a.next = null; if (a.s <= TR.edges[a.e].len) break;
@@ -4021,6 +4032,7 @@ function initPeds() {
   scene.add(TR.pedMesh);
   if (TOON) { TR.pedHull = new THREE.InstancedMesh(geo, hullMats().small, MAXP * PED_N); TR.pedHull.instanceMatrix = TR.pedMesh.instanceMatrix; TR.pedHull.frustumCulled = false; scene.add(TR.pedHull); }
   for (let i = 0; i < MAXP; i++) TR.peds.push({ on: false, i, x: 0, z: 0, h: 0, v: 0, phase: Math.random() * 6, state: 'walk', t: 0 });
+  if (typeof initAI === 'function') initAI(); // PACZKA B: kotwice aktywności na Rynku
 }
 function pedColors(p) {
   const r = Math.random;
@@ -4058,7 +4070,9 @@ function pedSide(e, s, side, out) {
 function pedBlocked(x, z) { return insideBuilding(x, z, 0.35); }
 function spawnPedAt(x, z) {
   const p = TR.peds.find((q) => !q.on); if (!p) return null;
-  Object.assign(p, { on: true, x, z, h: Math.random() * 6.28, v: 1.25, state: 'walk', t: 0, e: -1, kind: '', side: 1, dir: 1, fall: 0, next: null, hp: 40, role: (p.i % 5 === 0) ? 'tough' : 'calm', melee: 0, counted: 0, hitId: 0 }); pedColors(p); return p;
+  Object.assign(p, { on: true, x, z, h: Math.random() * 6.28, v: 1.25, state: 'walk', t: 0, e: -1, kind: '', side: 1, dir: 1, fall: 0, next: null, hp: 40, role: (p.i % 5 === 0) ? 'tough' : 'calm', melee: 0, counted: 0, hitId: 0 }); pedColors(p);
+  if (typeof aiInitPed === 'function') aiInitPed(p); // PACZKA B: stan AI (p.ai)
+  return p;
 }
 function pedHide(p) { p.on = false; for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ); }
 function nearestSidewalk(x, z, maxR) {
@@ -4132,7 +4146,9 @@ function pedJunction(p, e, nodeId, walk) {
 }
 function pedStep(p, dt) {
   if (typeof waterAt === 'function' && waterAt(p.x, p.z) === 'deep') { pedRescue(p); return; }
+  if (p.ai && p.ai.idle) return; // PACZKA B: aktywność (witryna / rozmowa / ławka / zdjęcie)
   if (p.kind === 'cross') {
+    if (p.ai && p.ai.hold) return; // PACZKA B: czekaj na krawężniku, gdy auto blisko
     const dx = p.tx - p.x, dz = p.tz - p.z, L = Math.hypot(dx, dz) || 1;
     p.t -= dt;
     if (L < 0.4 || p.t <= 0) { if (p.next) pedAdopt(p, p.next); else pedRescue(p); return; }
@@ -4193,14 +4209,15 @@ const pm4 = new THREE.Matrix4(), pm4b = new THREE.Matrix4(), pq = new THREE.Quat
 function updatePeds(dt) {
   const f = focusPos(); const max = pedMax(); const rng = pedRange(); let active = 0;
   for (const p of TR.peds) if (p.on) active++;
-  TR.pedT -= dt; if (TR.pedT <= 0) { TR.pedT = 0.5; if (active < max && !inOffZone(f.x, f.z)) spawnPedWalker(f); }
+  TR.pedT -= dt; if (TR.pedT <= 0) { TR.pedT = 0.5; const cap = (typeof aiPedCap === 'function') ? aiPedCap(max) : max; if (active < cap && !inOffZone(f.x, f.z)) spawnPedWalker(f); }
   const camP = camera.position;
   for (const p of TR.peds) {
     if (!p.on) continue;
     if (p.freeze > 0) p.freeze -= dt;
     if (p.flinch > 0) p.flinch -= dt;
     const d = Math.hypot(p.x - f.x, p.z - f.z);
-    if (d > rng.despawn || (active > max + 3 && d > 80)) { p.on = false; active--; for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ); continue; }
+    const capD = (typeof aiPedCap === 'function') ? aiPedCap(max) : max; // PACZKA B: rytm dnia
+    if (d > rng.despawn || (active > capD + 3 && d > 80)) { p.on = false; active--; for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ); continue; }
     // hit by any moving car
     if (p.freeze > 0) { /* stopklatka przy trafieniu */ }
     else if (p.state !== 'fall') for (const c of cars) {
@@ -4216,6 +4233,8 @@ function updatePeds(dt) {
       }
     }
     let pitch = 0, swing = 0, run = false;
+    const aiIdle = !!(p.ai && p.ai.idle); // PACZKA B: poza spacerowa (siedzi / zdjęcie / rozmowa)
+    if (typeof aiPedTick === 'function') aiPedTick(p, dt); // PACZKA B: FSM + percepcja przechodnia
     if (p.state === 'fall') {
       if (!(p.freeze > 0)) p.t += dt;
       const upAt = p.melee ? 4.6 : 2.8;
@@ -4249,10 +4268,10 @@ function updatePeds(dt) {
       const nx = p.x + ax / L * 3.2 * dt, nz = p.z + az / L * 3.2 * dt; collideCircle(nx, nz, 0.35, col, true); p.x = col.x; p.z = col.z; run = true;
       if (p.t <= 0) pedRescue(p);
     } else pedStep(p, dt);
-    if (p.state !== 'fall') { p.phase += dt * (run ? 7.2 : Math.max(p.v, 0.8)) * 2.5; swing = Math.sin(p.phase) * (run ? 0.85 : 0.62); }
+    if (p.state !== 'fall') { p.phase += dt * (aiIdle ? 0 : (run ? 7.2 : Math.max(p.v, 0.8))) * 2.5; swing = aiIdle ? 0 : Math.sin(p.phase) * (run ? 0.85 : 0.62); }
     const camD = Math.hypot(p.x - camP.x, p.z - camP.z);
     const far = camD > rng.far; const dress = !far && camD < rng.detail; const bones = dress && settings.quality !== 'low';
-    const bob = p.state === 'fall' ? 0 : Math.abs(Math.sin(p.phase)) * (run ? 0.055 : 0.03);
+    const bob = (p.state === 'fall' || aiIdle) ? 0 : Math.abs(Math.sin(p.phase)) * (run ? 0.055 : 0.03);
     const flinch = p.flinch > 0 ? -0.45 * Math.min(1, p.flinch / 0.22) : 0;
     pe.set(pitch + flinch + (p.state === 'fall' ? 0 : run ? 0.12 : 0.04), p.h, p.melee && p.state === 'fall' ? Math.sin(p.spin || 0) * 0.55 : 0, 'YXZ'); pq.setFromEuler(pe);
     pv3.set(p.x, groundH(p.x, p.z) + bob + (p.state === 'fall' ? (p.hop || 0) : 0), p.z); ps3.setScalar(PED_SCALE); pm4.compose(pv3, pq, ps3);
@@ -4265,22 +4284,24 @@ function updatePeds(dt) {
       const hair = look.hair; pedPut(b + 2, pm4, hair[3], hair[4], hair[5], hair[0], hair[1], hair[2]);
       const arm = swing * 0.8, hipY = 0.9, shY = 1.5;
       const punch = typeof meleePedPose === 'function' ? meleePedPose(p) : 0;
+      const aiPose = (typeof aiPedPose === 'function') ? aiPedPose(p) : null; // PACZKA B
+      const aiSit = !!(aiPose && aiPose.sit), aiPhoto = !!(aiPose && aiPose.photo);
       pedLimb(b + 3, pm4, -0.4, shY, 0, punch ? -0.2 : -arm, -0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
-      pedLimb(b + 4, pm4, 0.4, shY, 0, punch || arm, 0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
+      pedLimb(b + 4, pm4, 0.4, shY, 0, aiPhoto ? -2.4 : (punch || arm), 0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
       const thigh = 0.42, shin = 0.34;
       if (bones) {
-        pedLimb(b + 5, pm4, -0.13, hipY, 0, swing, -0.13, hipY - thigh / 2, 0, 0.18, thigh, 0.18);
-        pedLimb(b + 6, pm4, 0.13, hipY, 0, -swing, 0.13, hipY - thigh / 2, 0, 0.18, thigh, 0.18);
-        const bL = Math.max(0, swing) * 1.15, bR = Math.max(0, -swing) * 1.15;
+        pedLimb(b + 5, pm4, -0.13, hipY, 0, aiSit ? 1.35 : swing, -0.13, hipY - thigh / 2, 0, 0.18, thigh, 0.18);
+        pedLimb(b + 6, pm4, 0.13, hipY, 0, aiSit ? 1.35 : -swing, 0.13, hipY - thigh / 2, 0, 0.18, thigh, 0.18);
+        const bL = aiSit ? 1.25 : Math.max(0, swing) * 1.15, bR = aiSit ? 1.25 : Math.max(0, -swing) * 1.15;
         pedShin(b + 12, pm4, -0.13, hipY, 0, swing, thigh, bL, 0.16, shin, 0.16, 0.02);
         pedShin(b + 13, pm4, 0.13, hipY, 0, -swing, thigh, bR, 0.16, shin, 0.16, 0.02);
         pedShin(b + 7, pm4, -0.13, hipY, 0, swing, thigh + shin, bL, 0.2, 0.1, 0.28, 0.08);
         pedShin(b + 8, pm4, 0.13, hipY, 0, -swing, thigh + shin, bR, 0.2, 0.1, 0.28, 0.08);
       } else {
-        pedLimb(b + 5, pm4, -0.13, hipY, 0, swing, -0.13, hipY - 0.4, 0, 0.18, 0.8, 0.18);
-        pedLimb(b + 6, pm4, 0.13, hipY, 0, -swing, 0.13, hipY - 0.4, 0, 0.18, 0.8, 0.18);
-        pedLimb(b + 7, pm4, -0.13, hipY, 0, swing, -0.13, hipY - 0.84, 0.05, 0.2, 0.1, 0.3);
-        pedLimb(b + 8, pm4, 0.13, hipY, 0, -swing, 0.13, hipY - 0.84, 0.05, 0.2, 0.1, 0.3);
+        pedLimb(b + 5, pm4, -0.13, hipY, 0, aiSit ? 1.35 : swing, -0.13, hipY - 0.4, 0, 0.18, 0.8, 0.18);
+        pedLimb(b + 6, pm4, 0.13, hipY, 0, aiSit ? 1.35 : -swing, 0.13, hipY - 0.4, 0, 0.18, 0.8, 0.18);
+        pedLimb(b + 7, pm4, -0.13, hipY, 0, aiSit ? 1.35 : swing, -0.13, hipY - 0.84, 0.05, 0.2, 0.1, 0.3);
+        pedLimb(b + 8, pm4, 0.13, hipY, 0, aiSit ? 1.35 : -swing, 0.13, hipY - 0.84, 0.05, 0.2, 0.1, 0.3);
         TR.pedMesh.setMatrixAt(b + 12, pedZ); TR.pedMesh.setMatrixAt(b + 13, pedZ);
       }
       if (dress && look.hat) pedPut(b + 9, pm4, look.hat[3], look.hat[4], look.hat[5], look.hat[0], look.hat[1], look.hat[2]); else TR.pedMesh.setMatrixAt(b + 9, pedZ);
@@ -8385,6 +8406,320 @@ function drawBoatMinimap(g, sc) {
   g.strokeStyle = '#ffb020'; g.lineWidth = 2 / sc;
   for (const b of BOAT.buoys) { g.beginPath(); g.arc(b.x, b.z, 6 / sc, 0, 7); g.stroke(); }
 }
+
+// ======================= PACZKA B: AI PRZECHODNIÓW I RUCHU =======================
+// Jeden moduł: FSM przechodniów (spacer / witryna / rozmowa / ławka / zdjęcie),
+// percepcja na blackboardzie, ustępowanie pieszym na przejściach, postój autobusów
+// i rytm dnia z zegara Europe/Warsaw. Pula ludzi bez zmian, bez nowych świateł
+// punktowych, bez zasobów zewnętrznych, bez zmian formatu zapisu.
+// Nowe stringi są scentralizowane w AI_STR (PL/EN) — gotowe do overlayu językowego;
+// w bazie main nie ma globalnego txt(), więc aiTxt() zwraca polski wariant.
+//
+// Podpięcia w src/04c_traffic.js (minimalne):
+//   initPeds() -> initAI() | updatePeds() -> aiPedTick(p, dt), aiPedCap(max)
+//   updateTraffic() -> aiTrafficTick(c, a, e, dt, target)
+//   pedStep() -> pauza gdy p.ai.idle / p.ai.hold
+//   placeBusStop() -> TR.busStopPos
+// Stan AI żyje w p.ai i NIGDY nie nadpisuje p.state ('walk'/'fall'/'flee'/'fight'
+// należą do walki wręcz i potrąceń). AI działa tylko, gdy p.state === 'walk'.
+function aiTxt(pl, en) { return (typeof txt === 'function') ? txt(pl, en) : pl; }
+const AI_STR = {
+  // Etykiety aktywności — tylko do debugowania (window.__aiB), nie są pokazywane w HUD.
+  walk: { pl: 'Spacer', en: 'Stroll' },
+  window: { pl: 'Witryna', en: 'Window shopping' },
+  chat: { pl: 'Rozmowa', en: 'Chat' },
+  sit: { pl: 'Ławka', en: 'Bench' },
+  photo: { pl: 'Zdjęcie', en: 'Photo' },
+};
+function aiStr(key) { const s = AI_STR[key] || AI_STR.walk; return aiTxt(s.pl, s.en); }
+
+const AI = {
+  ready: false,
+  anchors: [], // {x, z, kind, e, s, dir, side, act, fx, fz} — punkty aktywności na Rynku
+  busStop: null, // {x, z} — przystanek z placeBusStop()
+  stats: { decisions: 0, activities: 0, yields: 0, dwells: 0, rescues: 0, stuck: 0 },
+};
+const AI_RYNEK = { x: -7, z: 10 };       // środek Placu Bartosza Głowackiego
+const AI_MONUMENT = { x: 50, z: -21 };   // pomnik Bartosza Głowackiego
+const AI_PHOTO = { x: 42, z: -17 };      // punkt zdjęcia pomnika
+const AI_INERTIA = 0.05;                 // bonus inercji dla trwającej aktywności
+const AI_DECIDE_DT = 0.25;               // decyzje co ~0,25 s, ze staggerem
+
+function aiHour() {
+  try { if (typeof warsawClock === 'function') return warsawClock().h; } catch (e) { /* brak zegara */ }
+  return 12;
+}
+// Rytm dnia: rano ~55% puli, południe 100%, wieczór ~70%, noc ~4 osoby.
+function aiPedCap(max) {
+  const h = aiHour();
+  if (h < 7 || h >= 22) return 4;
+  if (h < 10) return Math.max(4, Math.ceil(max * 0.55));
+  if (h < 17) return max;
+  return Math.max(4, Math.ceil(max * 0.7));
+}
+
+function aiInitPed(p) {
+  p.ai = {
+    act: 'walk', t: 0, decide: Math.random() * AI_DECIDE_DT,
+    idle: false, hold: false, fails: 0, stuckT: 0, lx: p.x, lz: p.z,
+    bb: { carD: 1e9, carNear: false, playerD: 1e9, seePlayer: false },
+    anchor: null, partner: -1, faceX: 0, faceZ: 0,
+  };
+  return p.ai;
+}
+
+function initAI() {
+  if (AI.ready) return;
+  AI.ready = true;
+  // Przystanek: pozycja zaparkowanego autobusu-przystanku (placeBusStop).
+  try {
+    if (typeof TR !== 'undefined' && TR.busStopPos) AI.busStop = { x: TR.busStopPos.x, z: TR.busStopPos.z };
+    else if (typeof cars !== 'undefined') { const bs = cars.find((c) => c.busStop); if (bs) AI.busStop = { x: bs.x, z: bs.z }; }
+  } catch (e) { /* brak przystanku */ }
+  // Kotwice aktywności — deterministycznie (seed), walidowane chodnikiem/drogą.
+  const rnd = (typeof mulberry32 === 'function') ? mulberry32(20261211) : Math.random;
+  const add = (tx, tz, act, fx, fz) => {
+    if (typeof nearestSidewalk !== 'function') return;
+    const spot = nearestSidewalk(tx, tz, 8);
+    if (!spot) return;
+    for (const a of AI.anchors) if (Math.hypot(a.x - spot.x, a.z - spot.z) < 3) return;
+    AI.anchors.push({ x: spot.x, z: spot.z, kind: spot.kind, e: spot.e, s: spot.s, dir: spot.dir, side: spot.side, act, fx, fz });
+  };
+  // Ławki: środek placu nie ma chodników (pierścień r=14 m nie dawał żadnej
+  // kotwicy), więc ławki stają NA istniejących chodnikach wokół Rynku:
+  // środki krawędzi spacerowych w promieniu 45 m od placu, deterministycznie
+  // (seed), co najmniej 6 m od siebie. Siedzenie twarzą do środka placu.
+  if (typeof TR !== 'undefined' && TR.walk && typeof edgeSample === 'function') {
+    const cand = [];
+    for (const e of TR.walk) {
+      if (!e || !e.use || e.cross) continue;
+      const mid = edgeSample(e, e.len * 0.5, { x: 0, z: 0, h: 0 });
+      if (Math.hypot(mid.x - AI_RYNEK.x, mid.z - AI_RYNEK.z) > 45) continue;
+      if (typeof pedBlocked === 'function' && pedBlocked(mid.x, mid.z)) continue;
+      if (typeof carriageNear === 'function' && carriageNear(mid.x, mid.z)) continue;
+      cand.push({ e: e.id, s: e.len * 0.5, x: mid.x, z: mid.z });
+    }
+    for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = cand[i]; cand[i] = cand[j]; cand[j] = t; }
+    let n = 0;
+    for (const c of cand) {
+      if (n >= 8) break;
+      let ok = true;
+      for (const a of AI.anchors) if (Math.hypot(a.x - c.x, a.z - c.z) < 6) { ok = false; break; }
+      if (!ok) continue;
+      AI.anchors.push({ x: c.x, z: c.z, kind: 'walk', e: c.e, s: c.s, dir: 1, side: 1, act: 'sit', fx: AI_RYNEK.x, fz: AI_RYNEK.z });
+      n++;
+    }
+  }
+  // Witryny: szerszy pierścień przy pierzejach (twarzą do środka placu).
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2 + rnd() * 0.3;
+    add(AI_RYNEK.x + Math.cos(a) * 22, AI_RYNEK.z + Math.sin(a) * 22, 'window', AI_RYNEK.x, AI_RYNEK.z);
+  }
+  // Zdjęcie pomnika: punkt przed pomnikiem, twarzą do niego.
+  add(AI_PHOTO.x, AI_PHOTO.z, 'photo', AI_MONUMENT.x, AI_MONUMENT.z);
+}
+
+// Percepcja: jeden sensor na decyzję zapisuje fakty na blackboardzie p.ai.bb.
+// Kolejność wg skillu game-ai: tania odległość -> kąt widzenia -> reakcja.
+function aiPerceive(p) {
+  const bb = p.ai.bb;
+  bb.carD = 1e9; bb.carNear = false; bb.playerD = 1e9; bb.seePlayer = false;
+  if (typeof cars === 'undefined') return bb;
+  const fx = Math.sin(p.h), fz = Math.cos(p.h);
+  for (const c of cars) {
+    if (!c.g || !c.g.visible) continue;
+    const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz);
+    if (d > 15) continue;
+    const sp = (typeof c.speed === 'number') ? c.speed : Math.hypot(c.vx || 0, c.vz || 0);
+    if (sp < 1) continue;
+    if (d < bb.carD) bb.carD = d;
+    // Auto jedzie w stronę przechodnia?
+    const closing = ((c.vx || 0) * (p.x - c.x) + (c.vz || 0) * (p.z - c.z)) > 0;
+    if (d < 10 && closing) bb.carNear = true;
+  }
+  if (typeof player !== 'undefined' && player) {
+    const dx = player.x - p.x, dz = player.z - p.z, d = Math.hypot(dx, dz);
+    bb.playerD = d;
+    if (d < 12 && d > 0.01) bb.seePlayer = (dx * fx + dz * fz) / d > 0.5;
+  }
+  return bb;
+}
+
+function aiFace(p, x, z) {
+  const dx = x - p.x, dz = z - p.z;
+  if (Math.hypot(dx, dz) > 0.1) p.h = Math.atan2(dx, dz);
+}
+
+// Pozy dla renderingu w updatePeds (updatePeds czyta aiPedPose()).
+function aiPedPose(p) {
+  if (!p.ai || p.state !== 'walk') return null;
+  if (p.ai.act === 'sit' && p.ai.idle) return { sit: true };
+  if (p.ai.act === 'photo' && p.ai.idle) return { photo: true };
+  return null;
+}
+
+function aiEndActivity(p) {
+  p.ai.act = 'walk'; p.ai.t = 0; p.ai.idle = false; p.ai.anchor = null; p.ai.partner = -1;
+}
+
+function aiStartWindow(p) {
+  p.ai.act = 'window'; p.ai.t = 5 + Math.random() * 5; p.ai.idle = true;
+  p.ai.faceX = AI_RYNEK.x; p.ai.faceZ = AI_RYNEK.z; AI.stats.activities++;
+}
+function aiStartChat(p, q) {
+  const t = 6 + Math.random() * 6;
+  for (const o of [p, q]) {
+    o.ai.act = 'chat'; o.ai.t = t; o.ai.idle = true; o.ai.partner = (o === p ? q.i : p.i);
+  }
+  AI.stats.activities++;
+}
+function aiStartAnchor(p, anchor) {
+  // Dojście do kotwicy istniejącym mechanizmem pedCrossTo (ruch w linii prostej,
+  // po dotarciu pedAdopt ustawia kind/e/s kotwicy — bez teleportu).
+  const d = Math.hypot(anchor.x - p.x, anchor.z - p.z);
+  if (d > 14) return false; // pedCrossTo nie rusza powyżej 14 m; decyzja wróci później
+  if (typeof pedCrossTo !== 'function') return false;
+  p.ai.act = anchor.act; p.ai.t = anchor.act === 'sit' ? 12 + Math.random() * 18 : 4 + Math.random() * 3;
+  p.ai.anchor = anchor; p.ai.idle = false;
+  p.ai.faceX = anchor.fx; p.ai.faceZ = anchor.fz;
+  pedCrossTo(p, anchor.x, anchor.z, { kind: anchor.kind, e: anchor.e, s: anchor.s, dir: anchor.dir, side: anchor.side, x: anchor.x, z: anchor.z });
+  AI.stats.activities++;
+  return true;
+}
+
+// Scoring użyteczności (skill ai-behavior-trees-utility-ai): każda opcja 0..1,
+// bonus inercji 0,05 dla trwającej aktywności, wybór argmax.
+function aiDecide(p) {
+  AI.stats.decisions++;
+  const h = aiHour();
+  const dR = Math.hypot(p.x - AI_RYNEK.x, p.z - AI_RYNEK.z);
+  const nearRynek = dR < 45;
+  let best = 'walk', bestScore = 0.35;
+  const consider = (act, score) => {
+    if (p.ai.act === act) score += AI_INERTIA;
+    if (score > bestScore) { bestScore = score; best = act; }
+  };
+  // Witryna: tylko przy Rynku, w dzień.
+  if (nearRynek && h >= 9 && h < 19) consider('window', 0.45 + Math.random() * 0.2);
+  // Rozmowa: potrzebny partner w pobliżu.
+  if (nearRynek) {
+    let partner = null;
+    for (const q of TR.peds) {
+      if (!q.on || q === p || q.state !== 'walk' || !q.ai || q.ai.act !== 'walk' || q.ai.idle) continue;
+      if (Math.hypot(q.x - p.x, q.z - p.z) < 6) { partner = q; break; }
+    }
+    if (partner) consider('chat', 0.5 + Math.random() * 0.2);
+    if (best === 'chat' && partner) { aiStartChat(p, partner); return; }
+  }
+  // Ławka: wieczorem chętniej; zdjęcie: przy punkcie foto.
+  if (h >= 16 || h < 10) {
+    const a = AI.anchors.find((x) => x.act === 'sit' && Math.hypot(x.x - p.x, x.z - p.z) < 14);
+    if (a) consider('sit', 0.55 + Math.random() * 0.15);
+    if (best === 'sit' && a) { aiStartAnchor(p, a); return; }
+  }
+  const ph = AI.anchors.find((x) => x.act === 'photo' && Math.hypot(x.x - p.x, x.z - p.z) < 14);
+  if (ph) consider('photo', 0.6 + Math.random() * 0.15);
+  if (best === 'photo' && ph) { aiStartAnchor(p, ph); return; }
+  if (best === 'window') { aiStartWindow(p); return; }
+  // 'walk' — bez zmian, spacer trwa dalej.
+}
+
+function aiPedTick(p, dt) {
+  if (!p.ai) aiInitPed(p);
+  const ai = p.ai;
+  // AI działa tylko, gdy przechodzień normalnie spaceruje. Walka, upadek i ucieczka
+  // należą do walki wręcz / potrąceń i kończą każdą aktywność AI.
+  if (p.state !== 'walk' || (p.freeze || 0) > 0) {
+    if (ai.act !== 'walk') aiEndActivity(p);
+    ai.hold = false;
+    return;
+  }
+  // Percepcja przy przechodzeniu przez jezdnię: czekaj na krawężniku, gdy auto blisko.
+  if (p.kind === 'cross') {
+    aiPerceive(p);
+    ai.hold = ai.bb.carNear;
+    return;
+  }
+  ai.hold = false;
+  // Zabezpieczenie przed utknięciem: brak postępu ~2 s -> nowa trasa;
+  // po 2 nieudanych próbach przechodzień znika (spawner tworzy nowego).
+  if (ai.act === 'walk' && !ai.idle) {
+    ai.stuckT += dt;
+    if (ai.stuckT >= 2) {
+      const moved = Math.hypot(p.x - ai.lx, p.z - ai.lz);
+      ai.stuckT = 0; ai.lx = p.x; ai.lz = p.z;
+      if (moved < 0.2) {
+        ai.fails++; AI.stats.stuck++;
+        if (ai.fails >= 2) { AI.stats.rescues++; if (typeof pedHide === 'function') pedHide(p); return; }
+        if (typeof pedRescue === 'function') { AI.stats.rescues++; pedRescue(p); }
+      } else ai.fails = 0;
+    }
+  } else { ai.stuckT = 0; ai.lx = p.x; ai.lz = p.z; }
+  // Trwająca aktywność: odliczanie, twarz w stronę celu, koniec -> powrót do spaceru.
+  if (ai.act !== 'walk') {
+    // Dotarcie do kotwicy: dopiero wtedy poza siedzącą / z telefonem.
+    if (ai.anchor && !ai.idle) {
+      const a = ai.anchor;
+      if (p.kind === a.kind && p.e === a.e && Math.abs((p.s || 0) - a.s) < 1.5) ai.idle = true;
+      else if (p.kind !== 'cross') { aiEndActivity(p); return; } // dojście przerwane
+    }
+    if (ai.act === 'chat') {
+      const q = (ai.partner >= 0) ? TR.peds[ai.partner] : null;
+      if (!q || !q.on || q.state !== 'walk' || q.ai.act !== 'chat') { aiEndActivity(p); return; }
+      aiFace(p, q.x, q.z);
+    } else if (ai.faceX || ai.faceZ) aiFace(p, ai.faceX, ai.faceZ);
+    ai.t -= dt;
+    if (ai.t <= 0) { aiEndActivity(p); return; }
+    return;
+  }
+  // Spacer: decyzja co ~0,25 s (stagger z aiInitPed), z histerezą czasu w stanie.
+  ai.decide -= dt;
+  if (ai.decide > 0) return;
+  ai.decide = AI_DECIDE_DT;
+  aiPerceive(p);
+  aiDecide(p);
+}
+
+// Ruch: ustępowanie pieszym + postój autobusu. Zwraca docelową prędkość (<= target).
+function aiTrafficTick(c, a, e, dt, target) {
+  if (typeof TR === 'undefined' || !TR.peds) return target;
+  // Pieszy na przejściu / czekający przed autem (do 12 m, pas +/-3,5 m) -> stop.
+  const fx = Math.sin(c.h), fz = Math.cos(c.h);
+  for (const p of TR.peds) {
+    if (!p.on || p.state === 'fall') continue;
+    if (p.kind !== 'cross' && !(p.ai && p.ai.hold)) continue;
+    const dx = p.x - c.x, dz = p.z - c.z;
+    const fw = dx * fx + dz * fz;
+    if (fw <= 0 || fw > 12) continue;
+    const lat = Math.abs(dx * fz - dz * fx);
+    if (lat < 3.5) { AI.stats.yields++; return 0; }
+  }
+  // Autobus: postój 2,5-4,5 s przy przystanku.
+  if (c.bus && AI.busStop) {
+    const d = Math.hypot(c.x - AI.busStop.x, c.z - AI.busStop.z);
+    if (d > 60) { a.dwelled = false; a.dwell = null; }
+    else if (d < 14 && !a.dwelled) {
+      if (a.dwell == null) { a.dwell = 2.5 + Math.random() * 2; AI.stats.dwells++; }
+      if (a.dwell > 0) { a.dwell -= dt; return 0; }
+      a.dwelled = true;
+    }
+  }
+  return target;
+}
+
+// Debug / testy headless: window.__aiB (gettery sięgają do zakresu modułu gry)
+try {
+  window.__aiB = {
+    AI, aiPedCap, aiStr, aiDecide, aiPedTick, aiTrafficTick, aiHour, aiPerceive,
+    get peds() { return (typeof TR !== 'undefined') ? TR.peds : []; },
+    get agents() { return (typeof TR !== 'undefined') ? TR.agents : []; },
+    get stats() { return (typeof TR !== 'undefined') ? TR.stats : null; },
+    get player() { return (typeof player !== 'undefined') ? player : null; },
+    get game() { return (typeof G !== 'undefined') ? G : null; },
+    get renderer() { return (typeof renderer !== 'undefined') ? renderer : null; },
+    version: 'B',
+  };
+} catch (e) { /* brak window */ }
 
 // MELEE-FIGHT
 // MELEE-FEEL: zamach, trafienie i powrót, stopklatka przy ciosie, odrzut ofiary.

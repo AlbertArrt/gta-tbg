@@ -272,6 +272,7 @@ function placeBusStop() {
   if (insideBuilding(x, z, 1.6)) return;
   const c = new Car(scene, 0x3d8fe0, x, z, h, { model: 'bus' });
   c.busStop = true; cars.push(c);
+  TR.busStopPos = { x, z }; // PACZKA B: postój autobusu (aiTrafficTick)
 }
 function despawnCar(c) {
   const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1);
@@ -308,6 +309,7 @@ function updateTraffic(dt) {
     if (a.next && a.next.turn > 2.5 && rem < 10) target = Math.min(target, 3);
     if (c.bus) target = Math.min(target, 9.5);
     if (typeof yukaTrafficSpeed === 'function') target = Math.min(target, yukaTrafficSpeed(c, a, e, dt, target));
+    if (typeof aiTrafficTick === 'function') target = aiTrafficTick(c, a, e, dt, target); // PACZKA B: ustępowanie pieszym, postój autobusu
     const look = 7 + a.v * 1.4; let block = 1e9;
     const chk = (ox, oz, rr) => { const dx = ox - c.x, dz = oz - c.z; const fw = dx * fx + dz * fz; if (fw <= 0 || fw > look) return; const lat = Math.abs(dx * fz - dz * fx); if (lat < (c.rad || 0.95) + 1.15 + rr) block = Math.min(block, fw); };
     for (const o of cars) if (o !== c && o.g.visible && Math.abs(o.x - c.x) < look && Math.abs(o.z - c.z) < look) chk(o.x, o.z, 0);
@@ -316,7 +318,16 @@ function updateTraffic(dt) {
     if (block < 1e9) target = Math.min(target, Math.max(0, (block - 6.5) * 0.9));
     a.v += clamp(target - a.v, -9 * dt, 3.5 * dt); if (a.v < 0.05 && target <= 0) a.v = 0;
     a.s += a.v * dt; TR.stats.moved += a.v * dt;
-    if (a.v < 0.2 && block < 1e9) { a.wait = (a.wait || 0) + dt; if (a.wait > 14 && dP > 60) { despawnCar(c); continue; } } else a.wait = 0;
+    // PACZKA B: po 6 s blokady próba powrotu na drogę (resnap) zamiast 14 s czekania
+    // na despawn; despawn dopiero po drugiej nieudanej próbie i z dala od gracza.
+    if (a.v < 0.2 && block < 1e9) {
+      a.wait = (a.wait || 0) + dt;
+      if (a.wait > 6) {
+        a.wait = 0; a.blockN = (a.blockN || 0) + 1;
+        if (a.blockN >= 2 && dP > 60) { despawnCar(c); continue; }
+        resnapAgent(c);
+      }
+    } else { a.wait = 0; a.blockN = 0; }
     while (a.s > e.len) {
       const ov = a.s - TR.edges[a.e].len; const nx = a.next || chooseNext(c); if (!nx) { a.dir = -a.dir; a.s = 0; break; }
       a.e = nx.e; a.dir = nx.dir; a.s = ov; a.next = null; if (a.s <= TR.edges[a.e].len) break;
@@ -403,6 +414,7 @@ function initPeds() {
   scene.add(TR.pedMesh);
   if (TOON) { TR.pedHull = new THREE.InstancedMesh(geo, hullMats().small, MAXP * PED_N); TR.pedHull.instanceMatrix = TR.pedMesh.instanceMatrix; TR.pedHull.frustumCulled = false; scene.add(TR.pedHull); }
   for (let i = 0; i < MAXP; i++) TR.peds.push({ on: false, i, x: 0, z: 0, h: 0, v: 0, phase: Math.random() * 6, state: 'walk', t: 0 });
+  if (typeof initAI === 'function') initAI(); // PACZKA B: kotwice aktywności na Rynku
 }
 function pedColors(p) {
   const r = Math.random;
@@ -440,7 +452,9 @@ function pedSide(e, s, side, out) {
 function pedBlocked(x, z) { return insideBuilding(x, z, 0.35); }
 function spawnPedAt(x, z) {
   const p = TR.peds.find((q) => !q.on); if (!p) return null;
-  Object.assign(p, { on: true, x, z, h: Math.random() * 6.28, v: 1.25, state: 'walk', t: 0, e: -1, kind: '', side: 1, dir: 1, fall: 0, next: null, hp: 40, role: (p.i % 5 === 0) ? 'tough' : 'calm', melee: 0, counted: 0, hitId: 0 }); pedColors(p); return p;
+  Object.assign(p, { on: true, x, z, h: Math.random() * 6.28, v: 1.25, state: 'walk', t: 0, e: -1, kind: '', side: 1, dir: 1, fall: 0, next: null, hp: 40, role: (p.i % 5 === 0) ? 'tough' : 'calm', melee: 0, counted: 0, hitId: 0 }); pedColors(p);
+  if (typeof aiInitPed === 'function') aiInitPed(p); // PACZKA B: stan AI (p.ai)
+  return p;
 }
 function pedHide(p) { p.on = false; for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ); }
 function nearestSidewalk(x, z, maxR) {
@@ -514,7 +528,9 @@ function pedJunction(p, e, nodeId, walk) {
 }
 function pedStep(p, dt) {
   if (typeof waterAt === 'function' && waterAt(p.x, p.z) === 'deep') { pedRescue(p); return; }
+  if (p.ai && p.ai.idle) return; // PACZKA B: aktywność (witryna / rozmowa / ławka / zdjęcie)
   if (p.kind === 'cross') {
+    if (p.ai && p.ai.hold) return; // PACZKA B: czekaj na krawężniku, gdy auto blisko
     const dx = p.tx - p.x, dz = p.tz - p.z, L = Math.hypot(dx, dz) || 1;
     p.t -= dt;
     if (L < 0.4 || p.t <= 0) { if (p.next) pedAdopt(p, p.next); else pedRescue(p); return; }
@@ -575,14 +591,15 @@ const pm4 = new THREE.Matrix4(), pm4b = new THREE.Matrix4(), pq = new THREE.Quat
 function updatePeds(dt) {
   const f = focusPos(); const max = pedMax(); const rng = pedRange(); let active = 0;
   for (const p of TR.peds) if (p.on) active++;
-  TR.pedT -= dt; if (TR.pedT <= 0) { TR.pedT = 0.5; if (active < max && !inOffZone(f.x, f.z)) spawnPedWalker(f); }
+  TR.pedT -= dt; if (TR.pedT <= 0) { TR.pedT = 0.5; const cap = (typeof aiPedCap === 'function') ? aiPedCap(max) : max; if (active < cap && !inOffZone(f.x, f.z)) spawnPedWalker(f); }
   const camP = camera.position;
   for (const p of TR.peds) {
     if (!p.on) continue;
     if (p.freeze > 0) p.freeze -= dt;
     if (p.flinch > 0) p.flinch -= dt;
     const d = Math.hypot(p.x - f.x, p.z - f.z);
-    if (d > rng.despawn || (active > max + 3 && d > 80)) { p.on = false; active--; for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ); continue; }
+    const capD = (typeof aiPedCap === 'function') ? aiPedCap(max) : max; // PACZKA B: rytm dnia
+    if (d > rng.despawn || (active > capD + 3 && d > 80)) { p.on = false; active--; for (let k = 0; k < PED_N; k++) TR.pedMesh.setMatrixAt(p.i * PED_N + k, pedZ); continue; }
     // hit by any moving car
     if (p.freeze > 0) { /* stopklatka przy trafieniu */ }
     else if (p.state !== 'fall') for (const c of cars) {
@@ -598,6 +615,8 @@ function updatePeds(dt) {
       }
     }
     let pitch = 0, swing = 0, run = false;
+    const aiIdle = !!(p.ai && p.ai.idle); // PACZKA B: poza spacerowa (siedzi / zdjęcie / rozmowa)
+    if (typeof aiPedTick === 'function') aiPedTick(p, dt); // PACZKA B: FSM + percepcja przechodnia
     if (p.state === 'fall') {
       if (!(p.freeze > 0)) p.t += dt;
       const upAt = p.melee ? 4.6 : 2.8;
@@ -631,10 +650,10 @@ function updatePeds(dt) {
       const nx = p.x + ax / L * 3.2 * dt, nz = p.z + az / L * 3.2 * dt; collideCircle(nx, nz, 0.35, col, true); p.x = col.x; p.z = col.z; run = true;
       if (p.t <= 0) pedRescue(p);
     } else pedStep(p, dt);
-    if (p.state !== 'fall') { p.phase += dt * (run ? 7.2 : Math.max(p.v, 0.8)) * 2.5; swing = Math.sin(p.phase) * (run ? 0.85 : 0.62); }
+    if (p.state !== 'fall') { p.phase += dt * (aiIdle ? 0 : (run ? 7.2 : Math.max(p.v, 0.8))) * 2.5; swing = aiIdle ? 0 : Math.sin(p.phase) * (run ? 0.85 : 0.62); }
     const camD = Math.hypot(p.x - camP.x, p.z - camP.z);
     const far = camD > rng.far; const dress = !far && camD < rng.detail; const bones = dress && settings.quality !== 'low';
-    const bob = p.state === 'fall' ? 0 : Math.abs(Math.sin(p.phase)) * (run ? 0.055 : 0.03);
+    const bob = (p.state === 'fall' || aiIdle) ? 0 : Math.abs(Math.sin(p.phase)) * (run ? 0.055 : 0.03);
     const flinch = p.flinch > 0 ? -0.45 * Math.min(1, p.flinch / 0.22) : 0;
     pe.set(pitch + flinch + (p.state === 'fall' ? 0 : run ? 0.12 : 0.04), p.h, p.melee && p.state === 'fall' ? Math.sin(p.spin || 0) * 0.55 : 0, 'YXZ'); pq.setFromEuler(pe);
     pv3.set(p.x, groundH(p.x, p.z) + bob + (p.state === 'fall' ? (p.hop || 0) : 0), p.z); ps3.setScalar(PED_SCALE); pm4.compose(pv3, pq, ps3);
@@ -647,22 +666,24 @@ function updatePeds(dt) {
       const hair = look.hair; pedPut(b + 2, pm4, hair[3], hair[4], hair[5], hair[0], hair[1], hair[2]);
       const arm = swing * 0.8, hipY = 0.9, shY = 1.5;
       const punch = typeof meleePedPose === 'function' ? meleePedPose(p) : 0;
+      const aiPose = (typeof aiPedPose === 'function') ? aiPedPose(p) : null; // PACZKA B
+      const aiSit = !!(aiPose && aiPose.sit), aiPhoto = !!(aiPose && aiPose.photo);
       pedLimb(b + 3, pm4, -0.4, shY, 0, punch ? -0.2 : -arm, -0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
-      pedLimb(b + 4, pm4, 0.4, shY, 0, punch || arm, 0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
+      pedLimb(b + 4, pm4, 0.4, shY, 0, aiPhoto ? -2.4 : (punch || arm), 0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
       const thigh = 0.42, shin = 0.34;
       if (bones) {
-        pedLimb(b + 5, pm4, -0.13, hipY, 0, swing, -0.13, hipY - thigh / 2, 0, 0.18, thigh, 0.18);
-        pedLimb(b + 6, pm4, 0.13, hipY, 0, -swing, 0.13, hipY - thigh / 2, 0, 0.18, thigh, 0.18);
-        const bL = Math.max(0, swing) * 1.15, bR = Math.max(0, -swing) * 1.15;
+        pedLimb(b + 5, pm4, -0.13, hipY, 0, aiSit ? 1.35 : swing, -0.13, hipY - thigh / 2, 0, 0.18, thigh, 0.18);
+        pedLimb(b + 6, pm4, 0.13, hipY, 0, aiSit ? 1.35 : -swing, 0.13, hipY - thigh / 2, 0, 0.18, thigh, 0.18);
+        const bL = aiSit ? 1.25 : Math.max(0, swing) * 1.15, bR = aiSit ? 1.25 : Math.max(0, -swing) * 1.15;
         pedShin(b + 12, pm4, -0.13, hipY, 0, swing, thigh, bL, 0.16, shin, 0.16, 0.02);
         pedShin(b + 13, pm4, 0.13, hipY, 0, -swing, thigh, bR, 0.16, shin, 0.16, 0.02);
         pedShin(b + 7, pm4, -0.13, hipY, 0, swing, thigh + shin, bL, 0.2, 0.1, 0.28, 0.08);
         pedShin(b + 8, pm4, 0.13, hipY, 0, -swing, thigh + shin, bR, 0.2, 0.1, 0.28, 0.08);
       } else {
-        pedLimb(b + 5, pm4, -0.13, hipY, 0, swing, -0.13, hipY - 0.4, 0, 0.18, 0.8, 0.18);
-        pedLimb(b + 6, pm4, 0.13, hipY, 0, -swing, 0.13, hipY - 0.4, 0, 0.18, 0.8, 0.18);
-        pedLimb(b + 7, pm4, -0.13, hipY, 0, swing, -0.13, hipY - 0.84, 0.05, 0.2, 0.1, 0.3);
-        pedLimb(b + 8, pm4, 0.13, hipY, 0, -swing, 0.13, hipY - 0.84, 0.05, 0.2, 0.1, 0.3);
+        pedLimb(b + 5, pm4, -0.13, hipY, 0, aiSit ? 1.35 : swing, -0.13, hipY - 0.4, 0, 0.18, 0.8, 0.18);
+        pedLimb(b + 6, pm4, 0.13, hipY, 0, aiSit ? 1.35 : -swing, 0.13, hipY - 0.4, 0, 0.18, 0.8, 0.18);
+        pedLimb(b + 7, pm4, -0.13, hipY, 0, aiSit ? 1.35 : swing, -0.13, hipY - 0.84, 0.05, 0.2, 0.1, 0.3);
+        pedLimb(b + 8, pm4, 0.13, hipY, 0, aiSit ? 1.35 : -swing, 0.13, hipY - 0.84, 0.05, 0.2, 0.1, 0.3);
         TR.pedMesh.setMatrixAt(b + 12, pedZ); TR.pedMesh.setMatrixAt(b + 13, pedZ);
       }
       if (dress && look.hat) pedPut(b + 9, pm4, look.hat[3], look.hat[4], look.hat[5], look.hat[0], look.hat[1], look.hat[2]); else TR.pedMesh.setMatrixAt(b + 9, pedZ);
