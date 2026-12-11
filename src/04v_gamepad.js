@@ -11,7 +11,10 @@ const PADS = { prevBtn: [], keys: new Set(), id: '', std: false, ctx: '', mask: 
 const PADLBL = { act: '△' };
 function padOn() { return !!(G.pad && G.pad.on); }
 // nazwa przycisku akcji w podpowiedziach: pad △, telefon AKCJA (itp.), komputer E
-function actName(touchWord, kbWord) { return padOn() ? '△' : (isTouch ? touchWord : (kbWord || 'E')); }
+function actName(touchWord, kbWord) {
+  const touch = !touchWord || touchWord === 'AKCJA' ? txt('AKCJA', 'ACTION') : touchWord;
+  return padOn() ? '△' : (isTouch ? touch : (kbWord || 'E'));
+}
 function padDead(x, y) { // martwa strefa radialna z płynnym startem
   const m = Math.hypot(x, y); if (m < PADCFG.dead) return [0, 0];
   const k = Math.min(1, (m - PADCFG.dead) / (1 - PADCFG.dead)) / m; return [x * k, y * k];
@@ -35,10 +38,10 @@ function padSetOn(on, gp) {
   if (on && !was) {
     PADS.id = gp.id; PADS.std = gp.mapping === 'standard';
     if (typeof touchReset === 'function') touchReset();
-    toast('🎮 Pad podłączony: ' + String(gp.id).replace(/\(.*$/, '').trim().slice(0, 36) + (PADS.std ? '' : ' (układ niestandardowy)'), 2600);
+    toast(txt('🎮 Pad podłączony: ', '🎮 Controller connected: ') + String(gp.id).replace(/\(.*$/, '').trim().slice(0, 36) + (PADS.std ? '' : txt(' (układ niestandardowy)', ' (non-standard layout)')), 2600);
   } else if (!on && was) {
     padReleaseAll(); G.pad.jx = G.pad.jy = G.pad.rx = G.pad.ry = G.pad.lt = G.pad.rt = 0; PADS.prevBtn = [];
-    toast('🎮 Pad odłączony – wracają przyciski dotykowe', 2200);
+    toast(txt('🎮 Pad odłączony – wracają przyciski dotykowe', '🎮 Controller disconnected – touch buttons are back'), 2200);
   }
 }
 function padUiOpen() { return !!(G.dialogOpen || G.journalOpen || G.inRange || G.inGarage || G.tutor || G.mapOpen || (typeof POL !== 'undefined' && POL.shop)); }

@@ -7,7 +7,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d2236;font-family:sy
 .logo{font-size:clamp(32px,7vw,64px);font-weight:900;letter-spacing:4px;text-shadow:0 4px 20px rgba(0,0,0,.5)}
 .logo{display:flex;align-items:center;justify-content:center;gap:.18em;line-height:1;font-family:Impact,"Arial Black","Franklin Gothic Heavy",system-ui,sans-serif;letter-spacing:1px;margin:4px 0 6px}
 .logo .lg-gta{font-size:1.35em;font-style:italic;font-weight:900;transform:skewX(-8deg);background:linear-gradient(180deg,#fff 0%,#ffe9a8 45%,#ff9a1f 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:2px #111;filter:drop-shadow(3px 4px 0 #000)}
+.logo .lg-dash{font-size:1.05em;font-weight:900;color:#ffd23f;text-shadow:3px 3px 0 #000;line-height:1}
 .logo .lg-tbg{font-size:.8em;font-weight:900;color:#111;background:linear-gradient(135deg,#ffd23f,#ff7a1a);padding:.08em .35em .12em;border:3px solid #111;border-radius:6px;transform:rotate(-6deg) skewX(-8deg);box-shadow:4px 4px 0 #000;text-shadow:none}
+.langSwitch{display:flex;justify-content:center;gap:0;margin:8px auto 12px;width:max-content;border:2px solid #ffd23f;border-radius:999px;overflow:hidden;background:#071422}
+.langSwitch button{border:0;border-radius:0;min-width:72px;padding:8px 18px;font-weight:800;letter-spacing:.12em;background:transparent;color:#ffd23f}
+.langSwitch button.on{background:linear-gradient(180deg,#ffd23f,#ff7a1a);color:#1a1000}
+.langRow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 4px}
+.osmBadge{margin:0 0 14px;font-size:15px;font-weight:700;line-height:1.35}
+.osmBadge a{color:#ffd23f;text-decoration:underline;text-underline-offset:2px}
 .bar{width:min(380px,80vw);height:10px;background:#ffffff22;border-radius:6px;margin:24px 0 10px;overflow:hidden}
 #loadbar{height:100%;width:0;background:linear-gradient(90deg,#ffcf3f,#ff8a3d);transition:width .2s}
 #menu{background:rgba(5,15,28,.55);backdrop-filter:blur(3px)}
@@ -23,8 +30,8 @@ button.big{font-size:26px;font-weight:800;padding:12px 60px;background:linear-gr
 .box table td:first-child{color:#ffcf3f;white-space:nowrap}
 .box label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0}
 select{font:inherit;background:#13304d;color:#fff;border:1px solid #ffffff40;border-radius:8px;padding:4px}
-.attr{font-size:12px;opacity:.85;margin-top:14px}
-.attr a{color:#9fd3ff}
+.attr{font-size:13px;opacity:1;margin-top:14px;color:#e8eef6}
+.attr a{color:#ffd23f;font-weight:700}
 .credits{font-size:13px;line-height:1.4;margin-top:10px;text-align:left;background:#ffffff0d;border-radius:12px;padding:4px 12px 6px}
 .credits summary{cursor:pointer;font-weight:700;font-size:14px;list-style:none;padding:4px 0;display:flex;align-items:center;gap:8px}
 .credits summary::-webkit-details-marker{display:none}
@@ -55,7 +62,7 @@ select{font:inherit;background:#13304d;color:#fff;border:1px solid #ffffff40;bor
 .rrow button{width:40px;height:34px;padding:0}
 .rrow input{flex:1}
 #radioMsg{color:#ffb4a0;font-size:12px;margin-top:4px}
-.hudattr{position:absolute;right:8px;bottom:4px;margin:0;font-size:11px;background:#0007;padding:1px 6px;border-radius:4px}
+.hudattr{position:absolute;right:8px;bottom:4px;margin:0;font-size:12px;font-weight:700;background:rgba(0,0,0,.72);padding:3px 8px;border-radius:6px;opacity:1}
 #touch{position:fixed;inset:0;z-index:11;pointer-events:none}
 body.pad #touch{display:none!important}
 #nippleZone{position:absolute;left:0;top:220px;bottom:0;width:46%;pointer-events:auto;touch-action:none}

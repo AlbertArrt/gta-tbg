@@ -1,7 +1,7 @@
 {
-  "name": "GTA TBG – Tarnobrzeg open world",
-  "short_name": "GTA TBG",
-  "description": "Gra 3D w otwartym świecie: Tarnobrzeg z danych OpenStreetMap.",
+  "name": "TGA-TGB – Tarnobrzeg open world",
+  "short_name": "TGA-TGB",
+  "description": "TGA-TGB: an open-world 3D game set in Tarnobrzeg, built from OpenStreetMap.",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",

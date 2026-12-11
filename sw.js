@@ -1,7 +1,7 @@
-// GTA TBG – service worker: gra działa offline i instaluje się na ekranie głównym.
+// TGA-TGB – service worker: the game works offline and can be installed on the home screen.
 // Strategia: HTML i main.js network-first (nowa wersja od razu, cache tylko jako fallback
 // offline), pozostałe statyki cache-first z odświeżaniem w tle.
-const VERSION = 'tb3d-static-v4';
+const VERSION = 'tb3d-static-v5';
 // Pliki, które muszą sprawdzić sieć – inaczej po wdrożeniu widać starą wersję gry.
 const NETWORK_FIRST = [/\/main\.js$/, /\/index\.html$/, /\/$/];
 const CORE = [
@@ -72,7 +72,7 @@ self.addEventListener('fetch', (event) => {
           return (
             (await cache.match(req, { ignoreSearch: true })) ||
             (await cache.match('./index.html')) ||
-            new Response('Gra jest niedostępna offline.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+            new Response('TGA-TGB is unavailable offline. / Gra TGA-TGB jest niedostępna offline.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
           );
         }
       })()
