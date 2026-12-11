@@ -4754,6 +4754,7 @@ function pedJunction(p, e, nodeId, walk) {
 function pedStep(p, dt) {
   if (typeof waterAt === 'function' && waterAt(p.x, p.z) === 'deep') { pedRescue(p); return; }
   if (p.ai && p.ai.idle) return; // PACZKA B: aktywność (witryna / rozmowa / ławka / zdjęcie)
+  if (p.ai && p.ai.playerHold) return; // PACZKA B poprawka: czeka, gdy gracz tuż przed nim
   if (p.kind === 'cross') {
     if (p.ai && p.ai.hold) return; // PACZKA B: czekaj na krawężniku, gdy auto blisko
     const dx = p.tx - p.x, dz = p.tz - p.z, L = Math.hypot(dx, dz) || 1;
@@ -4790,6 +4791,16 @@ function pedStep(p, dt) {
   pedRescue(p);
 }
 function spawnPedWalker(f) {
+  // PACZKA B poprawka: gdy gracz jest blisko Rynku, co drugi spawn bierze
+  // krawędź spacerową w promieniu 45 m od placu (aiRynekSpawn), nie losową
+  // z całego miasta — plac ma być pełen ludzi, gdy się na nim jest.
+  if (typeof aiRynekSpawn === 'function') {
+    const rs = aiRynekSpawn(f);
+    if (rs) {
+      const rp = spawnPedAt(rs.x, rs.z);
+      if (rp) { rp.kind = 'walk'; rp.e = rs.e; rp.s = rs.s; rp.dir = Math.random() < 0.5 ? 1 : -1; rp.v = 1.15 + Math.random() * 0.4; return; }
+    }
+  }
   for (let t = 0; t < 10; t++) {
     const ang = Math.random() * 6.283, R = 24 + Math.random() * 110, x = f.x + Math.cos(ang) * R, z = f.z + Math.sin(ang) * R;
     const wk = TR.wgrid.get(Math.floor(x / 100) + ',' + Math.floor(z / 100));
@@ -4875,13 +4886,25 @@ function updatePeds(dt) {
       const nx = p.x + ax / L * 3.2 * dt, nz = p.z + az / L * 3.2 * dt; collideCircle(nx, nz, 0.35, col, true); p.x = col.x; p.z = col.z; run = true;
       if (p.t <= 0) pedRescue(p);
     } else pedStep(p, dt);
+    // PACZKA B poprawka: miękka kolizja gracz–przechodzień (po kroku, przed
+    // renderingiem). Przechodzień spacerujący nigdy nie jest renderowany bliżej
+    // niż 0,9 m od gracza — odsuwa się jak od auta przy małej prędkości.
+    // Nie dotyczy walki/upadku/ucieczki ani aktywności (siedzi/rozmawia).
+    if (p.state === 'walk' && !(p.ai && p.ai.idle) && typeof player !== 'undefined' && player && (!G || G.mode === 'foot')) {
+      const pdx = p.x - player.x, pdz = p.z - player.z, pd = Math.hypot(pdx, pdz);
+      if (pd < 0.9 && pd > 1e-4) { p.x = player.x + pdx / pd * 0.9; p.z = player.z + pdz / pd * 0.9; }
+    }
     if (p.state !== 'fall') { p.phase += dt * (aiIdle ? 0 : (run ? 7.2 : Math.max(p.v, 0.8))) * 2.5; swing = aiIdle ? 0 : Math.sin(p.phase) * (run ? 0.85 : 0.62); }
     const camD = Math.hypot(p.x - camP.x, p.z - camP.z);
     const far = camD > rng.far; const dress = !far && camD < rng.detail; const bones = dress && settings.quality !== 'low';
     const bob = (p.state === 'fall' || aiIdle) ? 0 : Math.abs(Math.sin(p.phase)) * (run ? 0.055 : 0.03);
     const flinch = p.flinch > 0 ? -0.45 * Math.min(1, p.flinch / 0.22) : 0;
     pe.set(pitch + flinch + (p.state === 'fall' ? 0 : run ? 0.12 : 0.04), p.h, p.melee && p.state === 'fall' ? Math.sin(p.spin || 0) * 0.55 : 0, 'YXZ'); pq.setFromEuler(pe);
-    pv3.set(p.x, groundH(p.x, p.z) + bob + (p.state === 'fall' ? (p.hop || 0) : 0), p.z); ps3.setScalar(PED_SCALE); pm4.compose(pv3, pq, ps3);
+    const aiPose0 = (typeof aiPedPose === 'function') ? aiPedPose(p) : null; // PACZKA B
+    // POPRAWKA: siedzący przechodzień siedzi NA ławce — korzeń modelu o 0,4 m
+    // niżej (biodra ~0,5 m nad ziemią = wysokość siedziska 0,46 m), stopy na ziemi.
+    const aiSitRoot = (aiPose0 && aiPose0.sit) ? -0.4 : 0;
+    pv3.set(p.x, groundH(p.x, p.z) + bob + (p.state === 'fall' ? (p.hop || 0) : 0) + aiSitRoot, p.z); ps3.setScalar(PED_SCALE); pm4.compose(pv3, pq, ps3);
     const b = p.i * PED_N; const look = PED_LOOKS[p.look] || PED_LOOKS[0]; const fit = PED_FITS[p.fit] || PED_FITS[0];
     pedPut(b, pm4, 0, 1.22, 0, 0.5, 0.62, 0.28);
     pedPut(b + 1, pm4, 0, 1.68, 0, far ? 0.34 : 0.3, far ? 0.34 : 0.32, far ? 0.34 : 0.3);
@@ -4891,7 +4914,7 @@ function updatePeds(dt) {
       const hair = look.hair; pedPut(b + 2, pm4, hair[3], hair[4], hair[5], hair[0], hair[1], hair[2]);
       const arm = swing * 0.8, hipY = 0.9, shY = 1.5;
       const punch = typeof meleePedPose === 'function' ? meleePedPose(p) : 0;
-      const aiPose = (typeof aiPedPose === 'function') ? aiPedPose(p) : null; // PACZKA B
+      const aiPose = aiPose0; // PACZKA B (policzona wyżej, przed pv3)
       const aiSit = !!(aiPose && aiPose.sit), aiPhoto = !!(aiPose && aiPose.photo);
       pedLimb(b + 3, pm4, -0.4, shY, 0, punch ? -0.2 : -arm, -0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
       pedLimb(b + 4, pm4, 0.4, shY, 0, aiPhoto ? -2.4 : (punch || arm), 0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
@@ -9056,13 +9079,15 @@ function aiHour() {
   try { if (typeof warsawClock === 'function') return warsawClock().h; } catch (e) { /* brak zegara */ }
   return 12;
 }
-// Rytm dnia: rano ~55% puli, południe 100%, wieczór ~70%, noc ~4 osoby.
+// Rytm dnia: rano ~55% puli, południe 100%, wieczór ~85%, noc 8 osób.
+// POPRAWKA (zgłoszenie gracza 23:00): nocny cap 4 -> 8, wieczór 70% -> 85%,
+// bo plac ma żyć też wieczorem i nocą — to jest „Żywy Rynek".
 function aiPedCap(max) {
   const h = aiHour();
-  if (h < 7 || h >= 22) return 4;
+  if (h < 7 || h >= 22) return 8;
   if (h < 10) return Math.max(4, Math.ceil(max * 0.55));
   if (h < 17) return max;
-  return Math.max(4, Math.ceil(max * 0.7));
+  return Math.max(4, Math.ceil(max * 0.85));
 }
 
 function aiInitPed(p) {
@@ -9070,6 +9095,7 @@ function aiInitPed(p) {
     act: 'walk', t: 0, decide: Math.random() * AI_DECIDE_DT,
     idle: false, hold: false, fails: 0, stuckT: 0, lx: p.x, lz: p.z,
     bb: { carD: 1e9, carNear: false, playerD: 1e9, seePlayer: false },
+    playerHold: false, // POPRAWKA: przechodzień stoi, gdy gracz tuż przed nim
     anchor: null, partner: -1, faceX: 0, faceZ: 0,
   };
   return p.ai;
@@ -9117,13 +9143,105 @@ function initAI() {
       n++;
     }
   }
+  // POPRAWKA (zgłoszenie gracza: „żadnych ławek"): krawędzie spacerowe w promieniu
+  // 45 m dawały tylko 2 kotwice 'sit' — dogęszczamy pierścieniem r=20-26 m wokół
+  // placu, dociągniętym do najbliższego chodnika (jak kotwice 'window'), z 6 m
+  // odstępu między ławkami. Cel: do 8 ławek. Siedzenie twarzą do środka placu.
+  const sitCount = () => AI.anchors.filter((a) => a.act === 'sit').length;
+  for (let k = 0; k < 12 && sitCount() < 8; k++) {
+    const a = (k / 12) * Math.PI * 2 + rnd() * 0.25;
+    const r = 20 + rnd() * 6;
+    const before = AI.anchors.length;
+    add(AI_RYNEK.x + Math.cos(a) * r, AI_RYNEK.z + Math.sin(a) * r, 'sit', AI_RYNEK.x, AI_RYNEK.z);
+    if (AI.anchors.length > before) {
+      const na = AI.anchors[AI.anchors.length - 1];
+      let ok = true;
+      for (let i = 0; i < AI.anchors.length - 1; i++) {
+        const o = AI.anchors[i];
+        if (o.act === 'sit' && Math.hypot(o.x - na.x, o.z - na.z) < 6) { ok = false; break; }
+      }
+      if (!ok) AI.anchors.pop();
+    }
+  }
   // Witryny: szerszy pierścień przy pierzejach (twarzą do środka placu).
+  // POPRAWKA: promień 30 m (było 22 m) — pierścień ławek (20-26 m) zajmował
+  // te same chodniki i wypychał kotwice witryn (została 1 z 10).
   for (let k = 0; k < 10; k++) {
     const a = (k / 10) * Math.PI * 2 + rnd() * 0.3;
-    add(AI_RYNEK.x + Math.cos(a) * 22, AI_RYNEK.z + Math.sin(a) * 22, 'window', AI_RYNEK.x, AI_RYNEK.z);
+    add(AI_RYNEK.x + Math.cos(a) * 30, AI_RYNEK.z + Math.sin(a) * 30, 'window', AI_RYNEK.x, AI_RYNEK.z);
   }
   // Zdjęcie pomnika: punkt przed pomnikiem, twarzą do niego.
   add(AI_PHOTO.x, AI_PHOTO.z, 'photo', AI_MONUMENT.x, AI_MONUMENT.z);
+  buildBenches(); // POPRAWKA: ławki jako widoczna geometria 3D (wcześniej tylko punkty)
+}
+
+// POPRAWKA (zgłoszenie gracza: „żadnych ławek na placu") — kotwice 'sit' były
+// tylko punktami na chodniku, więc siedzący przechodzień siedział w powietrzu.
+// Teraz każda kotwica 'sit' dostaje fizyczną ławkę: ten sam model co meble
+// miejskie (furnSpec('bench'): siedzisko + oparcie + nogi, drewno), jeden
+// InstancedMesh (+ kontur toon), twarzą do środka placu. Ławki trafiają też
+// do W.props (r 0,7), więc gracz nie przechodzi przez nie jak duch.
+function buildBenches() {
+  const sits = AI.anchors.filter((a) => a.act === 'sit');
+  if (!sits.length) return;
+  for (const a of sits) a.benchH = Math.atan2(AI_RYNEK.x - a.x, AI_RYNEK.z - a.z);
+  AI.benches = sits;
+  if (typeof scene === 'undefined' || typeof THREE === 'undefined') return;
+  if (typeof mergeBoxes !== 'function' || typeof furnSpec !== 'function' || typeof mkMat !== 'function') return;
+  try {
+    const geo = mergeBoxes(furnSpec('bench'));
+    const mesh = new THREE.InstancedMesh(geo, mkMat({ vertexColors: true }), sits.length);
+    const up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), pv = new THREE.Vector3(), sv = new THREE.Vector3(1, 1, 1);
+    sits.forEach((a, i) => {
+      const gy = (typeof groundH === 'function') ? groundH(a.x, a.z) : 0;
+      pv.set(a.x, gy, a.z); qq.setFromAxisAngle(up, a.benchH || 0); m4.compose(pv, qq, sv);
+      mesh.setMatrixAt(i, m4);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = false; mesh.frustumCulled = false;
+    scene.add(mesh);
+    if (typeof TOON !== 'undefined' && TOON && typeof hullMats === 'function') {
+      const hull = new THREE.InstancedMesh(geo, hullMats().box, sits.length);
+      hull.instanceMatrix = mesh.instanceMatrix; hull.frustumCulled = false; scene.add(hull);
+    }
+    AI.benchMesh = mesh; AI.benchCount = sits.length;
+    if (typeof W !== 'undefined') {
+      if (!W.props) W.props = [];
+      for (const a of sits) W.props.push({ x: a.x, z: a.z, r: 0.7 });
+    }
+  } catch (e) { /* ławki to dodatek wizualny — błąd nie może zatrzymać gry */ }
+}
+
+// POPRAWKA (zgłoszenie gracza: „bardzo mało przechodniów") — spawn preferujący
+// Rynek: gdy gracz jest w promieniu ~60 m od placu, co drugi spawn bierze
+// krawędź spacerową w promieniu 45 m od Rynku zamiast losowej z całego miasta.
+// Zwraca {x, z, e, s} albo null (wtedy spawnPedWalker losuje jak dawniej).
+function aiRynekSpawn(f) {
+  if (Math.hypot(f.x - AI_RYNEK.x, f.z - AI_RYNEK.z) >= 60) return null;
+  AI.rynekFlip = !AI.rynekFlip;
+  if (!AI.rynekFlip) return null;
+  if (typeof TR === 'undefined' || !TR.walk || typeof edgeSample !== 'function') return null;
+  const cands = [];
+  for (const e of TR.walk) {
+    if (!e || !e.use || e.cross || e.len < 8) continue;
+    const mid = edgeSample(e, e.len * 0.5, { x: 0, z: 0, h: 0 });
+    if (Math.hypot(mid.x - AI_RYNEK.x, mid.z - AI_RYNEK.z) < 45) cands.push(e);
+  }
+  if (!cands.length) return null;
+  const e = cands[Math.floor(Math.random() * cands.length)];
+  // POPRAWKA: punkt spawnu blisko środka krawędzi (który jest w promieniu 45 m
+  // od Rynku), nie losowy wzdłuż całej krawędzi — długa krawędź wyrzucała
+  // przechodnia nawet 80+ m od placu. Do 6 prób, każda weryfikowana odległością.
+  for (let t = 0; t < 6; t++) {
+    const s = Math.min(e.len - 1, Math.max(1, e.len * 0.5 + (Math.random() * 2 - 1) * 15));
+    const smp = edgeSample(e, s, { x: 0, z: 0, h: 0 });
+    if (Math.hypot(smp.x - AI_RYNEK.x, smp.z - AI_RYNEK.z) > 45) continue;
+    if (typeof pedBlocked === 'function' && pedBlocked(smp.x, smp.z)) continue;
+    if (typeof carriageNear === 'function' && carriageNear(smp.x, smp.z)) continue;
+    if (typeof waterSpawnBlocked === 'function' && waterSpawnBlocked(smp.x, smp.z)) continue;
+    return { x: smp.x, z: smp.z, e: e.id, s };
+  }
+  return null;
 }
 
 // Percepcja: jeden sensor na decyzję zapisuje fakty na blackboardzie p.ai.bb.
@@ -9248,9 +9366,18 @@ function aiPedTick(p, dt) {
     return;
   }
   ai.hold = false;
+  // POPRAWKA (zgłoszenie gracza: przechodnie przechodzą przez gracza jak duchy):
+  // przechodzień spacerujący widzi gracza przed sobą (percepcja co klatkę) i
+  // zatrzymuje się, gdy gracz jest tuż przed nim (< 2 m, w polu widzenia).
+  // pedStep() respektuje playerHold (pauza), a updatePeds dodatkowo odsuwa
+  // przechodnia na 0,9 m — miękka kolizja w obie strony, jak auta przy małej
+  // prędkości. Nie dotyczy walki/upadku/ucieczki (aiPedTick tam nie dociera).
+  aiPerceive(p);
+  ai.playerHold = (ai.act === 'walk' && !ai.idle && p.ai.bb.playerD < 2 && p.ai.bb.seePlayer);
   // Zabezpieczenie przed utknięciem: brak postępu ~2 s -> nowa trasa;
   // po 2 nieudanych próbach przechodzień znika (spawner tworzy nowego).
-  if (ai.act === 'walk' && !ai.idle) {
+  // (Czekanie na gracza to nie utknięcie — playerHold wyklucza z licznika.)
+  if (ai.act === 'walk' && !ai.idle && !ai.playerHold) {
     ai.stuckT += dt;
     if (ai.stuckT >= 2) {
       const moved = Math.hypot(p.x - ai.lx, p.z - ai.lz);
@@ -9317,7 +9444,10 @@ function aiTrafficTick(c, a, e, dt, target) {
 // Debug / testy headless: window.__aiB (gettery sięgają do zakresu modułu gry)
 try {
   window.__aiB = {
-    AI, aiPedCap, aiStr, aiDecide, aiPedTick, aiTrafficTick, aiHour, aiPerceive,
+    AI, aiPedCap, aiStr, aiDecide, aiPedTick, aiTrafficTick, aiHour, aiPerceive, aiRynekSpawn, aiInitPed,
+    updatePeds, // wystawione do testów headless (miękka kolizja gracz–przechodzień)
+    get benches() { return AI.benches || []; },
+    get benchCount() { return AI.benchCount || 0 },
     get peds() { return (typeof TR !== 'undefined') ? TR.peds : []; },
     get agents() { return (typeof TR !== 'undefined') ? TR.agents : []; },
     get stats() { return (typeof TR !== 'undefined') ? TR.stats : null; },

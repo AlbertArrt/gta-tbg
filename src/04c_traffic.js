@@ -529,6 +529,7 @@ function pedJunction(p, e, nodeId, walk) {
 function pedStep(p, dt) {
   if (typeof waterAt === 'function' && waterAt(p.x, p.z) === 'deep') { pedRescue(p); return; }
   if (p.ai && p.ai.idle) return; // PACZKA B: aktywność (witryna / rozmowa / ławka / zdjęcie)
+  if (p.ai && p.ai.playerHold) return; // PACZKA B poprawka: czeka, gdy gracz tuż przed nim
   if (p.kind === 'cross') {
     if (p.ai && p.ai.hold) return; // PACZKA B: czekaj na krawężniku, gdy auto blisko
     const dx = p.tx - p.x, dz = p.tz - p.z, L = Math.hypot(dx, dz) || 1;
@@ -565,6 +566,16 @@ function pedStep(p, dt) {
   pedRescue(p);
 }
 function spawnPedWalker(f) {
+  // PACZKA B poprawka: gdy gracz jest blisko Rynku, co drugi spawn bierze
+  // krawędź spacerową w promieniu 45 m od placu (aiRynekSpawn), nie losową
+  // z całego miasta — plac ma być pełen ludzi, gdy się na nim jest.
+  if (typeof aiRynekSpawn === 'function') {
+    const rs = aiRynekSpawn(f);
+    if (rs) {
+      const rp = spawnPedAt(rs.x, rs.z);
+      if (rp) { rp.kind = 'walk'; rp.e = rs.e; rp.s = rs.s; rp.dir = Math.random() < 0.5 ? 1 : -1; rp.v = 1.15 + Math.random() * 0.4; return; }
+    }
+  }
   for (let t = 0; t < 10; t++) {
     const ang = Math.random() * 6.283, R = 24 + Math.random() * 110, x = f.x + Math.cos(ang) * R, z = f.z + Math.sin(ang) * R;
     const wk = TR.wgrid.get(Math.floor(x / 100) + ',' + Math.floor(z / 100));
@@ -650,13 +661,25 @@ function updatePeds(dt) {
       const nx = p.x + ax / L * 3.2 * dt, nz = p.z + az / L * 3.2 * dt; collideCircle(nx, nz, 0.35, col, true); p.x = col.x; p.z = col.z; run = true;
       if (p.t <= 0) pedRescue(p);
     } else pedStep(p, dt);
+    // PACZKA B poprawka: miękka kolizja gracz–przechodzień (po kroku, przed
+    // renderingiem). Przechodzień spacerujący nigdy nie jest renderowany bliżej
+    // niż 0,9 m od gracza — odsuwa się jak od auta przy małej prędkości.
+    // Nie dotyczy walki/upadku/ucieczki ani aktywności (siedzi/rozmawia).
+    if (p.state === 'walk' && !(p.ai && p.ai.idle) && typeof player !== 'undefined' && player && (!G || G.mode === 'foot')) {
+      const pdx = p.x - player.x, pdz = p.z - player.z, pd = Math.hypot(pdx, pdz);
+      if (pd < 0.9 && pd > 1e-4) { p.x = player.x + pdx / pd * 0.9; p.z = player.z + pdz / pd * 0.9; }
+    }
     if (p.state !== 'fall') { p.phase += dt * (aiIdle ? 0 : (run ? 7.2 : Math.max(p.v, 0.8))) * 2.5; swing = aiIdle ? 0 : Math.sin(p.phase) * (run ? 0.85 : 0.62); }
     const camD = Math.hypot(p.x - camP.x, p.z - camP.z);
     const far = camD > rng.far; const dress = !far && camD < rng.detail; const bones = dress && settings.quality !== 'low';
     const bob = (p.state === 'fall' || aiIdle) ? 0 : Math.abs(Math.sin(p.phase)) * (run ? 0.055 : 0.03);
     const flinch = p.flinch > 0 ? -0.45 * Math.min(1, p.flinch / 0.22) : 0;
     pe.set(pitch + flinch + (p.state === 'fall' ? 0 : run ? 0.12 : 0.04), p.h, p.melee && p.state === 'fall' ? Math.sin(p.spin || 0) * 0.55 : 0, 'YXZ'); pq.setFromEuler(pe);
-    pv3.set(p.x, groundH(p.x, p.z) + bob + (p.state === 'fall' ? (p.hop || 0) : 0), p.z); ps3.setScalar(PED_SCALE); pm4.compose(pv3, pq, ps3);
+    const aiPose0 = (typeof aiPedPose === 'function') ? aiPedPose(p) : null; // PACZKA B
+    // POPRAWKA: siedzący przechodzień siedzi NA ławce — korzeń modelu o 0,4 m
+    // niżej (biodra ~0,5 m nad ziemią = wysokość siedziska 0,46 m), stopy na ziemi.
+    const aiSitRoot = (aiPose0 && aiPose0.sit) ? -0.4 : 0;
+    pv3.set(p.x, groundH(p.x, p.z) + bob + (p.state === 'fall' ? (p.hop || 0) : 0) + aiSitRoot, p.z); ps3.setScalar(PED_SCALE); pm4.compose(pv3, pq, ps3);
     const b = p.i * PED_N; const look = PED_LOOKS[p.look] || PED_LOOKS[0]; const fit = PED_FITS[p.fit] || PED_FITS[0];
     pedPut(b, pm4, 0, 1.22, 0, 0.5, 0.62, 0.28);
     pedPut(b + 1, pm4, 0, 1.68, 0, far ? 0.34 : 0.3, far ? 0.34 : 0.32, far ? 0.34 : 0.3);
@@ -666,7 +689,7 @@ function updatePeds(dt) {
       const hair = look.hair; pedPut(b + 2, pm4, hair[3], hair[4], hair[5], hair[0], hair[1], hair[2]);
       const arm = swing * 0.8, hipY = 0.9, shY = 1.5;
       const punch = typeof meleePedPose === 'function' ? meleePedPose(p) : 0;
-      const aiPose = (typeof aiPedPose === 'function') ? aiPedPose(p) : null; // PACZKA B
+      const aiPose = aiPose0; // PACZKA B (policzona wyżej, przed pv3)
       const aiSit = !!(aiPose && aiPose.sit), aiPhoto = !!(aiPose && aiPose.photo);
       pedLimb(b + 3, pm4, -0.4, shY, 0, punch ? -0.2 : -arm, -0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
       pedLimb(b + 4, pm4, 0.4, shY, 0, aiPhoto ? -2.4 : (punch || arm), 0.4, shY - 0.26, 0, 0.16, 0.52, 0.16);
