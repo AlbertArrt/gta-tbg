@@ -328,13 +328,23 @@ function buildOffroadMeshes(scene) {
 }
 
 // ---------------- monument of Bartosz Głowacki + teleport buttons
-function labelSprite(text, color, w = 6) {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const g = cv.getContext('2d');
+function paintLabel(g, text, color) {
+  g.clearRect(0, 0, 512, 96);
   g.fillStyle = 'rgba(8,16,30,0.78)'; g.beginPath(); g.roundRect ? g.roundRect(4, 4, 504, 88, 26) : g.rect(4, 4, 504, 88); g.fill();
   g.strokeStyle = color; g.lineWidth = 5; g.stroke();
   g.fillStyle = '#fff'; g.font = 'bold 40px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 50);
+}
+function labelSprite(text, color, w = 6) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const g = cv.getContext('2d');
+  paintLabel(g, text, color);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: false })); s.scale.set(w, w * 96 / 512, 1); return s;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: false })); s.scale.set(w, w * 96 / 512, 1);
+  s.userData.cv = cv; s.userData.color = color; return s;
+}
+function setLabelText(s, text) {
+  const cv = s && s.userData && s.userData.cv; if (!cv) return;
+  paintLabel(cv.getContext('2d'), text, s.userData.color || '#fff');
+  if (s.material && s.material.map) s.material.map.needsUpdate = true;
 }
 function makeMonument(x, z, face) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = face;
@@ -385,7 +395,8 @@ function spawnEgg() {
   // the glowing button stands ~4.5 m beside the monument
   let bx = mon[0] + Math.cos(face) * 4.6, bz = mon[1] - Math.sin(face) * 4.6;
   if (insideBuilding(bx, bz, 1.2)) { bx = mon[0] - Math.cos(face) * 4.6; bz = mon[1] + Math.sin(face) * 4.6; }
-  EGG.go = makeTeleportButton(bx, bz, 0x22e6ff, 'TELEPORT: OFF-ROAD');
+  EGG.go = makeTeleportButton(bx, bz, 0x22e6ff, txt('TELEPORT: OFF-ROAD', 'TELEPORT: OFF-ROAD'));
+  if (EGG.go && EGG.go.g) { const lab = EGG.go.g.children.find((c) => c.isSprite); if (lab) watchLabel(lab, 'TELEPORT: OFF-ROAD', 'TELEPORT: OFF-ROAD'); }
   W.props.push({ x: bx, z: bz, r: 0.55 });
   // trailhead: 4x4 + return button
   const th = o.th; const fx = Math.sin(th.h), fz = Math.cos(th.h); let h = th.h;
@@ -393,7 +404,8 @@ function spawnEgg() {
   const [jx, jz] = findFree(th.x, th.z, 2.2); EGG.jeepSpot = { x: jx, z: jz, h };
   EGG.jeep = new Car(scene, 0x556b2f, jx, jz, h, { offroad: true }); cars.push(EGG.jeep);
   let rx = jx + Math.cos(h) * 4.5, rz = jz - Math.sin(h) * 4.5; [rx, rz] = findFree(rx, rz, 1.0);
-  EGG.back = makeTeleportButton(rx, rz, 0xff8a1e, 'POWRÓT DO MIASTA'); W.props.push({ x: rx, z: rz, r: 0.55 });
+  EGG.back = makeTeleportButton(rx, rz, 0xff8a1e, txt('POWRÓT DO MIASTA', 'BACK TO TOWN')); W.props.push({ x: rx, z: rz, r: 0.55 });
+  if (EGG.back && EGG.back.g) { const lab = EGG.back.g.children.find((c) => c.isSprite); if (lab) watchLabel(lab, 'POWRÓT DO MIASTA', 'BACK TO TOWN'); }
   try { EGG.disc = JSON.parse(localStorage.getItem('gtatbg_egg') || '{}') || {}; } catch (e) { EGG.disc = {}; }
   if (EGG.disc.monument) discover('monument', true); if (EGG.disc.trails) discover('trails', true);
   EGG.race = { i: 0, t0: 0, running: false, done: false, best: EGG.disc.best || 0 };
@@ -402,11 +414,11 @@ function spawnEgg() {
 }
 function discover(what, silent) {
   if (EGG.disc[what] && !silent) return;
-  if (what === 'monument' && !EGG.travMon) { EGG.travMon = ['★ Pomnik B. Głowackiego – tajny teleport', EGG.go.x + 2.2, EGG.go.z + 1.5]; W.travel.push(EGG.travMon); }
-  if (what === 'trails' && !EGG.travTr) { EGG.travTr = ['★ Trasy off-road – Jezioro Tarnobrzeskie', EGG.back.x + 2.2, EGG.back.z + 1.5]; W.travel.push(EGG.travTr); }
+  if (what === 'monument' && !EGG.travMon) { EGG.travMon = [bi('★ Pomnik B. Głowackiego – tajny teleport', '★ B. Głowacki monument – secret teleport'), EGG.go.x + 2.2, EGG.go.z + 1.5]; W.travel.push(EGG.travMon); }
+  if (what === 'trails' && !EGG.travTr) { EGG.travTr = [bi('★ Trasy off-road – Jezioro Tarnobrzeskie', '★ Off-road trails – Tarnobrzeg Lake'), EGG.back.x + 2.2, EGG.back.z + 1.5]; W.travel.push(EGG.travTr); }
   EGG.disc[what] = true; saveEgg();
   if (typeof buildTravelList === 'function' && BM.c) buildTravelList();
-  if (!silent) toast(what === 'monument' ? 'Odkryto sekret: świecący przycisk przy pomniku!' : 'Odkryto: Trasy off-road (dodano do mapy M)', 2600);
+  if (!silent) toast(what === 'monument' ? txt('Odkryto sekret: świecący przycisk przy pomniku!', 'Secret found: a glowing button by the monument!') : txt('Odkryto: Trasy off-road (dodano do mapy M)', 'Found: off-road trails (added to the M map)'), 2600);
 }
 function saveEgg() { try { localStorage.setItem('gtatbg_egg', JSON.stringify(EGG.disc)); } catch (e) { /* file:// or private mode */ } }
 function nearEggButton() {
@@ -421,12 +433,12 @@ function eggGo() {
   j.x = s.x; j.z = s.z; j.h = s.h; j.vx = j.vz = 0; j.y = groundH(j.x, j.z); j.vy = 0; j.sync();
   player.x = j.x + Math.cos(j.h) * 1.5; player.z = j.z - Math.sin(j.h) * 1.5; player.y = groundH(player.x, player.z);
   enterExit(); raceReset(); updateVisibility(true); flash();
-  toast('Trasy off-road nad Jeziorem Tarnobrzeskim! Przejedź przez ' + W.off.cps.length + ' checkpointów', 3500);
+  toast(txt('Trasy off-road nad Jeziorem Tarnobrzeskim! Przejedź przez ', 'Off-road trails above Tarnobrzeg Lake! Drive through ') + W.off.cps.length + txt(' checkpointów', ' checkpoints'), 3500);
   return true;
 }
 function eggBack() {
   teleport(EGG.go.x + 2.2, EGG.go.z + 1.5); player.h = G.yaw; flash(); EGG.race.running = false; raceHud();
-  toast('Powrót pod pomnik Bartosza Głowackiego', 2200); return true;
+  toast(txt('Powrót pod pomnik Bartosza Głowackiego', 'Back at the Bartosz Głowacki monument'), 2200); return true;
 }
 function flash() { const f = document.createElement('div'); f.className = 'tpflash'; document.body.appendChild(f); setTimeout(() => f.remove(), 700); }
 function raceReset() { const r = EGG.race; r.i = 0; r.t0 = 0; r.running = true; r.done = false; showCp(); raceHud(); }
@@ -436,7 +448,7 @@ function raceHud() {
   const r = EGG.race, el = EGG.hud; if (!el) return;
   if (!r.running) { el.classList.add('hidden'); return; }
   const t = r.t0 ? (performance.now() - r.t0) / 1000 : 0;
-  el.classList.remove('hidden'); el.textContent = '🏁 Checkpoint ' + (r.i + 1) + '/' + W.off.cps.length + ' · ' + fmtT(t) + (r.best ? ' · rekord ' + fmtT(r.best) : '');
+  el.classList.remove('hidden'); el.textContent = '🏁 Checkpoint ' + (r.i + 1) + '/' + W.off.cps.length + ' · ' + fmtT(t) + (r.best ? txt(' · rekord ', ' · record ') + fmtT(r.best) : '');
 }
 function updateEgg(dt) {
   if (!EGG.go) return;
@@ -445,7 +457,7 @@ function updateEgg(dt) {
   const px = G.mode === 'car' ? activeCar.x : player.x, pz = G.mode === 'car' ? activeCar.z : player.z;
   if (!EGG.disc.monument && Math.hypot(px - EGG.mon.x, pz - EGG.mon.z) < 30) discover('monument');
   const r = EGG.race; if (!r.running) {
-    if (r.done && G.mode === 'car' && activeCar === EGG.jeep && Math.hypot(px - EGG.jeepSpot.x, pz - EGG.jeepSpot.z) < 10) { raceReset(); toast('Nowy przejazd – start!', 1800); }
+    if (r.done && G.mode === 'car' && activeCar === EGG.jeep && Math.hypot(px - EGG.jeepSpot.x, pz - EGG.jeepSpot.z) < 10) { raceReset(); toast(txt('Nowy przejazd – start!', 'New run – go!'), 1800); }
     return;
   }
   const cps = W.off.cpObjs; const c = cps[r.i]; c.ring.rotation.z += dt * 0.6;
@@ -455,7 +467,7 @@ function updateEgg(dt) {
     if (r.i >= cps.length) {
       const t = (performance.now() - (r.t0 || performance.now())) / 1000; r.running = false; r.done = true; r.last = t; r.lastAt = performance.now();
       const rec = !r.best || t < r.best; if (rec) { r.best = t; EGG.disc.best = t; saveEgg(); }
-      toast('META! Czas ' + fmtT(t) + (rec ? ' – nowy rekord!' : '') + ' Wróć na start, by jechać ponownie', 5000);
+      toast(txt('META! Czas ', 'FINISH! Time ') + fmtT(t) + (rec ? txt(' – nowy rekord!', ' – new record!') : '') + txt(' Wróć na start, by jechać ponownie', ' Go back to the start for another run'), 5000);
     } else toast('Checkpoint ' + r.i + '/' + cps.length, 1200);
     showCp();
   }
@@ -463,8 +475,8 @@ function updateEgg(dt) {
 }
 function eggHint() {
   const b = nearEggButton();
-  if (b === 'go') return padOn() ? 'Naciśnij △: Teleport na trasy off-road' : isTouch ? 'Dotknij TELEPORT: Teleport na trasy off-road' : 'Naciśnij E / dotknij: Teleport na trasy off-road';
-  if (b === 'back') return padOn() ? 'Naciśnij △: powrót pod pomnik' : isTouch ? 'Dotknij TELEPORT: powrót pod pomnik' : 'Naciśnij E: Teleport pod pomnik B. Głowackiego';
+  if (b === 'go') return padOn() ? txt('Naciśnij △: Teleport na trasy off-road', 'Press △: teleport to the off-road trails') : isTouch ? txt('Dotknij TELEPORT: Teleport na trasy off-road', 'Tap TELEPORT: teleport to the off-road trails') : txt('Naciśnij E / dotknij: Teleport na trasy off-road', 'Press E / tap: teleport to the off-road trails');
+  if (b === 'back') return padOn() ? txt('Naciśnij △: powrót pod pomnik', 'Press △: back to the monument') : isTouch ? txt('Dotknij TELEPORT: powrót pod pomnik', 'Tap TELEPORT: back to the monument') : txt('Naciśnij E: Teleport pod pomnik B. Głowackiego', 'Press E: teleport to the B. Głowacki monument');
   return null;
 }
 function drawEggMinimap(g, sc) {

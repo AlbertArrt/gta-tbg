@@ -5,15 +5,15 @@ function initRadio() {
   RADIO.i = clamp(settings.station | 0, 0, RADIO_STATIONS.length - 1);
   $('radioPlay').onclick = () => radioPower(); $('radioPrev').onclick = () => radioStep(-1); $('radioNext').onclick = () => radioStep(1);
   $('radioVol').value = settings.radioVol; $('radioVol').oninput = (e) => { settings.radioVol = parseFloat(e.target.value); saveSettings(); if (RADIO.audio) RADIO.audio.volume = settings.radioVol; };
-  addEventListener('offline', () => { if (RADIO.playing) { radioStop(); radioMsg('Brak internetu – radio offline. Gra działa dalej.'); } });
+  addEventListener('offline', () => { if (RADIO.playing) { radioStop(); radioMsg(txt('Brak internetu – radio offline. Gra działa dalej.', 'No internet – radio is offline. The game keeps going.')); } });
   radioUI();
 }
 function radioMsg(t) { RADIO.msg = t || ''; $('radioMsg').textContent = RADIO.msg; radioUI(); }
 function radioUI() {
   const s = RADIO_STATIONS[RADIO.i];
   $('radioName').textContent = s.name; $('radioGenre').textContent = s.genre + ' · ' + (RADIO.i + 1) + '/' + RADIO_STATIONS.length;
-  $('radioNow').textContent = RADIO.playing ? (RADIO.now ? '♪ ' + RADIO.now : 'Na żywo') : 'Wyłączone';
-  $('radioPlay').textContent = RADIO.playing ? '⏻ Wyłącz' : '⏻ Włącz'; $('btnRadio').classList.toggle('on', RADIO.playing);
+  $('radioNow').textContent = RADIO.playing ? (RADIO.now ? '♪ ' + RADIO.now : txt('Na żywo', 'Live')) : txt('Wyłączone', 'Off');
+  $('radioPlay').textContent = RADIO.playing ? txt('⏻ Wyłącz', '⏻ Off') : txt('⏻ Włącz', '⏻ On'); $('btnRadio').classList.toggle('on', RADIO.playing);
   G.radio = { index: RADIO.i, name: s.name, genre: s.genre, url: s.url, playing: RADIO.playing, readyState: RADIO.audio ? RADIO.audio.readyState : 0, currentTime: RADIO.audio ? RADIO.audio.currentTime : 0, now: RADIO.now, msg: RADIO.msg, fails: RADIO.fails, count: RADIO_STATIONS.length };
 }
 function radioShowPanel(ms = 3500) { const p = $('radioPanel'); p.classList.remove('hidden'); clearTimeout(RADIO.hideT); RADIO.hideT = setTimeout(() => p.classList.add('hidden'), ms); }
@@ -29,7 +29,7 @@ function radioStep(d) {
 }
 function radioPlay() {
   const s = RADIO_STATIONS[RADIO.i]; RADIO.now = '';
-  if (navigator.onLine === false) { RADIO.playing = false; RADIO.switching = false; radioMsg('Brak internetu. Gra działa dalej.'); return; }
+  if (navigator.onLine === false) { RADIO.playing = false; RADIO.switching = false; radioMsg(txt('Brak internetu. Gra działa dalej.', 'No internet. The game keeps going.')); return; }
   const token = ++RADIO.live;
   RADIO.failTok = token;
   if (!RADIO.audio) {
@@ -40,7 +40,7 @@ function radioPlay() {
       if (settings.station !== RADIO.i) { settings.station = RADIO.i; saveSettings(); }
       radioMsg(''); radioNP();
     });
-    a.addEventListener('waiting', () => { if (RADIO.playing) radioMsg('Buforowanie…'); });
+    a.addEventListener('waiting', () => { if (RADIO.playing) radioMsg(txt('Buforowanie…', 'Buffering…')); });
     a.addEventListener('error', () => {
       if (!RADIO.playing || RADIO.switching) return;
       if (a.error && a.error.code === 1) return;
@@ -50,11 +50,11 @@ function radioPlay() {
   }
   const a = RADIO.audio; a.volume = settings.radioVol;
   a.src = s.url + (s.url.includes('?') ? '&' : '?') + 't=' + Date.now();
-  RADIO.playing = true; radioMsg('Łączenie: ' + s.name + '…');
+  RADIO.playing = true; radioMsg(txt('Łączenie: ', 'Connecting: ') + s.name + '…');
   const p = a.play();
   if (p && p.catch) p.catch((err) => {
     if (RADIO.live !== token || !RADIO.playing) return;
-    if (err && err.name === 'NotAllowedError') { RADIO.playing = false; radioMsg('Dotknij ⏻ Włącz, żeby puścić dźwięk.'); }
+    if (err && err.name === 'NotAllowedError') { RADIO.playing = false; radioMsg(txt('Dotknij ⏻ Włącz, żeby puścić dźwięk.', 'Tap ⏻ On to start the sound.')); }
     else radioFail();
   });
   clearTimeout(RADIO.wd);
@@ -72,11 +72,11 @@ function radioFail() {
   if (RADIO.fails >= RADIO_STATIONS.length) {
     RADIO.switching = false;
     radioStop();
-    radioMsg('Żadna stacja nie odpowiada. Gra działa dalej.');
+    radioMsg(txt('Żadna stacja nie odpowiada. Gra działa dalej.', 'No station is responding. The game keeps going.'));
     return;
   }
   RADIO.i = (RADIO.i + 1) % RADIO_STATIONS.length;
-  radioMsg('Stacja nie działa – następna.');
+  radioMsg(txt('Stacja nie działa – następna.', 'This station is down – skipping to the next.'));
   radioPopup();
   radioPlay();
 }

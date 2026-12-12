@@ -369,7 +369,7 @@ function carjack(c) {
   c.ai = null; c.patrol = false; c.fromPool = true; c.vx *= 0.2; c.vz *= 0.2;
   const rx = -Math.cos(c.h), rz = Math.sin(c.h);
   const p = spawnPedAt(c.x - rx * 2.2, c.z - rz * 2.2); if (p) { p.state = 'flee'; p.t = 7; p.fx = player.x; p.fz = player.z; }
-  toast('Kierowca ucieka! „Ratunku, złodziej!”', 1800);
+  toast(txt('Kierowca ucieka! „Ratunku, złodziej!”', 'The driver runs! “Help, a car thief!”'), 1800);
   if (typeof crime === 'function') crime('carjack');
   return true;
 }
@@ -619,7 +619,7 @@ function updatePeds(dt) {
         const dx = p.x - cx, dz = p.z - cz, dd = Math.hypot(dx, dz);
         if (dd < 1.25) {
           const sp = c.speed;
-          if (sp > 4) { p.state = 'fall'; p.t = 0; p.fvx = c.vx * 0.6 + dx / (dd || 1) * 2; p.fvz = c.vz * 0.6 + dz / (dd || 1) * 2; p.fh = Math.atan2(c.vx, c.vz); if (c === activeCar && typeof crime === 'function') crime('ped'); if (c === activeCar) toast(pick(Math.random, ['Ała!', 'Uważaj jak jeździsz!', 'Moje zakupy!']), 900); }
+          if (sp > 4) { p.state = 'fall'; p.t = 0; p.fvx = c.vx * 0.6 + dx / (dd || 1) * 2; p.fvz = c.vz * 0.6 + dz / (dd || 1) * 2; p.fh = Math.atan2(c.vx, c.vz); if (c === activeCar && typeof crime === 'function') crime('ped'); if (c === activeCar) toast(pick(Math.random, [txt('Ała!', 'Ow!'), txt('Uważaj jak jeździsz!', 'Watch how you drive!'), txt('Moje zakupy!', 'My groceries!')]), 900); }
           else { p.x = cx + dx / (dd || 1) * 1.25; p.z = cz + dz / (dd || 1) * 1.25; }
           break;
         }

@@ -8,13 +8,14 @@ function updateStreet() {
     closestOnSeg(x, z, s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3], tmpC);
     const d = Math.hypot(tmpC.x - x, tmpC.z - z) - r.width / 2; if (d < bd) { bd = d; best = r.name; }
   });
-  if (W.off && inOffRect(x, z) && offMask(x, z) > 0.25 && (!best || bd > 3)) best = 'Trasy off-road · Jezioro Tarnobrzeskie';
+  if (W.off && inOffRect(x, z) && offMask(x, z) > 0.25 && (!best || bd > 3)) best = txt('Trasy off-road · Jezioro Tarnobrzeskie', 'Off-road trails · Tarnobrzeg Lake');
   if (!best || bd > 6) { for (const t of W.travel) if (Math.hypot(t[1] - x, t[2] - z) < 55) { best = t[0]; break; } }
   if (!best) {
     let ln = null, ld = 1e18;
     for (const l of W.landmarks) { if (l[3] !== 'suburb' && l[3] !== 'quarter' && l[3] !== 'neighbourhood' && l[3] !== 'village' && l[3] !== 'hamlet') continue; const d = (l[1] - x) ** 2 + (l[2] - z) ** 2; if (d < ld) { ld = d; ln = l[0]; } }
-    best = ln ? 'okolice: ' + ln : 'Tarnobrzeg';
+    best = ln ? txt('okolice: ', 'near ') + ln : 'Tarnobrzeg';
   }
+  if (typeof best === 'string') best = visPlace(best);
   if (best !== G.street) { G.street = best; $('street').textContent = best; }
 }
 
@@ -139,10 +140,10 @@ function initBigMap() {
   };
   const pick = (x, z) => {
     if (BM.gpsClick) {
-      if (inWater(x, z)) { toast('To jest woda – GPS nie prowadzi przez jezioro', 2000); return; }
-      navSet(x, z, 'punkt na mapie', { src: 'place' }); closeMap(); toast('GPS ustawiony', 1400); return;
+      if (inWater(x, z)) { toast(txt('To jest woda – GPS nie prowadzi przez jezioro', 'That’s water – GPS will not route across the lake'), 2000); return; }
+      navSet(x, z, bi('punkt na mapie', 'point on the map'), { src: 'place' }); closeMap(); toast(txt('GPS ustawiony', 'GPS set'), 1400); return;
     }
-    teleport(x, z); closeMap(); toast('Teleport', 1200);
+    teleport(x, z); closeMap(); toast(txt('Teleport', 'Teleport'), 1200);
   };
   box.addEventListener('pointerdown', (e) => {
     if (e.target.closest && e.target.closest('#travelList')) return;
@@ -196,10 +197,10 @@ function buildTravelList() {
   const list = $('travelList'); list.innerHTML = '';
   W.travel.forEach((t, i) => {
     const row = document.createElement('div'); row.className = 'trow';
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = (i + 1) + '. ' + t[0]; if (t[0][0] === '★') b.className = 'egg';
-    b.onclick = () => { if (WANT.stars > 0) { toast('🚨 Szybka podróż niedostępna – najpierw zgub policję!', 2000); return; } teleport(t[1], t[2]); closeMap(); toast('Teleport: ' + t[0], 1800); };
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = (i + 1) + '. ' + visPlace(t[0]); if (t[0][0] === '★') b.className = 'egg';
+    b.onclick = () => { if (WANT.stars > 0) { toast(txt('🚨 Szybka podróż niedostępna – najpierw zgub policję!', '🚨 Fast travel is unavailable – lose the police first!'), 2000); return; } teleport(t[1], t[2]); closeMap(); toast(txt('Teleport: ', 'Teleport: ') + visPlace(t[0]), 1800); };
     const g = document.createElement('button'); g.type = 'button'; g.className = 'gps'; g.textContent = 'GPS';
-    g.onclick = () => { navSet(t[1], t[2], t[0], { src: 'place' }); closeMap(); toast('GPS: ' + t[0], 1600); };
+    g.onclick = () => { navSet(t[1], t[2], t[0], { src: 'place' }); closeMap(); toast('GPS: ' + visPlace(t[0]), 1600); };
     row.appendChild(b); row.appendChild(g); list.appendChild(row);
   });
 }
@@ -259,8 +260,8 @@ function initInput() {
     else if (e.code === 'KeyJ') { if (!G.mapOpen && !G.inGarage && !POL.shop) openJournal(); }
     else if (e.code === 'KeyG') {
       if (!NAV.on) return;
-      if (NAV.src === 'mission') toast('To trasa misji. Inne miejsce: mapa M → GPS. Misję anulujesz w dzienniku (J).', 2600);
-      else { navClear(); toast('GPS wyłączony', 1200); }
+      if (NAV.src === 'mission') toast(txt('To trasa misji. Inne miejsce: mapa M → GPS. Misję anulujesz w dzienniku (J).', 'That’s the mission route. Another place: map M → GPS. Cancel the mission in the journal (J).'), 2600);
+      else { navClear(); toast(txt('GPS wyłączony', 'GPS off'), 1200); }
     }
     else if (e.code === 'KeyH') {
       if (G.mapOpen || G.journalOpen || G.dialogOpen || G.inGarage || G.inRange || G.tutor || (POL && POL.shop)) return;
@@ -302,7 +303,7 @@ function look(dx, dy) {
 function toggleNight() { G.night = !G.night; settings.time = G.night ? 'night' : 'day'; $('selTime').value = settings.time; saveSettings(); applyTime(); }
 function pauseGame() {
   G.paused = true; if (document.pointerLockElement) document.exitPointerLock();
-  $('menu').classList.remove('hidden'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('btnStart').textContent = 'WZNÓW';
+  $('menu').classList.remove('hidden'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('btnStart').textContent = txt('WZNÓW', 'RESUME');
 }
 function startGame() {
   G.started = true; G.paused = false; clock.getDelta();
@@ -312,7 +313,7 @@ function startGame() {
   if (!startGame._once) {
     startGame._once = true;
     if (!SAVE.tut) openTutor();
-    else toast(padOn() ? 'Pad: □ dziennik · Select mapa · △ akcja · ✕ skok' : isTouch ? 'Dziennik: 📒. Mapa: GPS przy miejscu. Świecące „!” to misje.' : 'J – dziennik, M – mapa i GPS, G – wyłącz GPS. Świecące „!” to misje.', 4200);
+    else toast(padOn() ? txt('Pad: □ dziennik · Select mapa · △ akcja · ✕ skok', 'Pad: □ journal · Select map · △ action · ✕ jump') : isTouch ? txt('Dziennik: 📒. Mapa: GPS przy miejscu. Świecące „!” to misje.', 'Journal: 📒. Map: GPS at a place. A glowing “!” is a mission.') : txt('J – dziennik, M – mapa i GPS, G – wyłącz GPS. Świecące „!” to misje.', 'J – journal, M – map and GPS, G – clear GPS. A glowing “!” is a mission.'), 4200);
   }
 }
 // ---------- kopia zapisu (plik JSON ze wszystkich kluczy gry)
@@ -326,27 +327,27 @@ function exportSave() {
   }
   const now = new Date();
   const out = { app: 'gta-tbg', format: 'gta-tbg-save', formatVersion: SAVE_FORMAT, saveVersion: SAVE.v || 3, exportedAt: now.toISOString(), data };
-  const name = 'gta-tbg-zapis-' + now.toISOString().slice(0, 10) + '.json';
+  const name = 'tga-tgb-zapis-' + now.toISOString().slice(0, 10) + '.json';
   const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
-  saveMsg('Zapis wyeksportowany do pliku ' + name);
+  saveMsg(txt('Zapis wyeksportowany do pliku ', 'Save exported to ') + name);
 }
 function importSaveText(text) {
   let o = null;
-  try { o = JSON.parse(text); } catch (e) { saveMsg('Import nieudany: plik nie jest poprawnym JSON-em.'); return; }
-  if (!o || o.app !== 'gta-tbg' || !o.data || typeof o.data !== 'object') { saveMsg('Import nieudany: to nie jest plik zapisu GTA TBG.'); return; }
+  try { o = JSON.parse(text); } catch (e) { saveMsg(txt('Import nieudany: plik nie jest poprawnym JSON-em.', 'Import failed: the file is not valid JSON.')); return; }
+  if (!o || o.app !== 'gta-tbg' || !o.data || typeof o.data !== 'object') { saveMsg(txt('Import nieudany: to nie jest plik zapisu TGA-TGB.', 'Import failed: this is not a TGA-TGB save file.')); return; }
   const fv = Number(o.formatVersion) || 0;
-  if (fv > SAVE_FORMAT) { saveMsg('Import nieudany: zapis z nowszej wersji gry (format ' + fv + '). Zaktualizuj grę i spróbuj ponownie.'); return; }
+  if (fv > SAVE_FORMAT) { saveMsg(txt('Import nieudany: zapis z nowszej wersji gry (format ', 'Import failed: save from a newer version of the game (format ') + fv + txt('). Zaktualizuj grę i spróbuj ponownie.', '). Update the game and try again.')); return; }
   const keys = SAVE_KEYS.filter((k) => o.data[k] && typeof o.data[k] === 'object');
-  if (!keys.length) { saveMsg('Import nieudany: plik nie zawiera zapisu gry.'); return; }
-  const when = o.exportedAt ? new Date(o.exportedAt).toLocaleString('pl-PL') : 'nieznana data';
-  if (!confirm('Import zastąpi obecny postęp zapisem z ' + when + '. Kontynuować?')) { saveMsg('Import anulowany – obecny zapis bez zmian.'); return; }
+  if (!keys.length) { saveMsg(txt('Import nieudany: plik nie zawiera zapisu gry.', 'Import failed: the file has no game save.')); return; }
+  const when = o.exportedAt ? new Date(o.exportedAt).toLocaleString(LANG === 'en' ? 'en-GB' : 'pl-PL') : txt('nieznana data', 'an unknown date');
+  if (!confirm(txt('Import zastąpi obecny postęp zapisem z ', 'Import will replace your current progress with the save from ') + when + txt('. Kontynuować?', '. Continue?'))) { saveMsg(txt('Import anulowany – obecny zapis bez zmian.', 'Import cancelled – the current save is unchanged.')); return; }
   try {
     for (const k of keys) localStorage.setItem(k, JSON.stringify(o.data[k]));
-  } catch (e) { saveMsg('Import nieudany: przeglądarka nie pozwoliła zapisać danych.'); return; }
-  saveMsg('Zaimportowano zapis z ' + when + '. Przeładowuję grę…');
+  } catch (e) { saveMsg(txt('Import nieudany: przeglądarka nie pozwoliła zapisać danych.', 'Import failed: the browser would not store the data.')); return; }
+  saveMsg(txt('Zaimportowano zapis z ', 'Imported the save from ') + when + txt('. Przeładowuję grę…', '. Reloading the game…'));
   setTimeout(() => location.reload(), 700);
 }
 function initSaveBackup() {
@@ -358,7 +359,7 @@ function initSaveBackup() {
     const f = file.files && file.files[0]; if (!f) return;
     const fr = new FileReader();
     fr.onload = () => importSaveText(String(fr.result));
-    fr.onerror = () => saveMsg('Import nieudany: nie udało się odczytać pliku.');
+    fr.onerror = () => saveMsg(txt('Import nieudany: nie udało się odczytać pliku.', 'Import failed: the file could not be read.'));
     fr.readAsText(f);
   };
 }
@@ -381,7 +382,7 @@ function initMenu() {
   $('chkLeft').onchange = (e) => { settings.leftHanded = e.target.checked; saveSettings(); applyTouchLayout(); };
   $('chkVibe').onchange = (e) => { settings.vibrate = e.target.checked; saveSettings(); if (e.target.checked) buzz(20); };
   $('selStyle').value = settings.style; $('chkRadioAuto').checked = !!settings.radioAuto;
-  $('selStyle').onchange = (e) => { settings.style = e.target.value; saveSettings(); $('styleNote').textContent = 'Przeładowuję grę z nowym stylem…'; setTimeout(() => location.reload(), 300); };
+  $('selStyle').onchange = (e) => { settings.style = e.target.value; saveSettings(); $('styleNote').textContent = txt('Przeładowuję grę z nowym stylem…', 'Reloading the game with the new style…'); setTimeout(() => location.reload(), 300); };
   $('chkRadioAuto').onchange = (e) => { settings.radioAuto = e.target.checked; saveSettings(); };
   $('chkFps').onchange = (e) => { settings.fps = e.target.checked; saveSettings(); $('fps').classList.toggle('hidden', !settings.fps); };
 }
@@ -445,4 +446,4 @@ Object.assign(G, {
 
 Object.defineProperties(G, { renderer: { get: () => renderer }, cars: { get: () => cars }, mis: { get: () => MIS }, car: { get: () => activeCar }, player: { get: () => player }, camera: { get: () => camera }, world: { get: () => W }, scene: { get: () => scene }, THREE: { get: () => THREE } });
 
-init().catch((e) => { console.error(e); $('loadtxt').textContent = 'Błąd: ' + e.message; });
+init().catch((e) => { console.error(e); $('loadtxt').textContent = txt('Błąd: ', 'Error: ') + e.message; });

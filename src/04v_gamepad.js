@@ -35,10 +35,10 @@ function padSetOn(on, gp) {
   if (on && !was) {
     PADS.id = gp.id; PADS.std = gp.mapping === 'standard';
     if (typeof touchReset === 'function') touchReset();
-    toast('🎮 Pad podłączony: ' + String(gp.id).replace(/\(.*$/, '').trim().slice(0, 36) + (PADS.std ? '' : ' (układ niestandardowy)'), 2600);
+    toast(txt('🎮 Pad podłączony: ', '🎮 Controller connected: ') + String(gp.id).replace(/\(.*$/, '').trim().slice(0, 36) + (PADS.std ? '' : txt(' (układ niestandardowy)', ' (non-standard layout)')), 2600);
   } else if (!on && was) {
     padReleaseAll(); G.pad.jx = G.pad.jy = G.pad.rx = G.pad.ry = G.pad.lt = G.pad.rt = 0; PADS.prevBtn = [];
-    toast('🎮 Pad odłączony – wracają przyciski dotykowe', 2200);
+    toast(txt('🎮 Pad odłączony – wracają przyciski dotykowe', '🎮 Controller disconnected – touch buttons are back'), 2200);
   }
 }
 function padUiOpen() { return !!(G.dialogOpen || G.journalOpen || G.inRange || G.inGarage || G.tutor || G.mapOpen || (typeof POL !== 'undefined' && POL.shop)); }

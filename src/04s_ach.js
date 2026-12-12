@@ -5,24 +5,24 @@ function achTunedCars() {
   return SAVE.garage.cars.filter((r) => Object.keys(UPG).every((k) => (r.up[k] | 0) >= UPG[k].max)).length;
 }
 const ACH_DEFS = [
-  { id: 'earn1k', ic: '💵', n: 'Pierwsza wypłata', d: 'Zarób łącznie 1 000 zł', goal: 1000, fmt: 'money', v: () => SAVE.stats.earned | 0 },
-  { id: 'earn10k', ic: '💰', n: 'Gruby portfel', d: 'Zarób łącznie 10 000 zł', goal: 10000, fmt: 'money', v: () => SAVE.stats.earned | 0 },
-  { id: 'earn100k', ic: '🏦', n: 'Tarnobrzeski biznesmen', d: 'Zarób łącznie 100 000 zł', goal: 100000, fmt: 'money', v: () => SAVE.stats.earned | 0 },
-  { id: 'story5', ic: '📖', n: 'Pięć historii', d: 'Ukończ 5 misji fabularnych', goal: 5, v: () => storyDoneCount() },
-  { id: 'final', ic: '🏆', n: 'Legenda Tarnobrzega', d: 'Ukończ finałową misję', goal: 1, v: () => (SAVE.done.final ? 1 : 0) },
-  { id: 'side', ic: '📋', n: 'Zleceniobiorca', d: 'Ukończ wszystkie misje poboczne', goal: () => achSideTotal(), v: () => achSideCount() },
-  { id: 'jobs10', ic: '🗺️', n: 'Kurier miasta', d: 'Wykonaj 10 zleceń z generatora', goal: 10, v: () => SAVE.stats.jobs | 0 },
-  { id: 'jobs50', ic: '🚚', n: 'Firma transportowa', d: 'Wykonaj 50 zleceń z generatora', goal: 50, v: () => SAVE.stats.jobs | 0 },
-  { id: 'drift500', ic: '💨', n: 'Bokiem przez miasto', d: 'Uzbieraj 500 pkt w jednym drifcie', goal: 500, fmt: 'pts', v: () => SAVE.stats.driftBest | 0 },
-  { id: 'drift2000', ic: '🌀', n: 'Drift master', d: 'Uzbieraj 2 000 pkt w jednym drifcie', goal: 2000, fmt: 'pts', v: () => SAVE.stats.driftBest | 0 },
-  { id: 'jump10', ic: '🛫', n: 'Skoczek', d: 'Zalicz 10 skoków autem', goal: 10, v: () => SAVE.stats.jumps | 0 },
-  { id: 'jump2', ic: '🪂', n: 'Lot w Tarnobrzegu', d: 'Skocz na 2 sekundy', goal: 2, fmt: 's', v: () => +SAVE.stats.jumpBest || 0 },
-  { id: 'pick50', ic: '💎', n: 'Zbieracz', d: 'Zbierz 50 znajdziek', goal: 50, v: () => SAVE.stats.pickups | 0 },
-  { id: 'cars3', ic: '🚗', n: 'Kolekcjoner', d: 'Miej 3 auta w garażu', goal: 3, v: () => SAVE.garage.cars.length },
-  { id: 'tuned', ic: '🔧', n: 'Pełny tuning', d: 'Wymaksuj wszystkie ulepszenia w jednym aucie', goal: 1, v: () => achTunedCars() },
-  { id: 'stars5', ic: '🚨', n: 'Najbardziej poszukiwany', d: 'Wejdź na 5 gwiazdek', goal: 5, v: () => SAVE.stats.maxStars | 0 },
-  { id: 'melee1', ic: '👊', n: 'Pierwsza bójka', d: 'Uderz kogoś na ulicy', goal: 1, v: () => SAVE.stats.meleeHits | 0 },
-  { id: 'melee5', ic: '💫', n: 'Uliczny sędzia', d: 'Powal 5 przechodniów', goal: 5, v: () => SAVE.stats.meleeDown | 0 },
+  { id: 'earn1k', ic: '💵', n: bi('Pierwsza wypłata', 'First paycheck'), d: bi('Zarób łącznie 1 000 zł', 'Earn 1,000 zł in total'), goal: 1000, fmt: 'money', v: () => SAVE.stats.earned | 0 },
+  { id: 'earn10k', ic: '💰', n: bi('Gruby portfel', 'Fat wallet'), d: bi('Zarób łącznie 10 000 zł', 'Earn 10,000 zł in total'), goal: 10000, fmt: 'money', v: () => SAVE.stats.earned | 0 },
+  { id: 'earn100k', ic: '🏦', n: bi('Tarnobrzeski biznesmen', 'Tarnobrzeg businessman'), d: bi('Zarób łącznie 100 000 zł', 'Earn 100,000 zł in total'), goal: 100000, fmt: 'money', v: () => SAVE.stats.earned | 0 },
+  { id: 'story5', ic: '📖', n: bi('Pięć historii', 'Five stories'), d: bi('Ukończ 5 misji fabularnych', 'Finish 5 story missions'), goal: 5, v: () => storyDoneCount() },
+  { id: 'final', ic: '🏆', n: bi('Legenda Tarnobrzega', 'Legend of Tarnobrzeg'), d: bi('Ukończ finałową misję', 'Finish the final mission'), goal: 1, v: () => (SAVE.done.final ? 1 : 0) },
+  { id: 'side', ic: '📋', n: bi('Zleceniobiorca', 'Contractor'), d: bi('Ukończ wszystkie misje poboczne', 'Finish every side mission'), goal: () => achSideTotal(), v: () => achSideCount() },
+  { id: 'jobs10', ic: '🗺️', n: bi('Kurier miasta', 'City courier'), d: bi('Wykonaj 10 zleceń z generatora', 'Complete 10 generated jobs'), goal: 10, v: () => SAVE.stats.jobs | 0 },
+  { id: 'jobs50', ic: '🚚', n: bi('Firma transportowa', 'Haulage company'), d: bi('Wykonaj 50 zleceń z generatora', 'Complete 50 generated jobs'), goal: 50, v: () => SAVE.stats.jobs | 0 },
+  { id: 'drift500', ic: '💨', n: bi('Bokiem przez miasto', 'Sideways through town'), d: bi('Uzbieraj 500 pkt w jednym drifcie', 'Score 500 pts in one drift'), goal: 500, fmt: 'pts', v: () => SAVE.stats.driftBest | 0 },
+  { id: 'drift2000', ic: '🌀', n: bi('Drift master', 'Drift master'), d: bi('Uzbieraj 2 000 pkt w jednym drifcie', 'Score 2,000 pts in one drift'), goal: 2000, fmt: 'pts', v: () => SAVE.stats.driftBest | 0 },
+  { id: 'jump10', ic: '🛫', n: bi('Skoczek', 'Jumper'), d: bi('Zalicz 10 skoków autem', 'Land 10 car jumps'), goal: 10, v: () => SAVE.stats.jumps | 0 },
+  { id: 'jump2', ic: '🪂', n: bi('Lot w Tarnobrzegu', 'Flight over Tarnobrzeg'), d: bi('Skocz na 2 sekundy', 'Stay airborne for 2 seconds'), goal: 2, fmt: 's', v: () => +SAVE.stats.jumpBest || 0 },
+  { id: 'pick50', ic: '💎', n: bi('Zbieracz', 'Collector'), d: bi('Zbierz 50 znajdziek', 'Pick up 50 cash drops'), goal: 50, v: () => SAVE.stats.pickups | 0 },
+  { id: 'cars3', ic: '🚗', n: bi('Kolekcjoner', 'Car collector'), d: bi('Miej 3 auta w garażu', 'Keep 3 cars in the garage'), goal: 3, v: () => SAVE.garage.cars.length },
+  { id: 'tuned', ic: '🔧', n: bi('Pełny tuning', 'Fully tuned'), d: bi('Wymaksuj wszystkie ulepszenia w jednym aucie', 'Max every upgrade on one car'), goal: 1, v: () => achTunedCars() },
+  { id: 'stars5', ic: '🚨', n: bi('Najbardziej poszukiwany', 'Most wanted'), d: bi('Wejdź na 5 gwiazdek', 'Reach 5 stars'), goal: 5, v: () => SAVE.stats.maxStars | 0 },
+  { id: 'melee1', ic: '👊', n: bi('Pierwsza bójka', 'First fight'), d: bi('Uderz kogoś na ulicy', 'Hit someone on the street'), goal: 1, v: () => SAVE.stats.meleeHits | 0 },
+  { id: 'melee5', ic: '💫', n: bi('Uliczny sędzia', 'Street judge'), d: bi('Powal 5 przechodniów', 'Knock down 5 pedestrians'), goal: 5, v: () => SAVE.stats.meleeDown | 0 },
 ];
 const ACH = { first: true, at: 0 };
 
@@ -31,7 +31,7 @@ function achValue(def) { try { return Math.max(0, def.v() | 0); } catch (e) { re
 function achFmt(def, v) {
   if (def.fmt === 'money') return Math.round(v) + ' zł';
   if (def.fmt === 's') return v.toFixed(1) + ' s';
-  if (def.fmt === 'pts') return Math.round(v) + ' pkt';
+  if (def.fmt === 'pts') return Math.round(v) + txt(' pkt', ' pts');
   return String(Math.round(v));
 }
 function achUnlocked() { return ACH_DEFS.filter((d) => SAVE.ach && SAVE.ach[d.id]).length; }
@@ -54,9 +54,9 @@ function checkAchievements() {
     const names = fresh.map((d) => d.ic + ' ' + d.n).join(', ');
     const show = () => {
       if (typeof G !== 'undefined' && G.started && !G.paused) {
-        banner('OSIĄGNIĘCIE\n' + names, 'pass', 2400);
+        banner(txt('OSIĄGNIĘCIE', 'ACHIEVEMENT') + '\n' + names, 'pass', 2400);
         const b = $('banner'); if (b && typeof MELEE !== 'undefined' && (MELEE.atk || MELEE.comboT > 0)) b.classList.add('aside');
-      } else toast('🏆 Osiągnięcie: ' + names, 2400);
+      } else toast(txt('🏆 Osiągnięcie: ', '🏆 Achievement: ') + names, 2400);
     };
     if (typeof MELEE !== 'undefined' && (MELEE.atk || MELEE.freeze > 0)) setTimeout(show, 700);
     else show();
@@ -65,7 +65,7 @@ function checkAchievements() {
 function renderAch() {
   const list = $('achList'), stats = $('achStats'), prog = $('achProg');
   if (!list || !stats) return;
-  if (prog) prog.textContent = 'Odblokowane: ' + achUnlocked() + ' / ' + ACH_DEFS.length;
+  if (prog) prog.textContent = txt('Odblokowane: ', 'Unlocked: ') + achUnlocked() + ' / ' + ACH_DEFS.length;
   list.innerHTML = '';
   for (const def of ACH_DEFS) {
     const goal = achGoal(def), val = achValue(def), on = !!(SAVE.ach && SAVE.ach[def.id]);
@@ -75,23 +75,23 @@ function renderAch() {
     const b = document.createElement('b'); b.textContent = def.n; txt.appendChild(b);
     const small = document.createElement('small'); small.textContent = def.d; txt.appendChild(small);
     const pr = document.createElement('div'); pr.className = 'prog';
-    pr.textContent = on ? '✓ zdobyte' : achFmt(def, Math.min(val, goal)) + ' / ' + achFmt(def, goal);
+    pr.textContent = on ? txt('✓ zdobyte', '✓ earned') : achFmt(def, Math.min(val, goal)) + ' / ' + achFmt(def, goal);
     txt.appendChild(pr); item.appendChild(txt);
     list.appendChild(item);
   }
   const best = SAVE.best || {};
   const rows = [
-    ['Portfel', SAVE.money + ' zł'],
-    ['Zarobione łącznie', (SAVE.stats.earned | 0) + ' zł'],
-    ['Misje fabularne', storyDoneCount() + ' / 5'],
-    ['Misje poboczne', achSideCount() + ' / ' + achSideTotal()],
-    ['Zlecenia z generatora', (SAVE.stats.jobs | 0) + ''],
-    ['Najlepszy drift', (SAVE.stats.driftBest | 0) + ' pkt'],
-    ['Skoki / najlepszy', (SAVE.stats.jumps | 0) + ' · ' + (+SAVE.stats.jumpBest || 0).toFixed(1) + ' s'],
-    ['Znajdźki', (SAVE.stats.pickups | 0) + ''],
-    ['Auta w garażu', SAVE.garage.cars.length + ' / ' + GAR_CAP],
-    ['Najwyższe poszukiwanie', (SAVE.stats.maxStars | 0) + ' ★'],
-    ['Rekordy zleceń', Object.keys(best).length ? Object.keys(best).length + ' zapisanych czasów' : 'brak'],
+    [txt('Portfel', 'Wallet'), SAVE.money + ' zł'],
+    [txt('Zarobione łącznie', 'Earned in total'), (SAVE.stats.earned | 0) + ' zł'],
+    [txt('Misje fabularne', 'Story missions'), storyDoneCount() + ' / 5'],
+    [txt('Misje poboczne', 'Side missions'), achSideCount() + ' / ' + achSideTotal()],
+    [txt('Zlecenia z generatora', 'Generated jobs'), (SAVE.stats.jobs | 0) + ''],
+    [txt('Najlepszy drift', 'Best drift'), (SAVE.stats.driftBest | 0) + txt(' pkt', ' pts')],
+    [txt('Skoki / najlepszy', 'Jumps / best'), (SAVE.stats.jumps | 0) + ' · ' + (+SAVE.stats.jumpBest || 0).toFixed(1) + ' s'],
+    [txt('Znajdźki', 'Pickups'), (SAVE.stats.pickups | 0) + ''],
+    [txt('Auta w garażu', 'Cars in the garage'), SAVE.garage.cars.length + ' / ' + GAR_CAP],
+    [txt('Najwyższe poszukiwanie', 'Highest wanted level'), (SAVE.stats.maxStars | 0) + ' ★'],
+    [txt('Rekordy zleceń', 'Job records'), Object.keys(best).length ? Object.keys(best).length + txt(' zapisanych czasów', ' saved times') : txt('brak', 'none')],
   ];
   stats.innerHTML = '';
   const table = document.createElement('table');

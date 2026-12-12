@@ -2,7 +2,7 @@
 // Automatycznie przełącza niską / średnią / wysoką jakość na podstawie realnego FPS.
 // Wyłączenie: odznacz „Automatyczna jakość” w Ustawieniach (menu Esc).
 const AUTOQ_ORDER = ['low', 'med', 'high'];
-const AUTOQ_NAME = { low: 'niska', med: 'średnia', high: 'wysoka' };
+const AUTOQ_NAME = { low: bi('niska', 'low'), med: bi('średnia', 'medium'), high: bi('wysoka', 'high') };
 const AUTOQ = { level: null, t: 0, uiT: 0, lowN: 0, highN: 0, cool: 0, block: {}, changes: 0 };
 function autoqName(q) { return AUTOQ_NAME[q] || q; }
 function autoqSync() {
@@ -13,9 +13,9 @@ function autoqSync() {
   sel.value = settings.quality;
   if (note) {
     if (settings.autoQuality) {
-      note.textContent = 'Auto: jakość ' + autoqName(settings.quality) + (G.fps ? ' · ' + G.fps + ' FPS' : '') +
-        ' – poziom zmienia się sam, gdy FPS spada poniżej 45 lub utrzymuje się powyżej 57.';
-    } else note.textContent = 'Auto wyłączone – jakość wybierasz ręcznie powyżej.';
+      note.textContent = txt('Auto: jakość ', 'Auto: quality ') + autoqName(settings.quality) + (G.fps ? ' · ' + G.fps + ' FPS' : '') +
+        txt(' – poziom zmienia się sam, gdy FPS spada poniżej 45 lub utrzymuje się powyżej 57.', ' – the level changes on its own when FPS drops under 45 or stays above 57.');
+    } else note.textContent = txt('Auto wyłączone – jakość wybierasz ręcznie powyżej.', 'Auto is off – you pick the quality above.');
   }
 }
 function autoqApply(dir) {
@@ -29,7 +29,7 @@ function autoqApply(dir) {
   AUTOQ.level = next; settings.quality = next; AUTOQ.changes++;
   AUTOQ.cool = dir < 0 ? 6 : 14; AUTOQ.lowN = AUTOQ.highN = 0;
   saveSettings(); applyQuality(); updateVisibility(true); autoqSync();
-  if (G.started && !G.paused) toast('Jakość grafiki: ' + autoqName(next) + ' (auto, ' + (G.fps || 0) + ' FPS)', 1800);
+  if (G.started && !G.paused) toast(txt('Jakość grafiki: ', 'Graphics quality: ') + autoqName(next) + ' (auto, ' + (G.fps || 0) + ' FPS)', 1800);
   return true;
 }
 function autoQualityTick(dt) {
@@ -62,7 +62,7 @@ function initAutoQuality() {
     settings.autoQuality = !!e.target.checked; saveSettings();
     AUTOQ.level = settings.quality; AUTOQ.cool = 6; AUTOQ.lowN = AUTOQ.highN = 0;
     autoqSync();
-    toast(settings.autoQuality ? 'Auto jakość włączona – poziom dobiera się do FPS' : 'Auto jakość wyłączona – jakość ustawiasz ręcznie', 2400);
+    toast(settings.autoQuality ? txt('Auto jakość włączona – poziom dobiera się do FPS', 'Auto quality on – the level follows FPS') : txt('Auto jakość wyłączona – jakość ustawiasz ręcznie', 'Auto quality off – you set the quality yourself'), 2400);
   };
   autoqSync();
 }
