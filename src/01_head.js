@@ -1,4 +1,4 @@
-// GTA TBG (Tarnobrzeg) – open-world browser game on OpenStreetMap data (© OpenStreetMap contributors, ODbL)
+// TGA-TGB (Tarnobrzeg) – open-world browser game on OpenStreetMap data (© OpenStreetMap contributors, ODbL)
 import * as THREE from 'three';
 import { Vehicle, Vector3, Path, FollowPathBehavior, SeparationBehavior, FleeBehavior, ObstacleAvoidanceBehavior, GameEntity, MeshBVH, acceleratedRaycast, nipplejs } from './vendor/game-libs.js';
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -54,7 +54,7 @@ async function loadData() {
   const el = document.getElementById('mapdata');
   if (el) return JSON.parse(el.textContent);
   const r = await fetch('data/tarnobrzeg.json');
-  if (!r.ok) throw new Error('Nie można wczytać danych mapy');
+  if (!r.ok) throw new Error(txt('Nie można wczytać danych mapy', 'Could not load the map data'));
   return r.json();
 }
 

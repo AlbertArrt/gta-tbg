@@ -74,7 +74,7 @@ async function buildWorld(data, scene, renderer) {
     if (kind === 'forest' || kind === 'scrub' || kind === 'orchard') W.forests.push(rec);
     if (kind === 'park' || kind === 'cemetery' || kind === 'garden' || kind === 'allotments' || kind === 'pitch' || kind === 'grass') W.parks.push(rec);
   });
-  setLoad(0.3, 'Woda i rzeki…'); await nextFrame();
+  setLoad(0.3, txt('Woda i rzeki…', 'Water and rivers…')); await nextFrame();
 
   // ---- water
   W.water = [];
@@ -96,7 +96,7 @@ async function buildWorld(data, scene, renderer) {
   });
 
   // ---- roads
-  setLoad(0.4, 'Drogi i ulice…'); await nextFrame();
+  setLoad(0.4, txt('Drogi i ulice…', 'Roads and streets…')); await nextFrame();
   const RT = data.roadTypes;
   const ROAD_COL = TOON ? { motorway: '#3b3d42', trunk: '#3b3d42', primary: '#3d3f44', secondary: '#3d3f44', tertiary: '#404247', residential: '#43454a', unclassified: '#43454a', living_street: '#4a4c51', service: '#55575c', pedestrian: '#e2dccf', track: '#c2a271', footway: '#e6e0d2', path: '#dccb9f', cycleway: '#d0806a', steps: '#d6d6d6' } : { motorway: '#45474b', trunk: '#45474b', primary: '#47494d', secondary: '#4a4c50', tertiary: '#535559', residential: '#5e6064', unclassified: '#5e6064', living_street: '#6a6a6c', service: '#6d6d6e', pedestrian: '#b9ae9c', track: '#9c8767', footway: '#c4baa5', path: '#b8a682', cycleway: '#a3675a', steps: '#a8a8a8' };
   const ROAD_RANK = { footway: 0, path: 0, steps: 0, cycleway: 1, track: 1, pedestrian: 2, service: 3, living_street: 4, unclassified: 5, residential: 5, tertiary: 6, secondary: 7, primary: 8, trunk: 9, motorway: 10 };
@@ -165,7 +165,7 @@ async function buildWorld(data, scene, renderer) {
   if (W.spanGrid) W.spanGrid.finish();
 
   // ---- buildings
-  setLoad(0.55, 'Budynki…'); await nextFrame();
+  setLoad(0.55, txt('Budynki…', 'Buildings…')); await nextFrame();
   W.bGrid = new SegGrid(16); W.buildings = []; W.bCells = new Map();
   const BK = data.bKinds;
   const PAL = TOON ? {
@@ -359,13 +359,13 @@ async function buildWorld(data, scene, renderer) {
     bi++;
     if (bi % 2000 === 0) { setLoad(0.55 + 0.2 * bi / data.buildings.length); await nextFrame(); }
   }
-  setLoad(0.76, 'Pierzeje ulic…'); await nextFrame();
+  setLoad(0.76, txt('Pierzeje ulic…', 'Street frontages…')); await nextFrame();
   sealStreetWalls(fronts, getChunk);
   W.bGrid.finish();
   if (typeof placeKayShops === 'function') placeKayShops(scene);
   buildWallAO(scene);
 
-  setLoad(0.78, 'Składanie miasta…'); await nextFrame();
+  setLoad(0.78, txt('Składanie miasta…', 'Assembling the city…')); await nextFrame();
   W.chunkGroup = new THREE.Group(); scene.add(W.chunkGroup);
   for (const [, c] of chunks) {
     const addMesh = (geo, mat, opts = {}) => {
@@ -395,18 +395,18 @@ async function buildWorld(data, scene, renderer) {
   }
   W.chunkCount = chunks.size;
 
-  setLoad(0.83, 'Trasy off-road…'); await nextFrame();
+  setLoad(0.83, txt('Trasy off-road…', 'Off-road trails…')); await nextFrame();
   buildOffroad(scene);
-  setLoad(0.86, 'Drzewa…'); await nextFrame();
+  setLoad(0.86, txt('Drzewa…', 'Trees…')); await nextFrame();
   W.treeGroup = new THREE.Group(); scene.add(W.treeGroup);
   buildTrees(QUALITY[settings.quality].trees);
   W.travel = data.travel.slice();
   if (W.landmarkChurch && !W.travel.some((t) => t[0] === W.landmarkChurch.name)) W.travel.splice(1, 0, [W.landmarkChurch.name, W.landmarkChurch.x, W.landmarkChurch.z]);
   W.landmarks = data.landmarks;
   G.landmarkChurch = W.landmarkChurch || null;
-  setLoad(0.92, 'Chmury i ulica…'); await nextFrame();
+  setLoad(0.92, txt('Chmury i ulica…', 'Clouds and the street…')); await nextFrame();
   buildLook(scene);
-  setLoad(0.95, 'Prawie gotowe…'); await nextFrame();
+  setLoad(0.95, txt('Prawie gotowe…', 'Almost ready…')); await nextFrame();
   if (typeof indexWater === 'function') indexWater();
 }
 

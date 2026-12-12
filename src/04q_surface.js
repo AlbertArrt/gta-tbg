@@ -85,7 +85,7 @@ function vehicleRingPoints() {
   const out = [];
   if (W.off && W.off.cps) W.off.cps.forEach(([x, z], i) => out.push({ id: 'offroad-' + i, x, z }));
   if (typeof chainCheckpoints === 'function') {
-    for (const c of chainCheckpoints([[-733, 661, 'start'], [-290, 700, 'Stadion'], [-68, 776, 'Szpital'], [-87, 370, 'Urząd'], [-7, 10, 'Rynek']], 170)) out.push({ id: 'uliczna', x: c.x, z: c.z, name: c.name || '' });
+    for (const c of chainCheckpoints([[-733, 661, 'start'], [-290, 700, bi('Stadion', 'Stadium')], [-68, 776, bi('Szpital', 'Hospital')], [-87, 370, bi('Urząd', 'City Hall')], [-7, 10, bi('Rynek', 'Market Square')]], 170)) out.push({ id: 'uliczna', x: c.x, z: c.z, name: c.name || '' });
   }
   if (typeof nearestNode === 'function' && typeof astar === 'function' && typeof pathPoints === 'function' && typeof roadSpot === 'function') {
     const s = roadSpot(-87, 370);

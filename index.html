@@ -1,30 +1,32 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0d2236">
-<title>GTA TBG – Tarnobrzeg – otwarty świat</title>
-<meta name="description" content="GTA TBG – gra 3D w otwartym świecie: prawdziwy Tarnobrzeg z danych OpenStreetMap. Jeździj autem i chodź pieszo.">
-<meta name="application-name" content="GTA TBG">
-<meta name="apple-mobile-web-app-title" content="GTA TBG">
+<!-- TGA-TGB-EN-OSM -->
+<meta name="tga-build" content="TGA-TGB-EN-OSM">
+<title>TGA-TGB – Tarnobrzeg – open world</title>
+<meta name="description" content="TGA-TGB – an open-world 3D game: the real Tarnobrzeg from OpenStreetMap. Drive or walk.">
+<meta name="application-name" content="TGA-TGB">
+<meta name="apple-mobile-web-app-title" content="TGA-TGB">
 <!-- podgląd linku (Messenger, WhatsApp, Discord, X) -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="GTA TBG">
-<meta property="og:locale" content="pl_PL">
-<meta property="og:title" content="GTA TBG – Tarnobrzeg – otwarty świat">
-<meta property="og:description" content="Gra 3D w przeglądarce: prawdziwy Tarnobrzeg z danych OpenStreetMap. Jeździj autem, chodź pieszo, bierz misje. Bez instalacji – wystarczy link.">
+<meta property="og:site_name" content="TGA-TGB">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="TGA-TGB – Tarnobrzeg – open world">
+<meta property="og:description" content="A 3D browser game: the real Tarnobrzeg from OpenStreetMap. Drive, walk, take missions. No install – just the link.">
 <meta property="og:url" content="https://albertarrt.github.io/gta-tbg/">
 <meta property="og:image" content="https://albertarrt.github.io/gta-tbg/og-image.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Zrzut ekranu z gry GTA TBG: bohater na Rynku w Tarnobrzegu">
+<meta property="og:image:alt" content="TGA-TGB screenshot: the hero on the Market Square in Tarnobrzeg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="GTA TBG – Tarnobrzeg – otwarty świat">
-<meta name="twitter:description" content="Gra 3D w przeglądarce: prawdziwy Tarnobrzeg z danych OpenStreetMap. Bez instalacji – wystarczy link.">
+<meta name="twitter:title" content="TGA-TGB – Tarnobrzeg – open world">
+<meta name="twitter:description" content="A 3D browser game: the real Tarnobrzeg from OpenStreetMap. No install – just the link.">
 <meta name="twitter:image" content="https://albertarrt.github.io/gta-tbg/og-image.jpg">
-<meta name="twitter:image:alt" content="Zrzut ekranu z gry GTA TBG: bohater na Rynku w Tarnobrzegu">
+<meta name="twitter:image:alt" content="TGA-TGB screenshot: the hero on the Market Square in Tarnobrzeg">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -39,116 +41,96 @@
   <canvas id="c"></canvas>
 
   <div id="loading" class="screen">
-    <div class="logo"><span class="lg-gta">GTA</span><span class="lg-tbg">TBG</span></div>
+    <div class="logo" aria-label="TGA-TGB"><span class="lg-gta">TGA</span><span class="lg-dash">-</span><span class="lg-tbg">TGB</span></div>
     <div class="bar"><div id="loadbar"></div></div>
-    <div id="loadtxt">Wczytywanie mapy…</div>
+    <div id="loadtxt" data-i18n="loadtxt">Loading the map…</div>
   </div>
+  <script>
+  (function () {
+    var k = 'gtatbg_lang', s = null;
+    try { s = localStorage.getItem(k); } catch (e) {}
+    var nav = (navigator.language || 'en').toLowerCase();
+    var lang = (s === 'en' || s === 'pl') ? s : (nav.indexOf('pl') === 0 ? 'pl' : 'en');
+    document.documentElement.lang = lang;
+    document.documentElement.dataset.lang = lang;
+    var t = document.getElementById('loadtxt');
+    if (t) t.textContent = lang === 'pl' ? 'Wczytywanie mapy…' : 'Loading the map…';
+    document.title = lang === 'pl' ? 'TGA-TGB – Tarnobrzeg – otwarty świat' : 'TGA-TGB – Tarnobrzeg – open world';
+  })();
+  </script>
 
   <div id="menu" class="screen hidden">
     <div class="panel">
-      <div class="logo"><span class="lg-gta">GTA</span><span class="lg-tbg">TBG</span></div>
-      <div class="sub">Tarnobrzeg – open world · prawdziwy układ ulic miasta</div>
+      <div class="logo" aria-label="TGA-TGB"><span class="lg-gta">TGA</span><span class="lg-dash">-</span><span class="lg-tbg">TGB</span></div>
+      <div class="langSwitch" id="langSwitch" role="group" data-i18n-aria="langGroup">
+        <button type="button" data-set-lang="en" id="langEn">EN</button>
+        <button type="button" data-set-lang="pl" id="langPl">PL</button>
+      </div>
+      <div class="sub" data-i18n="subtitle">Tarnobrzeg – open world · the city’s real street layout</div>
+      <p class="osmBadge"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>
       <button id="btnStart" class="big">START</button>
       <div class="row">
-        <button id="btnHelp">Sterowanie</button>
-        <button id="btnTutor">Samouczek</button>
-        <button id="btnSettings">Ustawienia</button>
-        <button id="btnAch">Osiągnięcia</button>
+        <button id="btnHelp" data-i18n="btnHelp">Controls</button>
+        <button id="btnTutor" data-i18n="btnTutor">Tutorial</button>
+        <button id="btnSettings" data-i18n="btnSettings">Settings</button>
+        <button id="btnAch" data-i18n="btnAch">Achievements</button>
       </div>
-      <div id="helpBox" class="box hidden">
-        <h3>Sterowanie – komputer</h3>
-        <table>
-          <tr><td>W A S D / strzałki</td><td>chodzenie / jazda</td></tr>
-          <tr><td>Mysz</td><td>rozglądanie się (kliknij, aby przechwycić kursor)</td></tr>
-          <tr><td>Shift</td><td>bieg · w aucie: nitro (po tuningu, też X)</td></tr>
-          <tr><td>Spacja</td><td>skok / hamulec ręczny – drift (punkty driftu = kasa)</td></tr>
-          <tr><td>E albo F</td><td>Wsiądź / Wysiądź · akcja (misja, teleport, lakiernia, garaż) · porwij auto z ruchu</td></tr>
-          <tr><td>M albo minimapa</td><td>duża mapa: przesuń, kółko albo uszczypnięcie, dotknięcie = GPS</td></tr>
-          <tr><td>J</td><td>dziennik misji (aktywna / dostępne / ukończone)</td></tr>
-          <tr><td>G</td><td>wyłącz własny GPS (trasa misji wraca przy kolejnym etapie)</td></tr>
-          <tr><td>H</td><td>schowaj / pokaż panel celu (misja i GPS lecą dalej)</td></tr>
-          <tr><td>Q / R  (lub , .)</td><td>radio – poprzednia / następna stacja</td></tr>
-          <tr><td>T</td><td>radio – włącz / wyłącz (wycisz)</td></tr>
-          <tr><td>1 / 2</td><td>w Lakierni: malowanie 100 zł / naprawa 50 zł</td></tr>
-          <tr><td>1 – 4, ← →</td><td>w Garażu: zakładki (auta, salon, tuning, lakier) / wybór auta</td></tr>
-          <tr><td>N</td><td>dzień / noc</td></tr>
-          <tr><td>C</td><td>zmiana kamery (zbliżenie)</td></tr>
-          <tr><td>Esc</td><td>pauza / menu</td></tr>
-        </table>
-        <h3>Sterowanie – telefon</h3>
-        <p>Lewy joystick – ruch. Przeciągnij prawą stronę ekranu – kamera zza pleców. Przyciski: SKOK, BIEG, GAZ, HAMULEC, RĘCZNY, Wsiądź/Wysiądź, MAPA. Dotknięcie minimapy otwiera dużą mapę (przesuwanie i uszczypnięcie). Radio: 📻 i 📻▶.</p>
-        <p><b>Panel celu:</b> na krótkim ekranie po kilku sekundach zjeżdża w lewo. Zostaje zakładka pod minimapą (czas i skręt). Dotknij jej, żeby rozwinąć. Na komputerze to samo robi klawisz H.</p>
-        <h3>Sterowanie – pad (DualShock / DualSense / Xbox)</h3>
-        <table>
-          <tr><td>Lewa gałka / krzyżak</td><td>chodzenie / skręt w aucie</td></tr>
-          <tr><td>Prawa gałka</td><td>kamera · na strzelnicy celownik</td></tr>
-          <tr><td>R2 / L2</td><td>auto: gaz / hamulec i wsteczny (analogowo) · pod wodą: w górę / w dół</td></tr>
-          <tr><td>✕</td><td>skok · hamulec ręczny (drift) · na strzelnicy strzał · w menu START</td></tr>
-          <tr><td>○ albo L3</td><td>bieg / nitro · zamyka okna (mapa, dziennik, dialog, garaż)</td></tr>
-          <tr><td>△</td><td>Wsiądź / Wysiądź · akcja (misja, teleport, garaż, lakiernia)</td></tr>
-          <tr><td>□</td><td>dziennik misji</td></tr>
-          <tr><td>L1 / R1</td><td>radio: poprzednia / następna stacja · w garażu: zakładki</td></tr>
-          <tr><td>Select</td><td>duża mapa</td></tr>
-          <tr><td>Start</td><td>pauza / menu</td></tr>
-          <tr><td>R3</td><td>zmiana kamery (zbliżenie)</td></tr>
-        </table>
-        <p>Pad wykrywa się po naciśnięciu dowolnego przycisku (przeglądarka tak wymaga). Gdy jest podłączony, przyciski dotykowe znikają.</p>
-        <h3>Jak grać</h3>
-        <p><b>Osiągnięcia i zlecenia:</b> w menu (Esc) jest panel Osiągnięcia z profilem statystyk – 16 celów do zdobycia. W dzienniku (J) zakładka Zlecenia generuje kursy na prawdziwe ulice Tarnobrzegu z danych OSM; każde ukończone zlecenie płaci od razu.</p>
-        <p><b>Misje:</b> szukaj świecących słupów z „!” albo otwórz dziennik (J / 📒). Po 5 misjach fabularnych odblokujesz finał przy Muzeum Siarki. Wyzwania i dłuższe roboty (placki z The Italiana na Kościuszki 7 do Mokrzyszowa, list z Dzikowa, paczka na Siarkowiec) płacą pełną nagrodę raz – potem tylko za rekord.</p>
-        <p><b>GPS:</b> niebieska linia na minimapie idzie po ulicach albo ścieżkach off-road. Nie przecina budynków ani wody. Gdy sieci nie łączy celu, zostaje odległość w linii prostej i komunikat, bez fałszywej kreski.</p>
-        <p><b>Policja:</b> potrącenie pieszego, staranowanie radiowozu, kradzież auta czy pędzenie obok policji dają gwiazdki ★ (1–5). Zgub pościg – zniknij policji z oczu, aż gwiazdki przestaną migać, albo wjedź do Lakierni (różowy znacznik, 50 zł). Gdy cię złapią: <b>ZATRZYMANY</b> (mandat, Komenda). Rozbite auto zapala się i wybucha: <b>ROZBITY</b> (Szpital).</p>
-        <p><b>Radio:</b> 17 stacji (Rock, Metal, Jazz, Chillout, Pop, House, Opera, Lokalne – Radio Leliwa). Jest Antyradio, Antyradio Classic Rock, Antyradio Hard i Jazz Kultura. Gdy stacja nie działa, radio samo włącza następną. W aucie startuje samo.</p>
-        <p class="muted">Rzeźba terenu wokół miasta: <b>NMT 1 m, GUGiK</b> (geoportal.gov.pl), siatka 500 m; mapa i budynki: OpenStreetMap (ODbL).</p>
-      </div>
+      <div id="helpBox" class="box hidden" data-i18n-html="helpHtml"></div>
       <div id="settingsBox" class="box hidden">
-        <h3>Ustawienia</h3>
-        <label>Jakość grafiki
+        <h3 data-i18n="setTitle">Settings</h3>
+        <div class="langRow">
+          <span data-i18n="langLabel">Language</span>
+          <div class="langSwitch" role="group" data-i18n-aria="langGroup">
+            <button type="button" data-set-lang="en">EN</button>
+            <button type="button" data-set-lang="pl">PL</button>
+          </div>
+        </div>
+        <label><span data-i18n="qLabel">Graphics quality</span>
           <select id="selQuality">
-            <option value="low">Niska (telefony)</option>
-            <option value="med">Średnia</option>
-            <option value="high">Wysoka (cienie)</option>
+            <option value="low" data-i18n="qLow">Low (phones)</option>
+            <option value="med" data-i18n="qMed">Medium</option>
+            <option value="high" data-i18n="qHigh">High (shadows)</option>
           </select>
         </label>
-        <label><input id="chkAutoQ" type="checkbox"> Automatyczna jakość (dobiera do FPS)</label>
+        <label><input id="chkAutoQ" type="checkbox"> <span data-i18n="autoQ">Automatic quality (follows FPS)</span></label>
         <div id="autoQNote" class="muted"></div>
-        <label>Styl grafiki
+        <label><span data-i18n="styleLabel">Graphics style</span>
           <select id="selStyle">
-            <option value="full">Komiks (pełny)</option>
-            <option value="lite">Komiks (lekki – telefony)</option>
-            <option value="classic">Klasyczny</option>
+            <option value="full" data-i18n="styleFull">Comic (full)</option>
+            <option value="lite" data-i18n="styleLite">Comic (light – phones)</option>
+            <option value="classic" data-i18n="styleClassic">Classic</option>
           </select>
         </label>
         <div id="styleNote" class="muted"></div>
-        <label>Pora dnia
-          <select id="selTime"><option value="day">Dzień</option><option value="night">Noc</option></select>
+        <label><span data-i18n="timeLabel">Time of day</span>
+          <select id="selTime"><option value="day" data-i18n="timeDay">Day</option><option value="night" data-i18n="timeNight">Night</option></select>
         </label>
-        <label>Czułość kamery (mysz / dotyk) <input id="rngSens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
-        <label>Czułość sterowania (joystick) <input id="rngSteer" type="range" min="0.5" max="2" step="0.05" value="1"></label>
-        <label>Rozmiar przycisków <input id="rngBtn" type="range" min="0.8" max="1.5" step="0.05" value="1"></label>
-        <label>Głośność silnika i efektów <input id="rngSfx" type="range" min="0" max="1" step="0.05" value="0.7"></label>
-        <label><input id="chkLeft" type="checkbox"> Układ dla leworęcznych (joystick po prawej)</label>
-        <label><input id="chkVibe" type="checkbox"> Wibracja przy dotyku</label>
-        <label><input id="chkRadioAuto" type="checkbox"> Radio włącza się w aucie</label>
-        <label><input id="chkFps" type="checkbox"> Pokaż licznik FPS</label>
-        <h3>Kopia zapisu</h3>
-        <p class="muted">Postęp trzyma przeglądarka. Wyeksportuj go do pliku JSON, żeby przetrwał czyszczenie danych albo przejście na inne urządzenie. Import zastępuje obecny zapis.</p>
+        <label><span data-i18n="sens">Camera sensitivity (mouse / touch)</span> <input id="rngSens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+        <label><span data-i18n="steer">Steering sensitivity (joystick)</span> <input id="rngSteer" type="range" min="0.5" max="2" step="0.05" value="1"></label>
+        <label><span data-i18n="btnSize">Button size</span> <input id="rngBtn" type="range" min="0.8" max="1.5" step="0.05" value="1"></label>
+        <label><span data-i18n="sfx">Engine and effects volume</span> <input id="rngSfx" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+        <label><input id="chkLeft" type="checkbox"> <span data-i18n="leftHand">Left-handed layout (joystick on the right)</span></label>
+        <label><input id="chkVibe" type="checkbox"> <span data-i18n="vibe">Vibrate on touch</span></label>
+        <label><input id="chkRadioAuto" type="checkbox"> <span data-i18n="radioAuto">Radio turns on in a car</span></label>
+        <label><input id="chkFps" type="checkbox"> <span data-i18n="showFps">Show the FPS counter</span></label>
+        <h3 data-i18n="saveTitle">Save backup</h3>
+        <p class="muted" data-i18n="saveBlurb">Progress stays in this browser. Export it to a JSON file so it survives clearing site data or moving to another device. Import replaces the current save.</p>
         <div class="row">
-          <button id="btnSaveExport" type="button">Eksportuj zapis</button>
-          <button id="btnSaveImport" type="button">Importuj zapis</button>
+          <button id="btnSaveExport" type="button" data-i18n="saveExport">Export save</button>
+          <button id="btnSaveImport" type="button" data-i18n="saveImport">Import save</button>
         </div>
         <input id="saveFile" type="file" accept="application/json,.json" hidden>
         <div id="saveMsg" class="muted" role="status"></div>
       </div>
       <div id="achBox" class="box hidden">
-        <h3>Osiągnięcia</h3>
+        <h3 data-i18n="achTitle">Achievements</h3>
         <div id="achProg" class="muted"></div>
         <div id="achList" class="achGrid"></div>
-        <h3>Profil gracza</h3>
+        <h3 data-i18n="profileTitle">Player profile</h3>
         <div id="achStats" class="achStats"></div>
       </div>
-      <details class="credits"><summary>Źródła i licencje</summary><p>Czcionka Fredoka © The Fredoka Project Authors, licencja OFL 1.1 — polskie litery ą ć ę ł ń ó ś ź ż oraz wielkie Ą Ć Ę Ł Ń Ó Ś Ź Ż. Auta w ruchu z Kenney Car Kit (CC0). Autobus miejski to własny model gry. Sklepy przy Rynku: KayKit City Builder Bits, Kay Lousberg (CC0). Szum miasta i kroki: synteza WebAudio w grze (AMBIENCE-CITY, FOOTSTEP), bez zewnętrznych próbek. Yuka © Mugen87, MIT (YUKA-STEER). three-mesh-bvh © Garrett Johnson, MIT (MESH-BVH). nipplejs © Yoann Moinet, MIT (NIPPLEJS). Na piątej ćwiartce stoi żółty wóz, ciężki i śliski, a za nim gęsty tłum: koń i źrebak.</p></details>
-      <div class="attr">Dane mapy © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</div>
+      <details class="credits"><summary data-i18n="creditsSum">Sources and licenses</summary><p data-i18n-html="creditsHtml"></p></details>
+      <div class="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
     </div>
   </div>
 
@@ -160,36 +142,36 @@
     <div id="toast"></div>
     <div id="fps" class="hidden"></div>
     <div id="topbtns">
-      <button id="btnRadio" title="Radio (Q/R – stacje, T – wł./wył.)">📻</button>
-      <button id="btnJournal" title="Dziennik misji (J)">📒</button>
-      <button id="btnMap" title="Mapa (M)">🗺️</button>
-      <button id="btnNight" title="Dzień / noc (N)">🌙</button>
-      <button id="btnPause" title="Menu (Esc)">⏸</button>
+      <button id="btnRadio" data-i18n-title="tipRadio">📻</button>
+      <button id="btnJournal" data-i18n-title="tipJournal">📒</button>
+      <button id="btnMap" data-i18n-title="tipMap">🗺️</button>
+      <button id="btnNight" data-i18n-title="tipNight">🌙</button>
+      <button id="btnPause" data-i18n-title="tipPause">⏸</button>
     </div>
     <div id="radioPanel" class="hidden">
-      <div class="rtitle">📻 RADIO TBG</div>
-      <div class="rst"><button id="radioPrev" title="Poprzednia (Q)">◀</button><div class="rname"><b id="radioName">—</b><span id="radioGenre"></span></div><button id="radioNext" title="Następna (R)">▶</button></div>
+      <div class="rtitle" data-i18n="radioTitle">📻 RADIO TGB</div>
+      <div class="rst"><button id="radioPrev" data-i18n-title="tipRadioPrev">◀</button><div class="rname"><b id="radioName">—</b><span id="radioGenre"></span></div><button id="radioNext" data-i18n-title="tipRadioNext">▶</button></div>
       <div id="radioNow">—</div>
-      <div class="rrow"><button id="radioPlay">⏻ Włącz</button><input id="radioVol" type="range" min="0" max="1" step="0.05" value="0.7"></div>
+      <div class="rrow"><button id="radioPlay">⏻ On</button><input id="radioVol" type="range" min="0" max="1" step="0.05" value="0.7"></div>
       <div id="radioMsg"></div>
     </div>
     <div id="radioPop"></div>
-    <div class="attr hudattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
+    <div class="attr hudattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
   </div>
 
   <div id="touch" class="hidden">
     <div id="nippleZone"></div>
     <div id="joy"><div id="joyKnob"></div></div>
     <div id="tbtns">
-      <button id="tEnter" class="tb wide" data-kind="tap" data-key="enter">Wsiądź</button>
-      <button id="tJump" class="tb foot" data-kind="tap" data-key="jump">SKOK</button>
-      <button id="tCios" class="tb foot melee" data-kind="tap" data-key="cios">CIOS</button>
+      <button id="tEnter" class="tb wide" data-kind="tap" data-key="enter">Get in</button>
+      <button id="tJump" class="tb foot" data-kind="tap" data-key="jump" data-i18n="tJump">JUMP</button>
+      <button id="tCios" class="tb foot melee" data-kind="tap" data-key="cios" data-i18n="tCios">PUNCH</button>
       <!-- KICK-REMOVED -->
-      <button id="tUnik" class="tb foot melee" data-kind="hold" data-key="unik">UNIK</button>
-      <button id="tRun" class="tb foot" data-kind="hold" data-key="run">BIEG</button>
-      <button id="tHand" class="tb car" data-kind="hold" data-key="hand">RĘCZNY</button>
-      <button id="tBrake" class="tb car" data-kind="hold" data-key="brake">HAM.</button>
-      <button id="tGas" class="tb car gas" data-kind="hold" data-key="gas">GAZ</button>
+      <button id="tUnik" class="tb foot melee" data-kind="hold" data-key="unik" data-i18n="tUnik">DODGE</button>
+      <button id="tRun" class="tb foot" data-kind="hold" data-key="run" data-i18n="tRun">SPRINT</button>
+      <button id="tHand" class="tb car" data-kind="hold" data-key="hand" data-i18n="tHand">HAND</button>
+      <button id="tBrake" class="tb car" data-kind="hold" data-key="brake" data-i18n="tBrake">BRAKE</button>
+      <button id="tGas" class="tb car gas" data-kind="hold" data-key="gas" data-i18n="tGas">GAS</button>
       <button id="tNitro" class="tb car small nitro" data-kind="hold" data-key="nitro">🔥NITRO</button>
       <button id="tRadio" class="tb car small" data-kind="tap" data-key="radio">📻▶</button>
     </div>
@@ -197,18 +179,18 @@
 
   <div id="mapScreen" class="screen hidden">
     <div class="mapPanel">
-      <div class="mapHead"><b>GTA TBG – mapa Tarnobrzega</b> <span class="muted">dotknięcie = GPS · dwa palce = zoom</span> <button id="mapGpsMode" type="button" class="on">Klik: GPS</button> <button id="mapGpsClear" type="button">Anuluj GPS</button> <button id="mapClose" type="button">✕</button></div>
+      <div class="mapHead"><b data-i18n="mapTitle">TGA-TGB – map of Tarnobrzeg</b> <span class="muted" data-i18n="mapHint">tap = GPS · two fingers = zoom</span> <button id="mapGpsMode" type="button" class="on">Click: GPS</button> <button id="mapGpsClear" type="button" data-i18n="mapCancel">Cancel GPS</button> <button id="mapClose" type="button">✕</button></div>
       <div class="mapBody">
         <div id="mapCanvasWrap"><canvas id="bigmap"></canvas></div>
         <div id="travelList"></div>
       </div>
-      <div class="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
+      <div class="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
     </div>
   </div>
 
   <div id="journal" class="screen hidden">
     <div class="jPanel">
-      <div class="jHead"><b>Dziennik misji</b><button id="jClose" type="button">✕</button></div>
+      <div class="jHead"><b data-i18n="journalTitle">Mission journal</b><button id="jClose" type="button">✕</button></div>
       <div id="jTabs" class="jTabs"></div>
       <div id="jBody" class="jBody"></div>
     </div>
@@ -217,9 +199,9 @@
   <div id="tutor" class="screen hidden">
     <div class="tPanel">
       <div class="tKicker" id="tutN">1 / 4</div>
-      <h2 id="tutH">Ruszaj</h2>
+      <h2 id="tutH">Move</h2>
       <p id="tutP"></p>
-      <div class="tBtns"><button id="tutSkip" type="button" class="sec">Pomiń</button><button id="tutNext" type="button">Dalej</button></div>
+      <div class="tBtns"><button id="tutSkip" type="button" class="sec" data-i18n="tutSkip">Skip</button><button id="tutNext" type="button" data-i18n="tutNext">Next</button></div>
     </div>
   </div>
 </div>

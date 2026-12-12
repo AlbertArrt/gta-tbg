@@ -132,7 +132,7 @@ function initBoat() {
   });
   const hud = document.createElement('div'); hud.id = 'boatHud'; hud.className = 'hidden'; document.body.appendChild(hud); BOAT.hud = hud;
   initFoam();
-  if (W.travel && !W.travel.some((t) => String(t[0]).includes('motorówek'))) W.travel.splice(2, 0, ['Wyścig motorówek', BOAT_JETTY.x, BOAT_JETTY.z]);
+  if (W.travel && !W.travel.some((t) => t[1] === BOAT_JETTY.x && t[2] === BOAT_JETTY.z)) W.travel.splice(2, 0, [bi('Wyścig motorówek', 'Powerboat race'), BOAT_JETTY.x, BOAT_JETTY.z]);
   boatPark();
   boatAudit();
   window.__boat = BOAT;
@@ -147,9 +147,9 @@ function boatPark() {
 }
 function boatNear() { return G.mode === 'foot' && Math.hypot(player.x - BOAT_JETTY.x, player.z - BOAT_JETTY.z) < 6; }
 function boatHint() {
-  if (G.mode === 'boat') return (padOn() ? '△' : isTouch ? 'Wyjdź' : 'E') + ': zejdź na pomost';
+  if (G.mode === 'boat') return (padOn() ? '△' : isTouch ? txt('Wyjdź', 'Exit') : 'E') + txt(': zejdź na pomost', ': step onto the jetty');
   if (!boatNear()) return '';
-  return (padOn() ? '△' : isTouch ? 'Dotknij' : 'E') + ': wyścig motorówek';
+  return (padOn() ? '△' : isTouch ? txt('Dotknij', 'Tap') : 'E') + txt(': wyścig motorówek', ': powerboat race');
 }
 function boatAction() {
   if (G.mode !== 'foot' || !boatNear()) return false;
@@ -164,7 +164,7 @@ function boatStart() {
   $('touch').classList.add('incar'); $('speedo').classList.add('hidden');
   BOAT.hud.classList.remove('hidden');
   if (typeof hideNewsToast === 'function') hideNewsToast();
-  toast('Wyścig motorówek. Dwa okrążenia. △ albo Wyjdź wraca na pomost.', 2400);
+  toast(txt('Wyścig motorówek. Dwa okrążenia. △ albo Wyjdź wraca na pomost.', 'Powerboat race. Two laps. △ or Exit puts you back on the jetty.'), 2400);
 }
 function boatExit() {
   BOAT.on = false;
@@ -175,7 +175,7 @@ function boatExit() {
   $('touch').classList.remove('incar');
   BOAT.hud.classList.add('hidden');
   boatPark();
-  toast('Jesteś na pomoście.', 1400);
+  toast(txt('Jesteś na pomoście.', 'You are on the jetty.'), 1400);
   return true;
 }
 function boatHud() {
@@ -186,7 +186,7 @@ function boatHud() {
   const prog = (lap, i, x, z) => { const b = BOAT_BUOYS[i], p = BOAT_BUOYS[(i + BOAT_BUOYS.length - 1) % BOAT_BUOYS.length]; const seg = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1; return lap * BOAT_BUOYS.length + i + (1 - Math.min(1, Math.hypot(x - b[0], z - b[1]) / seg)); };
   const mine = prog(BOAT.lap, BOAT.i, BOAT.x, BOAT.z);
   const place = 1 + BOAT.rivals.filter((r) => prog(r.lap, r.i, r.x, r.z) > mine).length;
-  BOAT.hud.textContent = 'Miejsce ' + place + '/3 · okrążenie ' + Math.min(BOAT_LAPS, BOAT.lap + 1) + '/' + BOAT_LAPS + ' · ' + m + ':' + s;
+  BOAT.hud.textContent = txt('Miejsce ', 'Place ') + place + '/3 · ' + txt('okrążenie ', 'lap ') + Math.min(BOAT_LAPS, BOAT.lap + 1) + '/' + BOAT_LAPS + ' · ' + m + ':' + s;
 }
 function boatFinish() {
   if (BOAT.done) return;
@@ -198,8 +198,8 @@ function boatFinish() {
   if (!SAVE.best) SAVE.best = {};
   const prev = SAVE.best.boat;
   if (prev == null || my < prev) SAVE.best.boat = +my.toFixed(2);
-  addMoney(pay, 'motorówki');
-  const label = place === 1 ? '1. MIEJSCE' : place === 2 ? '2. MIEJSCE' : '3. MIEJSCE';
+  addMoney(pay, txt('motorówki', 'powerboats'));
+  const label = place === 1 ? txt('1. MIEJSCE', '1ST PLACE') : place === 2 ? txt('2. MIEJSCE', '2ND PLACE') : txt('3. MIEJSCE', '3RD PLACE');
   banner(label + '\n' + my.toFixed(1).replace('.', ',') + ' s  +' + pay + ' zł', place === 1 ? 'pass' : 'go', 3200);
   if (typeof checkAchievements === 'function') checkAchievements();
 }
@@ -226,7 +226,7 @@ function updateBoat(dt) {
   BOAT.h += -steer * dt * 1.5;
   const acc = (thr > 0 ? 10 * thr : -7) * dt - BOAT.v * 0.35 * dt;
   const wet = boatMove(BOAT, dt, acc);
-  if (!wet) { BOAT.beach += dt; if (BOAT.beach > 1.1) { toast('Za blisko brzegu. Wracasz na pomost.', 1800); boatExit(); return; } }
+  if (!wet) { BOAT.beach += dt; if (BOAT.beach > 1.1) { toast(txt('Za blisko brzegu. Wracasz na pomost.', 'Too close to shore. Back to the jetty.'), 1800); boatExit(); return; } }
   else BOAT.beach = 0;
   BOAT.y = 0.34 + Math.sin(performance.now() * 0.004) * 0.06;
   BOAT.mesh.position.set(BOAT.x, BOAT.y, BOAT.z); BOAT.mesh.rotation.y = BOAT.h; BOAT.mesh.rotation.z = -steer * 0.12;
@@ -237,7 +237,7 @@ function updateBoat(dt) {
     const b = BOAT_BUOYS[BOAT.i];
     if (Math.hypot(BOAT.x - b[0], BOAT.z - b[1]) < 16) {
       BOAT.i++;
-      if (BOAT.i >= BOAT_BUOYS.length) { BOAT.i = 0; BOAT.lap++; toast('Okrążenie ' + BOAT.lap + '/' + BOAT_LAPS, 1000); if (BOAT.lap >= BOAT_LAPS) boatFinish(); }
+      if (BOAT.i >= BOAT_BUOYS.length) { BOAT.i = 0; BOAT.lap++; toast(txt('Okrążenie ', 'Lap ') + BOAT.lap + '/' + BOAT_LAPS, 1000); if (BOAT.lap >= BOAT_LAPS) boatFinish(); }
     }
   }
   for (const r of BOAT.rivals) {
@@ -257,14 +257,14 @@ function updateBoat(dt) {
 }
 function boatJournalCard() {
   const card = document.createElement('div'); card.className = 'jCard';
-  const h = document.createElement('b'); h.textContent = 'Wyścig motorówek'; card.appendChild(h);
-  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = 'Pomost na Jeziorze Tarnobrzeskim'; card.appendChild(who);
+  const h = document.createElement('b'); h.textContent = txt('Wyścig motorówek', 'Powerboat race'); card.appendChild(h);
+  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = txt('Pomost na Jeziorze Tarnobrzeskim', 'Jetty on Tarnobrzeg Lake'); card.appendChild(who);
   const best = SAVE.best && SAVE.best.boat;
-  const rec = document.createElement('div'); rec.className = 'jPay'; rec.textContent = best ? 'Rekord ' + best.toFixed(1).replace('.', ',') + ' s' : 'Jeszcze bez rekordu'; card.appendChild(rec);
-  const p = document.createElement('p'); p.textContent = 'Dwa okrążenia wokół boi. Łódź zostaje na wodzie. Zejście albo wyjazd na brzeg wraca na pomost.'; card.appendChild(p);
+  const rec = document.createElement('div'); rec.className = 'jPay'; rec.textContent = best ? txt('Rekord ', 'Record ') + best.toFixed(1).replace('.', ',') + ' s' : txt('Jeszcze bez rekordu', 'No record yet'); card.appendChild(rec);
+  const p = document.createElement('p'); p.textContent = txt('Dwa okrążenia wokół boi. Łódź zostaje na wodzie. Zejście albo wyjazd na brzeg wraca na pomost.', 'Two laps around the buoys. The boat stays on the water. Stepping off or running aground puts you back on the jetty.'); card.appendChild(p);
   const btns = document.createElement('div'); btns.className = 'jBtns';
   const gps = document.createElement('button'); gps.type = 'button'; gps.textContent = 'GPS';
-  gps.onclick = () => { navSet(BOAT_JETTY.x, BOAT_JETTY.z, 'Wyścig motorówek', { src: 'place' }); closeJournal(); toast('GPS: Wyścig motorówek', 1400); };
+  gps.onclick = () => { navSet(BOAT_JETTY.x, BOAT_JETTY.z, txt('Wyścig motorówek', 'Powerboat race'), { src: 'place' }); closeJournal(); toast(txt('GPS: Wyścig motorówek', 'GPS: Powerboat race'), 1400); };
   btns.appendChild(gps); card.appendChild(btns);
   return card;
 }

@@ -12,9 +12,9 @@ const NPC_BREAK = {
   kursy: 50, targ: 5, uliczna: 12, jezioro: 18, drift: 22, tort: 28, placki: 33, list: 38, paczka: 48,
 };
 const NPC_MOOD_LINE = {
-  zadowolony: 'Dobrze cię widzieć. Ostatnia robota była czysta.',
-  zły: 'Znowu ty? Ostatnio się nie udało. Pokaż, że umiesz.',
-  neutralny: 'Cześć. Masz chwilę na robotę?',
+  zadowolony: bi('Dobrze cię widzieć. Ostatnia robota była czysta.', 'Good to see you. The last job was clean.'),
+  zły: bi('Znowu ty? Ostatnio się nie udało. Pokaż, że umiesz.', 'You again? Last time did not work out. Show me you can.'),
+  neutralny: bi('Cześć. Masz chwilę na robotę?', 'Hi. Got a minute for a job?'),
 };
 
 // BUGFIX-DIVE-PERF: jeden formatter i wynik ważny przez sekundę (dawniej nowy Intl na każde wywołanie, 2–3× na dawcę na klatkę).
@@ -47,9 +47,9 @@ function npcPhase(m) {
 }
 function npcPin(m) {
   const ph = npcPhase(m);
-  if (ph === 'wander') return 'spacer, wraca za chwilę';
-  if (ph === 'sleepy') return 'senny, od 7:00';
-  return 'na miejscu do 22:00';
+  if (ph === 'wander') return txt('spacer, wraca za chwilę', 'out for a minute');
+  if (ph === 'sleepy') return txt('senny, od 7:00', 'drowsy, back at 7:00');
+  return txt('na miejscu do 22:00', 'here until 22:00');
 }
 function npcLoad() {
   try { const o = JSON.parse(localStorage.getItem(NPC_MEM_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
@@ -94,10 +94,10 @@ function npcVisit(m) {
 }
 function npcWhen(t) {
   const h = (Date.now() - t) / 3600000;
-  if (h < 2) return 'przed chwilą';
-  if (h < 16) return 'dziś';
-  if (h < 40) return 'wczoraj';
-  return 'ostatnio';
+  if (h < 2) return txt('przed chwilą', 'just now');
+  if (h < 16) return txt('dziś', 'today');
+  if (h < 40) return txt('wczoraj', 'yesterday');
+  return txt('ostatnio', 'recently');
 }
 function npcCap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 function npcMemoryLine(m) {
@@ -105,11 +105,11 @@ function npcMemoryLine(m) {
   if (!ev) return '';
   const w = npcWhen(ev.t);
   if (ev.kind === 'fail') {
-    if (m.id === 'placki') return npcCap(w) + ' placki nie dojechały.';
-    return npcCap(w) + ' „' + (ev.name || m.name) + '” się nie udało.';
+    if (m.id === 'placki') return txt(npcCap(w) + ' placki nie dojechały.', npcCap(w) + ' the potato pancakes never arrived.');
+    return txt(npcCap(w) + ' „' + (ev.name || m.name) + '” się nie udało.', npcCap(w) + ' “' + (ev.name || m.name) + '” did not work out.');
   }
-  if (m.id === 'placki') return 'O, to ty! ' + npcCap(w) + ' placki dowiozłeś na czas!';
-  return 'O, to ty! ' + npcCap(w) + ' „' + (ev.name || m.name) + '” poszło gładko.';
+  if (m.id === 'placki') return txt('O, to ty! ' + npcCap(w) + ' placki dowiozłeś na czas!', 'Oh, it is you! ' + npcCap(w) + ' you got the pancakes there on time!');
+  return txt('O, to ty! ' + npcCap(w) + ' „' + (ev.name || m.name) + '” poszło gładko.', 'Oh, it is you! ' + npcCap(w) + ' “' + (ev.name || m.name) + '” went smoothly.');
 }
 function npcGreet(m) {
   if (!m) return '';
@@ -117,8 +117,8 @@ function npcGreet(m) {
   const mood = npcMood(m.id);
   const mem = npcMemoryLine(m);
   const base = mem || NPC_MOOD_LINE[mood] || NPC_MOOD_LINE.neutralny;
-  if (ph === 'sleepy') return (mem ? mem + ' ' : '') + 'Jestem senny, ale pogadam. Pełna para od siódmej.';
-  if (ph === 'wander') return base + ' Krótka przerwa, ale jestem.';
+  if (ph === 'sleepy') return (mem ? mem + ' ' : '') + txt('Jestem senny, ale pogadam. Pełna para od siódmej.', 'I’m drowsy, but I’ll talk. Full steam from seven.');
+  if (ph === 'wander') return base + txt(' Krótka przerwa, ale jestem.', ' Short break, but I’m here.');
   return base;
 }
 function paintNpcLabel(sprite, text, color) {

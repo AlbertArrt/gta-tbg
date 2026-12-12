@@ -377,3 +377,13 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .achStats td:last-child{text-align:right;font-weight:700;color:#ffcf3f}
 select:disabled{opacity:.55;cursor:not-allowed}
 #autoQNote{margin:-2px 0 8px}
+
+/* PACZKA C: przełącznik PL/EN + podpis OSM (z pliku TGA-TGB-EN-OSM) */
+.logo .lg-dash{font-size:1.05em;font-weight:900;color:#ffd23f;text-shadow:3px 3px 0 #000;line-height:1}
+.langSwitch{display:flex;justify-content:center;gap:0;margin:8px auto 12px;width:max-content;border:2px solid #ffd23f;border-radius:999px;overflow:hidden;background:#071422}
+.langSwitch button{border:0;border-radius:0;min-width:72px;min-height:44px;padding:8px 18px;font-weight:800;letter-spacing:.12em;background:transparent;color:#ffd23f;cursor:pointer}
+.langSwitch button.on{background:linear-gradient(180deg,#ffd23f,#ff7a1a);color:#1a1000}
+.langRow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 4px}
+.langRow .langSwitch{margin:0}
+.osmBadge{margin:0 0 14px;font-size:15px;font-weight:700;line-height:1.35}
+.osmBadge a{color:#ffd23f;text-decoration:underline;text-underline-offset:2px}
