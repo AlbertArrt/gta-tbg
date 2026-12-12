@@ -297,7 +297,8 @@ function initPost() {
   POST.rt = new THREE.WebGLRenderTarget(sz.x, sz.y, opt);
   const uPx = { value: new THREE.Vector2(1 / sz.x, 1 / sz.y) };
   POST.exp = { value: 1 };
-  const uniforms = { tCol: { value: POST.rt.texture }, uExp: POST.exp, uPx, uNear: { value: camera.near }, uFar: { value: camera.far }, uCol: { value: OUTLINE_COL.clone() }, uK: { value: 1 } };
+  POST.uSat = { value: 1.15 }; POST.uWarm = { value: 0 }; POST.uVig = { value: 0.2 }; POST.uSplit = { value: 0.35 };
+  const uniforms = { tCol: { value: POST.rt.texture }, uExp: POST.exp, uSat: POST.uSat, uWarm: POST.uWarm, uVig: POST.uVig, uSplit: POST.uSplit, uPx, uNear: { value: camera.near }, uFar: { value: camera.far }, uCol: { value: OUTLINE_COL.clone() }, uK: { value: 1 } };
   if (dt) uniforms.tDep = { value: dt };
   const edgeBody = edge ? `
         float zc = lin(texture2D(tDep, vUv).x);
@@ -310,16 +311,24 @@ function initPost() {
   POST.mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tCol; ${edge ? 'uniform sampler2D tDep; uniform vec2 uPx; uniform float uNear; uniform float uFar; uniform vec3 uCol; uniform float uK;' : ''} uniform float uExp; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tCol; ${edge ? 'uniform sampler2D tDep; uniform vec2 uPx; uniform float uNear; uniform float uFar; uniform vec3 uCol; uniform float uK;' : ''} uniform float uExp; uniform float uSat; uniform float uWarm; uniform float uVig; uniform float uSplit; varying vec2 vUv;
       ${edge ? 'float lin(float d){ return uNear * uFar / (uFar - d * (uFar - uNear)); }' : ''}
       void main(){
         vec3 c = texture2D(tCol, vUv).rgb;
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = max(mix(vec3(l), c, 1.15), 0.0);
-        c *= vec3(1.07, 1.02, 0.93) * uExp;
+        c = max(mix(vec3(l), c, uSat), 0.0);
+        c *= mix(vec3(1.07, 1.02, 0.93), vec3(1.13, 1.03, 0.86), uWarm) * uExp;
+        // split toning: cienie lekko granatowe, światła lekko ciepłe (mocniej o zmierzchu)
+        float l2 = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+        c += (vec3(-0.012, 0.0, 0.035) * (1.0 - l2) + vec3(0.03, 0.012, -0.02) * l2) * uSplit;
+        // miękkie zwijanie prześwietleń: lampy nie wypalają się do czystej bieli
+        c = c / (1.0 + max(c - 1.0, 0.0) * 0.35);
         float vig = smoothstep(0.42, 1.05, length((vUv - 0.5) * vec2(1.2, 1.0)));
-        c *= mix(1.0, 0.8, vig);
+        c *= mix(1.0, 1.0 - uVig, vig);
         ${edgeBody}
+        // lekki dithering przeciw pasmom kolorów na niebie
+        float dith = fract(sin(dot(vUv * vec2(1234.5, 987.6), vec2(12.9898, 78.233))) * 43758.5453);
+        c += (dith - 0.5) / 255.0;
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -330,6 +339,7 @@ function initPost() {
   }
   if (POST.quad) POST.scene.remove(POST.quad);
   POST.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), POST.mat); POST.quad.frustumCulled = false; POST.scene.add(POST.quad);
+  if (typeof applyTime === 'function') applyTime(); // świeże uniformy dostają bieżącą porę dnia
 }
 function resizePost() {
   if (!POST.on || !POST.rt) return; const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -344,7 +354,7 @@ function renderFrame() {
   }
   if (POST.on) {
     if (POST.edge) { POST.mat.uniforms.uNear.value = camera.near; POST.mat.uniforms.uFar.value = camera.far; }
-    if (POST.exp) POST.exp.value = G.night ? 1.14 : 1.0;
+    if (POST.exp) POST.exp.value = G.postExp === undefined ? (G.night ? 1.14 : 1.0) : G.postExp;
     renderer.setRenderTarget(POST.rt); renderer.render(scene, camera);
     G.sceneCalls = renderer.info.render.calls; G.sceneTris = renderer.info.render.triangles;
     renderer.setRenderTarget(null); renderer.render(POST.scene, POST.cam);
