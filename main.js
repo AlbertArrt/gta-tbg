@@ -2663,7 +2663,46 @@ function wheelGeometry(WR, WW, offroad) {
   }
   return mergeBoxes(parts);
 }
+// Widoczne oświetlenie reflektorów w nocy: fake'owa wiązka (stożek addytywny),
+// jasna plama na jezdni przed autem i poświata kloszy. Bez świateł punktowych
+// per auto (tylko auto gracza ma prawdziwy SpotLight w 04_game.js) — wspólne
+// geometrie i materiały, widoczne tylko nocą (G.night; paczka A podepnie tu fazę zmierzchu).
+let beamAssets = null;
+function headlightAssets() {
+  if (beamAssets) return beamAssets;
+  const coneGeo = new THREE.CylinderGeometry(2.0, 0.16, 11, 20, 1, true);
+  coneGeo.translate(0, 5.5, 0); coneGeo.rotateX(Math.PI / 2); // mały koniec przy aucie, duży z przodu (+Z)
+  const patchGeo = new THREE.CircleGeometry(1, 24); patchGeo.rotateX(-Math.PI / 2);
+  const glowTex = makeGlowTexture();
+  beamAssets = {
+    coneGeo, patchGeo,
+    coneMat: new THREE.MeshBasicMaterial({ color: 0xffe9b8, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+    patchMat: new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffd9a0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+    spriteMat: new THREE.SpriteMaterial({ map: glowTex, color: 0xfff3cf, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+  };
+  return beamAssets;
+}
+function addHeadlightBeam(c) {
+  if (c.beam) return;
+  const A = headlightAssets();
+  const front = Math.max(...c.offs) + 0.85; // przód auta w lokalnych współrzędnych (przed skalą)
+  const g = new THREE.Group();
+  const patch = new THREE.Mesh(A.patchGeo, A.patchMat);
+  patch.scale.set(2.7, 1, 6.4); patch.position.set(0, 0.07, front + 4.6); patch.renderOrder = 4;
+  const cone = new THREE.Mesh(A.coneGeo, A.coneMat);
+  cone.position.set(0, 0.72, front); cone.rotation.x = 0.05; cone.renderOrder = 5; // lekko w dół, na jezdnię
+  g.add(patch); g.add(cone);
+  const lx = c.scooter ? 0 : (c.bus ? 0.7 : 0.6);
+  for (const sx of (lx ? [-lx, lx] : [0])) {
+    const s = new THREE.Sprite(A.spriteMat);
+    s.scale.setScalar(1.35); s.position.set(sx, 0.72, front + 0.06); s.renderOrder = 6;
+    g.add(s);
+  }
+  g.visible = typeof G !== 'undefined' && !!G.night;
+  c.g.add(g); c.beam = g;
+}
 function finishCar(c, x, z, heading) {
+  addHeadlightBeam(c);
   // CAR-SCALE: auta były o ~10% za małe wobec budynków i pieszych. Skalujemy całą bryłę
   // razem z kołami, a promienie kolizji rozciągamy tak samo, żeby fizyka została spójna.
   if (!c._scaled) {
@@ -2775,15 +2814,24 @@ class Car {
   get speed() { return Math.hypot(this.vx, this.vz); }
   get forwardSpeed() { return this.vx * Math.sin(this.h) + this.vz * Math.cos(this.h); }
 }
-// Emissive lamps only — no extra realtime light per traffic car. Intensity changes when the state changes.
+// Emissive lamps + fake beam/patch (addHeadlightBeam) — no extra realtime light per traffic car.
 function carLights(c, braking) {
   if (!c || !c.headMat) return;
   const n = !!G.night;
+  if (c.beam && c.beam.visible !== n) c.beam.visible = n;
   const head = n ? (c === activeCar ? 3.4 : 2.3) : 0.12;
   const tail = braking ? (n ? 4.6 : 2.1) : (n ? 1.25 : 0.22);
   if (c._hl !== head) { c._hl = head; c.headMat.emissiveIntensity = head; }
   if (c._tl !== tail) { c._tl = tail; c.tailMat.emissiveIntensity = tail; }
 }
+// Debug / testy headless: window.__headlights (gettery sięgają do zakresu modułu gry)
+try {
+  window.__headlights = {
+    get cars() { return (typeof cars !== 'undefined' ? cars : []).concat(typeof TR !== 'undefined' ? TR.pool : [], typeof POL !== 'undefined' ? POL.cars : []); },
+    get player() { return (typeof player !== 'undefined') ? player : null; },
+    get game() { return (typeof G !== 'undefined') ? G : null; },
+  };
+} catch (e) { /* brak window */ }
 
 // circle-vs-segment collision push for buildings; returns impact normal speed info
 function collideCircle(x, z, r, out, withTrees, buildings = true) {
@@ -3042,8 +3090,8 @@ function applyTime() {
   if (W.shopGlow) W.shopGlow.visible = n;
   W.mats.water.color.set(n ? '#1b3550' : (TOON ? '#47a6e0' : '#3f7398'));
   W.mats.ground.color.set(n ? (TOON ? '#5f7f3c' : '#5d7048') : (TOON ? '#a3d65c' : '#93ad6e'));
-  headlight.intensity = n ? 60 : 0;
-  for (const c of cars.concat(TR.pool, POL.cars)) { if (!c.headMat) continue; c._hl = c._tl = undefined; c.headMat.emissiveIntensity = n ? 2.3 : 0.12; c.tailMat.emissiveIntensity = n ? 1.25 : 0.22; }
+  headlight.intensity = n ? 140 : 0;
+  for (const c of cars.concat(TR.pool, POL.cars)) { if (c.beam) c.beam.visible = n; if (!c.headMat) continue; c._hl = c._tl = undefined; c.headMat.emissiveIntensity = n ? 2.3 : 0.12; c.tailMat.emissiveIntensity = n ? 1.25 : 0.22; }
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.toneMappingExposure = 1;
   if (typeof POST !== 'undefined' && POST.exp) POST.exp.value = n ? 1.14 : 1;
