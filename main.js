@@ -5458,13 +5458,72 @@ const MDEF = [
       if (!inCar(m.car)) m.obj = bi('Wróć do taksówki!', 'Get back in the taxi!');
       else if (at(m.dest, 12, 4)) return 'win';
     }, bonus: (m) => Math.round(Math.max(0, m.t)) },
-  { id: 'pizza', name: bi('Pizza z Harendy', 'Pizza from Harenda'), giver: [-57, 72], who: bi('Szef Pizzerii Harenda', 'Boss of Harenda Pizzeria'), reward: 120, col: '#ff7a2a',
-    text: bi('Mamma mia, cały Tarnobrzeg głodny! Trzy pizze, cztery minuty. Skuter stoi przed lokalem – możesz też biec, ale pizza wystygnie!', 'Mamma mia, all of Tarnobrzeg is hungry! Three pizzas, four minutes. The scooter is out front – you can run too, but the pizza will go cold!'),
-    start(m) { m.car = misCar(0xd2452f, roadSpot(m.gx + 5, m.gz + 3), { scooter: true }); m.t = 240; m.left = 3; m.dest = randomAddress(m.gx, m.gz, 180, 520); },
-    update(m) {
-      if (m.t <= 0) return bi('Pizza wystygła…', 'The pizza went cold…'); m.target = m.dest; m.obj = bi('Dostarcz pizzę (', 'Deliver the pizza (') + (4 - m.left) + '/3)' + (inCar(m.car) ? '' : bi(' · skuter czeka przy pizzerii', ' · the scooter is waiting at the pizzeria'));
-      if (at(m.dest, 7, 5)) { m.left--; addMoney(10, bi('napiwek', 'a tip')); if (!m.left) return 'win'; toast(bi('„Dzięki! Pachnie obłędnie!” Następny adres na mapie', '“Thanks! Smells incredible!” Next address is on the map'), 2200); m.dest = randomAddress(m.dest.x, m.dest.z, 160, 450); }
-    }, bonus: (m) => Math.round(m.t / 4) },
+  { id: 'groom', name: bi('Pan młody na czas', 'Groom on Time'), giver: [-5, 92], face: 3.14, who: bi('Barber z IdeCut', 'Barber from IdeCut'), where: bi('IdeCut Barber Shop, pl. Głowackiego 30', 'IdeCut Barber Shop, 30 Głowacki Square'), reward: 300, col: '#2fd0ff',
+    steps: [bi('Podejdź do barbera przed salonem IdeCut przy Rynku.', 'Talk to the barber outside the IdeCut salon by the Market Square.'), bi('Podjedź autem pod salon – pan młody wsiądzie sam.', 'Pull up to the salon in a car – the groom will get in himself.'), bi('Zawieź go nad Jezioro Tarnobrzeskie na sesję zdjęciową, zanim fotograf straci cierpliwość.', 'Drive him to Tarnobrzeg Lake for the photo shoot before the photographer loses patience.'), bi('Na śniegu hamuj wcześniej – garnitur ma dojechać czysty.', 'On snow, brake earlier – the suit has to arrive clean.')],
+    text: bi('Cześć! Pan młody właśnie wyszedł z fotela, fryzura jak z okładki, a fotograf czeka nad jeziorem. Podjedź autem pod salon, zgarnij go i zawieź na sesję. Tylko ostrożnie na zakrętach – lakier do włosów to nie pas bezpieczeństwa!', 'Hi! The groom just got out of the chair, hair like a magazine cover, and the photographer is waiting at the lake. Pull up to the salon, pick him up and drive him to the shoot. Easy on the corners – hairspray is not a seatbelt!'),
+    start(m) {
+      m.dest = roadSpot(-1798, 2363, 160);
+      m.limit = Math.round(Math.min(720, Math.max(300, haulBudget(m.gx, m.gz, m.dest.x, m.dest.z) * 1.15)));
+      m.stage = 0; m.aboard = false; m.photoT = 0;
+      const gp = misPlace(m.gx + 2.2, m.gz - 1.5, 0.8);
+      m.groom = makeWalker({ shirt: 0x1c2433, pants: 0x1c2433, jacket: 0x232c40, hairStyle: 'short', hair: 0x241a12, accent: 0xf4f1ea });
+      m.groom.position.set(gp.x, groundH(gp.x, gp.z), gp.z); m.groom.rotation.y = 3.14;
+      const bow = box(0.22, 0.09, 0.05, 0xb02040, 0, 1.52, 0.19); m.groom.userData.body.add(bow);
+      const lab = labelSprite(txt('Pan młody', 'Groom'), '#2fd0ff', 3.4); lab.position.y = 2.6; m.groom.add(lab);
+      scene.add(m.groom);
+      const pp = misPlace(m.dest.x + 6, m.dest.z + 4, 0.8);
+      m.photo = makeWalker({ shirt: 0xe86fa0, pants: 0x2c3e66, hairStyle: 'pony', bag: 0x2a211c });
+      m.photo.position.set(pp.x, groundH(pp.x, pp.z), pp.z); m.photo.visible = false;
+      const plab = labelSprite(txt('Fotograf', 'Photographer'), '#e86fa0', 3.6); plab.position.y = 2.6; m.photo.add(plab);
+      scene.add(m.photo);
+    },
+    update(m, dt) {
+      const f = focusXZ();
+      if (m.stage === 0) {
+        m.target = { x: m.groom.position.x, z: m.groom.position.z };
+        const inAnyCar = G.mode === 'car' && activeCar && !activeCar.wrecked && !activeCar.scooter;
+        if (!inAnyCar) { m.obj = bi('Podjedź autem pod IdeCut – pan młody czeka', 'Bring a car to IdeCut – the groom is waiting'); animateWalker(m.groom, 0, dt, false); return; }
+        const d = Math.hypot(f.x - m.groom.position.x, f.z - m.groom.position.z);
+        if (d > 32 || Math.abs(activeCar.speed) > 3) { m.obj = bi('Zatrzymaj się przy panu młodym pod salonem', 'Stop next to the groom outside the salon'); animateWalker(m.groom, 0, dt, false); return; }
+        m.obj = bi('Pan młody wsiada…', 'The groom is getting in…');
+        const tx = activeCar.x + Math.cos(activeCar.h) * 1.1, tz = activeCar.z - Math.sin(activeCar.h) * 1.1;
+        const gd = Math.hypot(tx - m.groom.position.x, tz - m.groom.position.z);
+        if (gd > 0.7) {
+          const sp = 4.6 * dt; m.groom.position.x += (tx - m.groom.position.x) / gd * Math.min(sp, gd); m.groom.position.z += (tz - m.groom.position.z) / gd * Math.min(sp, gd);
+          m.groom.position.y = groundH(m.groom.position.x, m.groom.position.z);
+          m.groom.rotation.y = Math.atan2(tx - m.groom.position.x, tz - m.groom.position.z);
+          animateWalker(m.groom, 4.6, dt, false); return;
+        }
+        m.car = activeCar; m.keepCar = true; m.aboard = true; m.stage = 1; m.t = m.limit;
+        activeCar.g.add(m.groom); m.groom.position.set(0.42, 0.18, 0.1); m.groom.rotation.set(0, 0, 0);
+        const u = m.groom.userData; u.legL.rotation.x = -1.35; u.legR.rotation.x = -1.35; u.armL.rotation.x = -0.4; u.armR.rotation.x = -0.4; u.body.position.y = 0;
+        toast(bi('Pan młody: „Tylko nie zepsuj mi fryzury. Jezioro, proszę!”', 'Groom: “Just don’t ruin the hair. The lake, please!”'), 2600);
+        return;
+      }
+      if (m.stage === 1) {
+        if (m.t <= 0) return bi('Fotograf zwinął statyw – sesja przepadła', 'The photographer packed up – the shoot is off');
+        m.target = m.dest;
+        const driving = G.mode === 'car' && activeCar === m.car;
+        m.obj = driving ? bi('Zawieź pana młodego nad Jezioro Tarnobrzeskie', 'Drive the groom to Tarnobrzeg Lake') : bi('Wróć do auta z panem młodym!', 'Get back to the car with the groom!');
+        if (driving && at(m.dest, 14, 4)) {
+          m.stage = 2; m.photoT = 3.2; m.photo.visible = true;
+          scene.add(m.groom);
+          const gp = misPlace(m.dest.x + 3, m.dest.z + 2, 0.8);
+          m.groom.position.set(gp.x, groundH(gp.x, gp.z), gp.z); m.groom.rotation.y = Math.atan2(m.photo.position.x - gp.x, m.photo.position.z - gp.z);
+          const u = m.groom.userData; u.legL.rotation.x = 0; u.legR.rotation.x = 0; u.armL.rotation.x = 0; u.armR.rotation.x = -0.9;
+          m.photo.rotation.y = Math.atan2(gp.x - m.photo.position.x, gp.z - m.photo.position.z);
+          toast(bi('Fotograf: „Jest pan młody! Uśmiech, światło jest idealne!”', 'Photographer: “The groom is here! Smile, the light is perfect!”'), 2600);
+        }
+        return;
+      }
+      m.target = null; m.obj = bi('Sesja zdjęciowa nad jeziorem…', 'Photo shoot at the lake…');
+      m.photoT -= dt; animateWalker(m.groom, 0, dt, false); animateWalker(m.photo, 0, dt, false);
+      if (m.photoT <= 0) { toast(bi('Pan młody: „Fryzura przetrwała. Barber będzie dumny!”', 'Groom: “The hair survived. The barber will be proud!”'), 2400); return 'win'; }
+    },
+    cleanup(m) {
+      for (const w of [m.groom, m.photo]) if (w) { if (w.parent) w.parent.remove(w); }
+      m.groom = null; m.photo = null;
+    }, bonus: (m) => Math.round(Math.min(90, Math.max(0, m.t || 0) / 5)) },
   { id: 'race', name: bi('Wyścig uliczny', 'Street race'), giver: [-87, 370], who: bi('Kuba „Turbo”', 'Kuba “Turbo”'), reward: 250, col: '#ff3b3b',
     text: bi('Ej, ty! Wyścig uliczny: spod Urzędu, przez dworzec kolejowy, aż na Serbinów. Kto przyjedzie ostatni, ten stawia kebaba!', 'Hey, you! Street race: from City Hall, through the railway station, out to Serbinów. Last one there buys the kebab!'),
     start(m) {
@@ -5752,6 +5811,7 @@ function initMissions() {
     let gx, gz; if (m.id === 'offroad') { gx = EGG.mon.x + 5; gz = EGG.mon.z + 5; } else { gx = m.giver[0]; gz = m.giver[1]; }
     const p = misPlace(gx + (m.id === 'taxi' ? 12 : 0), gz + (m.id === 'taxi' ? 9 : 0), 1.2); m.gx = p.x; m.gz = p.z; m.cool = Math.hypot(player.x - p.x, player.z - p.z) < 12; m.obj3 = makeGiver(p.x, p.z, m.col, m.who, m.id);
   }
+  buildIdeCutSign();
   MIS.tgt = makeTarget();
   const hud = $('hud'); const mh = document.createElement('div'); mh.id = 'mhud'; mh.className = 'hidden';
   mh.innerHTML = '<button type="button" id="objTab" aria-expanded="true" title="' + txt('Pokaż lub schowaj cel (H)', 'Show or hide the objective (H)') + '"><b id="objTabKey">H</b><em id="objTabTime"></em><small id="objTabDir"></small></button><div id="objSlide"><div id="objCard"><b id="objTitle"></b><span id="objText"></span><i id="objCargo" class="hidden"><b></b></i><em id="objTime"></em><small id="objGps"></small><button type="button" id="gpsX" class="hidden">' + txt('Anuluj GPS', 'Cancel GPS') + '</button></div></div>';
@@ -5764,7 +5824,7 @@ function initMissions() {
 }
 const GIVER_LOOK = {
   taxi: { hairStyle: 'cap', cap: 0x2a211c, jacket: 0xf6c431 },
-  pizza: { hairStyle: 'short', jacket: 0xff7a2a },
+  groom: { hairStyle: 'short', jacket: 0x2a2f3a, bag: 0xf4f1ea },
   race: { hairStyle: 'pony', bag: 0x2a211c },
   escape: { hairStyle: 'bun', jacket: 0x5a3d80 },
   steal: { hairStyle: 'cap', cap: 0x6b4a32 },
@@ -5781,6 +5841,27 @@ const GIVER_LOOK = {
   list: { hairStyle: 'bun', jacket: 0x7fa8d8 },
   paczka: { hairStyle: 'cap', cap: 0x2a211c, jacket: 0xc8b4e0 },
 };
+
+function buildIdeCutSign() {
+  const m = MIS.list.find((q) => q.id === 'groom'); if (!m) return;
+  const g = new THREE.Group(); const x = m.gx + 3.9, z = m.gz + 0.6;
+  g.position.set(x, groundH(x, z), z); g.rotation.y = 3.14;
+  const pole = box(0.14, 4.6, 0.14, 0x2a211c, 0, 2.3, 0); g.add(pole);
+  const board = box(3.6, 0.85, 0.16, 0x14202e, 0, 4.35, 0); g.add(board);
+  const lab = labelSprite('✂ IdeCut Barber Shop', '#2fd0ff', 5.2); lab.position.set(0, 4.35, 0.4); lab.material.depthTest = false; lab.renderOrder = 6; g.add(lab);
+  // klasyczny słupek barbera: biały walec z czerwono-niebieskimi paskami
+  const bp = new THREE.Group(); bp.position.set(2.1, 0, 0.3);
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 1.15, 14), mkMat({ color: 0xf4f1ea })); tube.position.y = 1.55; tube.castShadow = true; bp.add(tube);
+  for (let i = 0; i < 5; i++) {
+    const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.045, 6, 18).rotateX(Math.PI / 2), mkMat({ color: i % 2 ? 0x2a5cff : 0xd2452f }));
+    stripe.position.y = 1.12 + i * 0.22; stripe.rotation.z = 0.35; bp.add(stripe);
+  }
+  const capT = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), mkMat({ color: 0x2a211c })); capT.position.y = 2.18; bp.add(capT);
+  const capB = capT.clone(); capB.position.y = 0.92; bp.add(capB);
+  const post = box(0.1, 0.95, 0.1, 0x2a211c, 0, 0.47, 0); bp.add(post);
+  g.add(bp);
+  scene.add(g);
+}
 function makeGiver(x, z, col, who, id) {
   const g = new THREE.Group(); g.position.set(x, groundH(x, z), z);
   const c = new THREE.Color(col);
@@ -8040,7 +8121,7 @@ function bvhCamDist(ox, oy, oz, dx, dy, dz) {
 const NPC_MEM_KEY = 'gtatbg_npcmem';
 const NPC_MEM_CAP = 10;
 const NPC_BREAK = {
-  taxi: 10, pizza: 15, race: 20, escape: 25, steal: 30, offroad: 35, courier: 40, final: 45,
+  taxi: 10, groom: 15, race: 20, escape: 25, steal: 30, offroad: 35, courier: 40, final: 45,
   kursy: 50, targ: 5, uliczna: 12, jezioro: 18, drift: 22, tort: 28, placki: 33, list: 38, paczka: 48,
 };
 const NPC_MOOD_LINE = {

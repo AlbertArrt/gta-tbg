@@ -8,7 +8,7 @@
 const NPC_MEM_KEY = 'gtatbg_npcmem';
 const NPC_MEM_CAP = 10;
 const NPC_BREAK = {
-  taxi: 10, pizza: 15, race: 20, escape: 25, steal: 30, offroad: 35, courier: 40, final: 45,
+  taxi: 10, groom: 15, race: 20, escape: 25, steal: 30, offroad: 35, courier: 40, final: 45,
   kursy: 50, targ: 5, uliczna: 12, jezioro: 18, drift: 22, tort: 28, placki: 33, list: 38, paczka: 48,
 };
 const NPC_MOOD_LINE = {
