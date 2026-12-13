@@ -5,12 +5,14 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = (id) => document.getElementById(id);
 const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
-const DEFAULTS = { quality: isTouch ? 'low' : 'med', autoQuality: true, time: 'auto', sens: 1, style: isTouch ? 'lite' : 'full', station: 0, radioAuto: true, radioVol: 0.8, steerSens: 1, btnScale: 1, leftHanded: false, vibrate: true, sfxVol: 0.7 };
+const DEFAULTS = { quality: isTouch ? 'low' : 'med', autoQuality: true, time: 'auto', weather: 'auto', sens: 1, style: isTouch ? 'lite' : 'full', station: 0, radioAuto: true, radioVol: 0.8, steerSens: 1, btnScale: 1, leftHanded: false, vibrate: true, sfxVol: 0.7 };
 let settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tb3d-settings') || '{}')); } catch (e) { /* storage unavailable */ }
 // Pora dnia: auto = prawdziwa godzina w Tarnobrzegu. Stare zapisy day/night zostają
 // jako wybór ręczny; nieznana wartość (np. po cofnięciu paczki A) bezpiecznie wraca do dnia.
 if (!['auto', 'day', 'dusk', 'night'].includes(settings.time)) settings.time = 'day';
+// Pogoda (paczka D): auto = prawdziwa z Open-Meteo; stare zapisy bez pola dostają auto.
+if (!['auto', 'off', 'clear', 'rain', 'snow', 'fog'].includes(settings.weather)) settings.weather = 'auto';
 delete settings.fps; // licznik FPS usunięty z HUD (2026-12-13) — stare zapisy też go nie pokażą
 const saveSettings = () => { try { localStorage.setItem('tb3d-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } };
 const QUALITY = {

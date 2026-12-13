@@ -22,7 +22,12 @@ function skidSeg(x0, z0, x1, z1, a) {
   // wyrównywało brak asfaltu w groundH).
   const off = inOffZone(x1, z1) ? 0.07 : 0.03; const y0 = groundH(x0, z0) + off, y1 = groundH(x1, z1) + off;
   S.P.set([x0 + nx, y0, z0 + nz, x0 - nx, y0, z0 - nz, x1 + nx, y1, z1 + nz, x1 - nx, y1, z1 - nz], i * 12);
-  const c = TOON ? 0.035 : 0.02; for (let k = 0; k < 4; k++) S.C.set([c, c * 0.95, c * 0.9, a], i * 16 + k * 4);
+  // paczka D: na śniegu ślad jest jasny (ubity śnieg), na mokrym ciemniejszy niż zwykle
+  const wxSnow = typeof WX !== 'undefined' ? WX.cur.snow : 0, wxWet = typeof WX !== 'undefined' ? WX.cur.wet : 0;
+  const c = TOON ? 0.035 : 0.02;
+  const rC = c + wxSnow * 0.55, gC = c * 0.95 + wxSnow * 0.58, bC = c * 0.9 + wxSnow * 0.64;
+  const aC = a * (1 - wxSnow * 0.35) * (1 + wxWet * 0.25);
+  for (let k = 0; k < 4; k++) S.C.set([rC, gC, bC, aC], i * 16 + k * 4);
   S.dirty = true; DRV.stats.skids++;
 }
 // ---- billboard particles (smoke = 1 draw, sparks/flames = 1 additive draw)

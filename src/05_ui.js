@@ -377,6 +377,7 @@ function initMenu() {
   $('btnSettings').onclick = () => { $('settingsBox').classList.toggle('hidden'); $('helpBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
   $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens;  $('selQuality').onchange = (e) => { settings.quality = e.target.value; if (typeof AUTOQ !== 'undefined') AUTOQ.level = settings.quality; saveSettings(); applyQuality(); updateVisibility(true); if (typeof autoqSync === 'function') autoqSync(); };
   $('selTime').onchange = (e) => { settings.time = ['auto', 'day', 'dusk', 'night'].includes(e.target.value) ? e.target.value : 'day'; e.target.value = settings.time; saveSettings(); applyTime(); };
+  if ($('selWeather')) { $('selWeather').value = settings.weather || 'auto'; $('selWeather').onchange = (e) => { settings.weather = ['auto', 'off', 'clear', 'rain', 'snow', 'fog'].includes(e.target.value) ? e.target.value : 'auto'; e.target.value = settings.weather; saveSettings(); if (typeof wxModeChanged === 'function') wxModeChanged(); }; }
   $('rngSens').oninput = (e) => { settings.sens = parseFloat(e.target.value); saveSettings(); };
   $('rngSteer').value = settings.steerSens; $('rngBtn').value = settings.btnScale; $('chkLeft').checked = !!settings.leftHanded; $('chkVibe').checked = !!settings.vibrate;
   $('rngSteer').oninput = (e) => { settings.steerSens = parseFloat(e.target.value); saveSettings(); };
