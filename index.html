@@ -103,7 +103,7 @@
         </label>
         <div id="styleNote" class="muted"></div>
         <label><span data-i18n="timeLabel">Time of day</span>
-          <select id="selTime"><option value="day" data-i18n="timeDay">Day</option><option value="night" data-i18n="timeNight">Night</option></select>
+          <select id="selTime"><option value="auto" data-i18n="timeAuto">Automatic (real time)</option><option value="day" data-i18n="timeDay">Day</option><option value="dusk" data-i18n="timeDusk">Dusk</option><option value="night" data-i18n="timeNight">Night</option></select>
         </label>
         <label><span data-i18n="sens">Camera sensitivity (mouse / touch)</span> <input id="rngSens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
         <label><span data-i18n="steer">Steering sensitivity (joystick)</span> <input id="rngSteer" type="range" min="0.5" max="2" step="0.05" value="1"></label>
@@ -112,7 +112,6 @@
         <label><input id="chkLeft" type="checkbox"> <span data-i18n="leftHand">Left-handed layout (joystick on the right)</span></label>
         <label><input id="chkVibe" type="checkbox"> <span data-i18n="vibe">Vibrate on touch</span></label>
         <label><input id="chkRadioAuto" type="checkbox"> <span data-i18n="radioAuto">Radio turns on in a car</span></label>
-        <label><input id="chkFps" type="checkbox"> <span data-i18n="showFps">Show the FPS counter</span></label>
         <h3 data-i18n="saveTitle">Save backup</h3>
         <p class="muted" data-i18n="saveBlurb">Progress stays in this browser. Export it to a JSON file so it survives clearing site data or moving to another device. Import replaces the current save.</p>
         <div class="row">
@@ -137,15 +136,15 @@
   <div id="hud" class="hidden">
     <div id="minimapWrap"><canvas id="minimap" width="200" height="200"></canvas><div id="compass">N</div></div>
     <div id="street">—</div>
+    <div id="clock">Tarnobrzeg --:--</div>
     <div id="speedo" class="hidden"><div id="speedVal">0</div><div class="unit">km/h</div><canvas id="speedGauge" width="140" height="140"></canvas></div>
     <div id="hint"></div>
     <div id="toast"></div>
-    <div id="fps" class="hidden"></div>
     <div id="topbtns">
       <button id="btnRadio" data-i18n-title="tipRadio">📻</button>
       <button id="btnJournal" data-i18n-title="tipJournal">📒</button>
       <button id="btnMap" data-i18n-title="tipMap">🗺️</button>
-      <button id="btnNight" data-i18n-title="tipNight">🌙</button>
+      <button id="btnNight" data-i18n-title="tipNight">🕐</button>
       <button id="btnPause" data-i18n-title="tipPause">⏸</button>
     </div>
     <div id="radioPanel" class="hidden">

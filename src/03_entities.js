@@ -99,7 +99,9 @@ function wheelGeometry(WR, WW, offroad) {
 // Widoczne oświetlenie reflektorów w nocy: fake'owa wiązka (stożek addytywny),
 // jasna plama na jezdni przed autem i poświata kloszy. Bez świateł punktowych
 // per auto (tylko auto gracza ma prawdziwy SpotLight w 04_game.js) — wspólne
-// geometrie i materiały, widoczne tylko nocą (G.night; paczka A podepnie tu fazę zmierzchu).
+// geometrie i materiały; widoczne od zmierzchu/świtu wg fazy paczki A
+// (G.dayness < 0.65; przed paczką A fallback na G.night), krycie skaluje applyTime().
+function headlightsOn() { return typeof G !== 'undefined' && (G.dayness === undefined ? !!G.night : G.dayness < 0.65); }
 let beamAssets = null;
 function headlightAssets() {
   if (beamAssets) return beamAssets;
@@ -131,7 +133,7 @@ function addHeadlightBeam(c) {
     s.scale.setScalar(1.35); s.position.set(sx, 0.72, front + 0.06); s.renderOrder = 6;
     g.add(s);
   }
-  g.visible = typeof G !== 'undefined' && !!G.night;
+  g.visible = headlightsOn();
   c.g.add(g); c.beam = g;
 }
 function finishCar(c, x, z, heading) {
@@ -250,7 +252,7 @@ class Car {
 // Emissive lamps + fake beam/patch (addHeadlightBeam) — no extra realtime light per traffic car.
 function carLights(c, braking) {
   if (!c || !c.headMat) return;
-  const n = !!G.night;
+  const n = headlightsOn();
   if (c.beam && c.beam.visible !== n) c.beam.visible = n;
   const head = n ? (c === activeCar ? 3.4 : 2.3) : 0.12;
   const tail = braking ? (n ? 4.6 : 2.1) : (n ? 1.25 : 0.22);

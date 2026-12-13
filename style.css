@@ -37,6 +37,8 @@ select{font:inherit;background:#13304d;color:#fff;border:1px solid #ffffff40;bor
 #minimap{width:100%;height:100%}
 #compass{position:absolute;left:50%;top:4px;transform:translateX(-50%);font-weight:800;font-size:13px;color:#c00;text-shadow:0 0 3px #fff}
 #street{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(10,20,35,.72);padding:7px 18px;border-radius:20px;font-weight:700;font-size:16px;max-width:44vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#selTime{min-height:44px}
+#clock{position:absolute;left:14px;top:222px;background:rgba(10,20,35,.72);color:#fff;padding:4px 12px;border-radius:14px;font-weight:700;font-size:13px;white-space:nowrap}
 @media (max-width:1000px){#street{top:58px;max-width:min(44vw,360px)}#toast{top:96px}}
 #speedo{position:absolute;right:18px;bottom:40px;width:140px;height:140px}
 #speedGauge{position:absolute;inset:0}
@@ -44,7 +46,6 @@ select{font:inherit;background:#13304d;color:#fff;border:1px solid #ffffff40;bor
 #speedo .unit{position:absolute;width:100%;top:88px;text-align:center;font-size:12px;opacity:.8;z-index:1}
 #hint{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:8px 16px;border-radius:10px;font-weight:600;display:none}
 #toast{position:absolute;left:50%;top:60px;transform:translateX(-50%);background:rgba(200,60,30,.9);padding:6px 14px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .3s}
-#fps{position:absolute;right:10px;top:64px;font:12px monospace;background:#0008;padding:2px 6px;border-radius:4px}
 #topbtns{position:absolute;right:12px;top:12px;display:flex;gap:6px}
 #topbtns button{width:44px;height:44px;padding:0;font-size:20px;border-radius:12px;background:rgba(10,25,45,.75)}
 #topbtns button.on{background:#e0861f}
@@ -91,6 +92,7 @@ body.pad #touch{display:none!important}
 .mapHead button{min-height:40px}
 @media (max-width:700px),(max-height:500px){
   #minimapWrap{width:120px;height:120px;left:8px;top:8px}
+  #clock{left:8px;top:136px;font-size:11px;padding:3px 9px}
   #nippleZone{top:132px;width:42%}
   #street{font-size:12px;top:56px;left:auto;right:8px;transform:none;max-width:calc(100vw - 148px);padding:4px 12px;text-align:center}
   #speedo{transform:scale(.75);transform-origin:right bottom;right:8px;bottom:auto;top:62px}
