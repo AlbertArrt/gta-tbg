@@ -156,7 +156,7 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .cdialog button{background:var(--sun);color:var(--ink);font-size:17px;padding:8px 16px;border-radius:14px}
 .cdialog button.sec{background:#e9e1cf}
 @keyframes dlgin{from{transform:translate(-50%,40px) scale(.9);opacity:0}}
-#mhud{position:absolute;left:12px;top:224px;display:flex;align-items:flex-start;z-index:12;pointer-events:none;max-width:min(360px,38vw)}
+#mhud{position:absolute;left:12px;top:262px;display:flex;align-items:flex-start;z-index:12;pointer-events:none;max-width:min(360px,38vw)}
 #mhud.hidden{display:none}
 #objTab{pointer-events:auto;flex:0 0 auto;align-self:flex-start;min-width:48px;min-height:48px;max-width:92px;width:auto;margin:0;padding:6px 8px;border-radius:14px 0 0 14px;background:var(--cream);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.05;z-index:2}
 #objTab b{font-size:13px;color:#c0392b;letter-spacing:.04em}
@@ -199,7 +199,7 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 @media (max-width:700px),(max-height:500px){
   #wanted{font-size:22px;top:88px;right:8px}
   #money{font-size:19px;top:112px;right:8px}
-  #mhud{left:6px;top:134px;max-width:min(300px,52vw)}
+  #mhud{left:6px;top:168px;max-width:min(300px,52vw)}
   #objCard{width:min(220px,42vw);max-height:min(132px,calc(100vh - 230px));padding:4px 8px}
   #objCard b{font-size:13px}#objCard span,#objCard small{font-size:12px}#objCard em{font-size:15px}
   #hpbar{bottom:auto;top:144px;right:8px;width:100px}

@@ -603,13 +603,15 @@ function loop() {
     updateTraffic(dt); updatePolice(dt); updateDamage(dt); updateShops(dt);
     updateEgg(dt); updateMissions(dt); updateNav(dt); updateGarages(dt); updateDriveFx(dt); if (typeof foamTick === 'function') foamTick(dt); if (typeof updateMelee === 'function') updateMelee(dt); if (typeof updateRange === 'function') updateRange(dt);
     const eh = G.inRange ? null : (eggHint() || missionHint() || (typeof rangeHint === 'function' ? rangeHint() : null) || garageHint() || shopHint());
-    const near = G.mode === 'foot' && cars.some((c) => Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
+    const near = G.mode === 'foot' && cars.some((c) => c.g.visible && !c.wrecked && Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
     const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
     const bh = typeof boatHint === 'function' ? boatHint() : '';
     const mh = typeof meleeHint === 'function' ? meleeHint() : '';
     hint(bh || mh || eh || (near ? (padOn() ? txt('Naciśnij △, aby wsiąść', 'Press △ to get in') : isTouch ? txt('Naciśnij Wsiądź', 'Press Get in') : txt('Naciśnij E albo F, aby wsiąść', 'Press E or F to get in')) : '') || ride);
     const lbl = G.mode === 'boat' ? txt('Wyjdź', 'Exit') : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : txt('AKCJA', 'ACTION')) : txt('Wsiądź', 'Get in')) : txt('Wysiądź', 'Get out'));
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
+    const tShow = G.mode !== 'foot' || !!eh || near;
+    if (G.tShow !== tShow) { G.tShow = tShow; $('tEnter').style.visibility = tShow ? '' : 'hidden'; }
   }
   if (typeof weatherTick === 'function') weatherTick(rawDt);
   engineTick(rawDt);
