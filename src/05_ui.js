@@ -300,7 +300,12 @@ function look(dx, dy) {
   G.yaw -= dx * s; G.pitch = clamp(G.pitch - dy * s, -1.25, 0.45);
   if (G.mode === 'car') { G.mouseLooking = true; clearTimeout(look._t); look._t = setTimeout(() => { G.mouseLooking = false; }, 900); }
 }
-function toggleNight() { G.night = !G.night; settings.time = G.night ? 'night' : 'day'; $('selTime').value = settings.time; saveSettings(); applyTime(); }
+function toggleNight() {
+  const order = ['auto', 'day', 'dusk', 'night'];
+  settings.time = order[(order.indexOf(settings.time) + 1) % order.length] || 'auto';
+  $('selTime').value = settings.time; saveSettings(); applyTime();
+  toast(settings.time === 'auto' ? txt('🕐 Pora dnia: automatycznie', '🕐 Time of day: automatic') : settings.time === 'day' ? txt('☀️ Dzień', '☀️ Day') : settings.time === 'dusk' ? txt('🌇 Zmierzch', '🌇 Dusk') : txt('🌙 Noc', '🌙 Night'));
+}
 function pauseGame() {
   G.paused = true; if (document.pointerLockElement) document.exitPointerLock();
   $('menu').classList.remove('hidden'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('btnStart').textContent = txt('WZNÓW', 'RESUME');
@@ -370,10 +375,8 @@ function initMenu() {
   if (typeof initAutoQuality === 'function') initAutoQuality();
   $('btnHelp').onclick = () => { $('helpBox').classList.toggle('hidden'); $('settingsBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
   $('btnSettings').onclick = () => { $('settingsBox').classList.toggle('hidden'); $('helpBox').classList.add('hidden'); if ($('achBox')) $('achBox').classList.add('hidden'); };
-  $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens; $('chkFps').checked = !!settings.fps;
-  $('fps').classList.toggle('hidden', !settings.fps);
-  $('selQuality').onchange = (e) => { settings.quality = e.target.value; if (typeof AUTOQ !== 'undefined') AUTOQ.level = settings.quality; saveSettings(); applyQuality(); updateVisibility(true); if (typeof autoqSync === 'function') autoqSync(); };
-  $('selTime').onchange = (e) => { G.night = e.target.value === 'night'; settings.time = e.target.value; saveSettings(); applyTime(); };
+  $('selQuality').value = settings.quality; $('selTime').value = settings.time; $('rngSens').value = settings.sens;  $('selQuality').onchange = (e) => { settings.quality = e.target.value; if (typeof AUTOQ !== 'undefined') AUTOQ.level = settings.quality; saveSettings(); applyQuality(); updateVisibility(true); if (typeof autoqSync === 'function') autoqSync(); };
+  $('selTime').onchange = (e) => { settings.time = ['auto', 'day', 'dusk', 'night'].includes(e.target.value) ? e.target.value : 'day'; e.target.value = settings.time; saveSettings(); applyTime(); };
   $('rngSens').oninput = (e) => { settings.sens = parseFloat(e.target.value); saveSettings(); };
   $('rngSteer').value = settings.steerSens; $('rngBtn').value = settings.btnScale; $('chkLeft').checked = !!settings.leftHanded; $('chkVibe').checked = !!settings.vibrate;
   $('rngSteer').oninput = (e) => { settings.steerSens = parseFloat(e.target.value); saveSettings(); };
@@ -384,7 +387,6 @@ function initMenu() {
   $('selStyle').value = settings.style; $('chkRadioAuto').checked = !!settings.radioAuto;
   $('selStyle').onchange = (e) => { settings.style = e.target.value; saveSettings(); $('styleNote').textContent = txt('Przeładowuję grę z nowym stylem…', 'Reloading the game with the new style…'); setTimeout(() => location.reload(), 300); };
   $('chkRadioAuto').onchange = (e) => { settings.radioAuto = e.target.checked; saveSettings(); };
-  $('chkFps').onchange = (e) => { settings.fps = e.target.checked; saveSettings(); $('fps').classList.toggle('hidden', !settings.fps); };
 }
 
 Object.assign(G, {
