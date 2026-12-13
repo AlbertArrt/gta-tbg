@@ -11,7 +11,7 @@ const MELEE_KINDS = {
   plank: { name: bi('deska', 'plank'), dmg: 14, reach: 1.95, cd: 0.55, color: 0xd7a15a },
 };
 const MELEE_SPOTS = [
-  ['bat', 18, 28], ['bar', -70, 400], ['plank', -330, 900],
+  ['bat', 260, 120], ['bar', -70, 400], ['plank', -330, 900],
   ['bat', -250, 680], ['bar', 1160, -10], ['plank', 270, -540],
   ['bat', -70, -60], ['bar', -690, 640], ['plank', 500, 190],
 ];

@@ -3688,13 +3688,15 @@ function loop() {
     updateTraffic(dt); updatePolice(dt); updateDamage(dt); updateShops(dt);
     updateEgg(dt); updateMissions(dt); updateNav(dt); updateGarages(dt); updateDriveFx(dt); if (typeof foamTick === 'function') foamTick(dt); if (typeof updateMelee === 'function') updateMelee(dt); if (typeof updateRange === 'function') updateRange(dt);
     const eh = G.inRange ? null : (eggHint() || missionHint() || (typeof rangeHint === 'function' ? rangeHint() : null) || garageHint() || shopHint());
-    const near = G.mode === 'foot' && cars.some((c) => Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
+    const near = G.mode === 'foot' && cars.some((c) => c.g.visible && !c.wrecked && Math.hypot(c.x - player.x, c.z - player.z) < 3.8);
     const ride = (!eh && !near && typeof rideHint === 'function') ? rideHint() : '';
     const bh = typeof boatHint === 'function' ? boatHint() : '';
     const mh = typeof meleeHint === 'function' ? meleeHint() : '';
     hint(bh || mh || eh || (near ? (padOn() ? txt('Naciśnij △, aby wsiąść', 'Press △ to get in') : isTouch ? txt('Naciśnij Wsiądź', 'Press Get in') : txt('Naciśnij E albo F, aby wsiąść', 'Press E or F to get in')) : '') || ride);
     const lbl = G.mode === 'boat' ? txt('Wyjdź', 'Exit') : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : txt('AKCJA', 'ACTION')) : txt('Wsiądź', 'Get in')) : txt('Wysiądź', 'Get out'));
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
+    const tShow = G.mode !== 'foot' || !!eh || near;
+    if (G.tShow !== tShow) { G.tShow = tShow; $('tEnter').style.visibility = tShow ? '' : 'hidden'; }
   }
   if (typeof weatherTick === 'function') weatherTick(rawDt);
   engineTick(rawDt);
@@ -5459,12 +5461,15 @@ const MDEF = [
       else if (at(m.dest, 12, 4)) return 'win';
     }, bonus: (m) => Math.round(Math.max(0, m.t)) },
   { id: 'groom', name: bi('Pan młody na czas', 'Groom on Time'), giver: [-5, 92], face: 3.14, who: bi('Barber z IdeCut', 'Barber from IdeCut'), where: bi('IdeCut Barber Shop, pl. Głowackiego 30', 'IdeCut Barber Shop, 30 Głowacki Square'), reward: 300, col: '#2fd0ff',
-    steps: [bi('Podejdź do barbera przed salonem IdeCut przy Rynku.', 'Talk to the barber outside the IdeCut salon by the Market Square.'), bi('Podjedź autem pod salon – pan młody wsiądzie sam.', 'Pull up to the salon in a car – the groom will get in himself.'), bi('Zawieź go nad Jezioro Tarnobrzeskie na sesję zdjęciową, zanim fotograf straci cierpliwość.', 'Drive him to Tarnobrzeg Lake for the photo shoot before the photographer loses patience.'), bi('Na śniegu hamuj wcześniej – garnitur ma dojechać czysty.', 'On snow, brake earlier – the suit has to arrive clean.')],
-    text: bi('Cześć! Pan młody właśnie wyszedł z fotela, fryzura jak z okładki, a fotograf czeka nad jeziorem. Podjedź autem pod salon, zgarnij go i zawieź na sesję. Tylko ostrożnie na zakrętach – lakier do włosów to nie pas bezpieczeństwa!', 'Hi! The groom just got out of the chair, hair like a magazine cover, and the photographer is waiting at the lake. Pull up to the salon, pick him up and drive him to the shoot. Easy on the corners – hairspray is not a seatbelt!'),
+    steps: [bi('Podejdź do barbera przed salonem IdeCut przy Rynku.', 'Talk to the barber outside the IdeCut salon by the Market Square.'), bi('Wsiądź do białego auta ślubnego przy salonie (albo podjedź własnym) – pan młody wsiądzie sam.', 'Get into the white wedding car by the salon (or bring your own) – the groom will get in himself.'), bi('Zawieź go nad Jezioro Tarnobrzeskie na sesję zdjęciową, zanim fotograf straci cierpliwość.', 'Drive him to Tarnobrzeg Lake for the photo shoot before the photographer loses patience.'), bi('Na śniegu hamuj wcześniej – garnitur ma dojechać czysty.', 'On snow, brake earlier – the suit has to arrive clean.')],
+    text: bi('Cześć! Pan młody właśnie wyszedł z fotela, fryzura jak z okładki, a fotograf czeka nad jeziorem. Białe auto ślubne czeka przy salonie – wsiądź, zgarnij go i zawieź na sesję. Tylko ostrożnie na zakrętach – lakier do włosów to nie pas bezpieczeństwa!', 'Hi! The groom just got out of the chair, hair like a magazine cover, and the photographer is waiting at the lake. The white wedding car is waiting by the salon – get in, pick him up and drive him to the shoot. Easy on the corners – hairspray is not a seatbelt!'),
     start(m) {
       m.dest = roadSpot(-1798, 2363, 160);
       m.limit = Math.round(Math.min(720, Math.max(300, haulBudget(m.gx, m.gz, m.dest.x, m.dest.z) * 1.15)));
       m.stage = 0; m.aboard = false; m.photoT = 0;
+      m.wedCar = misCar(0xf4f1ea, { x: m.gx - 11, z: m.gz + 4, h: 1.57 }, { model: 'sedan' });
+      const rib1 = box(0.5, 0.06, 1.6, 0xd2452f, 0, 0.95, 1.5); rib1.rotation.x = 0.5; m.wedCar.g.add(rib1);
+      const rib2 = box(0.5, 0.06, 1.6, 0xd2452f, 0, 0.95, 1.5); rib2.rotation.x = -0.5; rib2.rotation.y = 0.6; m.wedCar.g.add(rib2);
       const gp = misPlace(m.gx + 2.2, m.gz - 1.5, 0.8);
       m.groom = makeWalker({ shirt: 0x1c2433, pants: 0x1c2433, jacket: 0x232c40, hairStyle: 'short', hair: 0x241a12, accent: 0xf4f1ea });
       m.groom.position.set(gp.x, groundH(gp.x, gp.z), gp.z); m.groom.rotation.y = 3.14;
@@ -5480,9 +5485,9 @@ const MDEF = [
     update(m, dt) {
       const f = focusXZ();
       if (m.stage === 0) {
-        m.target = { x: m.groom.position.x, z: m.groom.position.z };
         const inAnyCar = G.mode === 'car' && activeCar && !activeCar.wrecked && !activeCar.scooter;
-        if (!inAnyCar) { m.obj = bi('Podjedź autem pod IdeCut – pan młody czeka', 'Bring a car to IdeCut – the groom is waiting'); animateWalker(m.groom, 0, dt, false); return; }
+        m.target = inAnyCar ? { x: m.groom.position.x, z: m.groom.position.z } : m.wedCar;
+        if (!inAnyCar) { m.obj = bi('Wsiądź do białego auta ślubnego przy IdeCut – pan młody czeka', 'Get into the white wedding car by IdeCut – the groom is waiting'); animateWalker(m.groom, 0, dt, false); return; }
         const d = Math.hypot(f.x - m.groom.position.x, f.z - m.groom.position.z);
         if (d > 32 || Math.abs(activeCar.speed) > 3) { m.obj = bi('Zatrzymaj się przy panu młodym pod salonem', 'Stop next to the groom outside the salon'); animateWalker(m.groom, 0, dt, false); return; }
         m.obj = bi('Pan młody wsiada…', 'The groom is getting in…');
@@ -5494,7 +5499,7 @@ const MDEF = [
           m.groom.rotation.y = Math.atan2(tx - m.groom.position.x, tz - m.groom.position.z);
           animateWalker(m.groom, 4.6, dt, false); return;
         }
-        m.car = activeCar; m.keepCar = true; m.aboard = true; m.stage = 1; m.t = m.limit;
+        m.car = activeCar; m.keepCar = true; if (m.wedCar && m.wedCar !== activeCar) m.wedCar.mission = false; m.aboard = true; m.stage = 1; m.t = m.limit;
         activeCar.g.add(m.groom); m.groom.position.set(0.42, 0.18, 0.1); m.groom.rotation.set(0, 0, 0);
         const u = m.groom.userData; u.legL.rotation.x = -1.35; u.legR.rotation.x = -1.35; u.armL.rotation.x = -0.4; u.armR.rotation.x = -0.4; u.body.position.y = 0;
         toast(bi('Pan młody: „Tylko nie zepsuj mi fryzury. Jezioro, proszę!”', 'Groom: “Just don’t ruin the hair. The lake, please!”'), 2600);
@@ -5876,9 +5881,9 @@ function makeGiver(x, z, col, who, id) {
 }
 function makeTarget() {
   const g = new THREE.Group(); const col = new THREE.Color('#ffd21f');
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 60, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); beam.position.y = 30; g.add(beam);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(5, 0.45, 8, 40).rotateX(Math.PI / 2), mkMat({ color: col, emissive: col, emissiveIntensity: 0.6 })); ring.position.y = 0.5; g.add(ring);
-  const arrow = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2.2, 4).rotateX(Math.PI), mkMat({ color: col, emissive: col, emissiveIntensity: 0.6 })); arrow.position.y = 6; g.add(arrow);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 34, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); beam.position.y = 17; g.add(beam);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.28, 8, 40).rotateX(Math.PI / 2), mkMat({ color: col, emissive: col, emissiveIntensity: 0.6 })); ring.position.y = 0.5; g.add(ring);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.6, 4).rotateX(Math.PI), mkMat({ color: col, emissive: col, emissiveIntensity: 0.6 })); arrow.position.y = 6; g.add(arrow);
   g.visible = false; scene.add(g); return { g, beam, ring, arrow };
 }
 function storyDoneCount() { return MIS.list.filter((q) => q.done && !q.side && q.id !== 'final').length; }
@@ -6016,6 +6021,15 @@ function missionChrome() {
   const sf = $('shopFix'); if (sf) sf.textContent = txt('2 · Napraw – 50 zł', '2 · Repair – 50 zł');
   const sx = $('shopExit'); if (sx) sx.textContent = txt('Esc · Wyjdź', 'Esc · Leave');
 }
+// Debug / testy headless: window.__mis (jak __aiB i __headlights)
+try {
+  window.__mis = {
+    missionStart, enterExit,
+    get list() { return MIS.list; }, get active() { return MIS.active; },
+    get player() { return player; }, get cars() { return cars; },
+    get save() { return SAVE; }, get activeCar() { return activeCar; }, get game() { return G; },
+  };
+} catch (e) { /* brak window */ }
 
 
 // ======================= RADIO (stacje w stylu GTA) =======================
@@ -9958,7 +9972,7 @@ const MELEE_KINDS = {
   plank: { name: bi('deska', 'plank'), dmg: 14, reach: 1.95, cd: 0.55, color: 0xd7a15a },
 };
 const MELEE_SPOTS = [
-  ['bat', 18, 28], ['bar', -70, 400], ['plank', -330, 900],
+  ['bat', 260, 120], ['bar', -70, 400], ['plank', -330, 900],
   ['bat', -250, 680], ['bar', 1160, -10], ['plank', 270, -540],
   ['bat', -70, -60], ['bar', -690, 640], ['plank', 500, 190],
 ];
