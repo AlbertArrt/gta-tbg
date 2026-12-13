@@ -74,13 +74,20 @@ const FOG_DUSK = new THREE.Color('#24344d');
 function applyFog() {
   const q = QUALITY[settings.quality];
   const fog = palColor(new THREE.Color(), TOON ? '#cfe6f7' : '#bcd3e6', '#24344d', '#0b1424', G.dayness, G.duskness);
+  // paczka D: mgła/deszcz/śnieg zagęszczają mgłę i wyszarzają horyzont
+  const wxFogK = typeof WX !== 'undefined' ? WX.fogK : 1;
+  if (typeof WX !== 'undefined' && WX.fogGray > 0) fog.lerp(new THREE.Color(G.dayness > 0.4 ? '#aebac4' : '#232c38'), WX.fogGray);
   const nearF = lerp(0.30, TOON ? 0.36 : 0.45, G.dayness);
-  scene.fog = new THREE.Fog(fog, q.dist * nearF, Math.max(q.dist, 60000));
+  scene.fog = new THREE.Fog(fog, q.dist * nearF * wxFogK, Math.max(q.dist * wxFogK, 900));
 }
 function updateClockLabel(p) {
   const c = p.clock;
   const hh = String(c.h).padStart(2, '0'), mm = String(c.m).padStart(2, '0');
-  G.timeLabel = 'Tarnobrzeg ' + hh + ':' + mm + ' · ' + p.label;
+  // etykieta pogody liczona na bieżąco, żeby przełączenie PL/EN od razu ją tłumaczyło
+  const wxLbl = (typeof WX !== 'undefined' && WX.label && typeof wxKindName === 'function')
+    ? (WX.status === 'error' && WX.source === 'none' ? WX.label
+      : (WX.temp === null ? '' : Math.round(WX.temp) + '°C · ') + wxKindName(WX.kind)) : '';
+  G.timeLabel = 'Tarnobrzeg ' + hh + ':' + mm + ' · ' + p.label + (wxLbl ? ' · ' + wxLbl : '');
   const el = $('clock'); if (el && el.textContent !== G.timeLabel) el.textContent = G.timeLabel;
 }
 function applyTime() {
@@ -156,7 +163,7 @@ async function init() {
   scene.add(player.mesh);
   spawnAtRynek();
   spawnCars(); spawnEgg(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); if (typeof initMelee === 'function') initMelee(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED MELEE-FIGHT
-  applyTime(); applyQuality();
+  applyTime(); applyQuality(); if (typeof initWeather === 'function') initWeather();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
   setLoad(1, txt('Gotowe!', 'Ready!'));
@@ -269,10 +276,21 @@ function updateFoot(dt) {
   const fx = Math.sin(G.yaw), fz = Math.cos(G.yaw); const rx = -Math.cos(G.yaw), rz = Math.sin(G.yaw);
   let mx = fx * f + rx * s, mz = fz * f + rz * s; const ml = Math.hypot(mx, mz);
   let speed = 0;
+  // paczka D: pieszo lekko ślisko — prędkość dogania kierunek wolniej na mokrym/śniegu
+  const wxGrip = typeof WX !== 'undefined' ? WX.phys.grip : 1;
+  let dvx = 0, dvz = 0;
   if (ml > 0.05) {
     const k = Math.min(1, ml); mx /= ml; mz /= ml; speed = spd * k;
     if (typeof waterAt === 'function' && waterAt(player.x, player.z) === 'shallow') speed *= 0.5;
-    const nx = player.x + mx * speed * dt, nz = player.z + mz * speed * dt;
+    dvx = mx * speed; dvz = mz * speed;
+  }
+  const footRate = wxGrip > 0.9 ? 40 : wxGrip > 0.55 ? 11 : 4.5;
+  G.footVx = lerp(G.footVx || 0, dvx, Math.min(1, dt * footRate));
+  G.footVz = lerp(G.footVz || 0, dvz, Math.min(1, dt * footRate));
+  const footSpd = Math.hypot(G.footVx, G.footVz);
+  if (footSpd > 0.08) {
+    speed = Math.max(speed, footSpd);
+    const nx = player.x + G.footVx * dt, nz = player.z + G.footVz * dt;
     const hop = typeof bvhMove === 'function' ? bvhMove(player.x, player.z, nx, nz, 0.35, 0.9) : null;
     collideCircle(hop ? hop.x : nx, hop ? hop.z : nz, 0.35, col, true, !(hop && hop.used));
     if (hop && hop.hit) { col.hit = true; col.nx = hop.nx; col.nz = hop.nz; }
@@ -285,7 +303,7 @@ function updateFoot(dt) {
     }
     for (const c of cars) for (const [cx, cz] of c.circles()) { const dx = px - cx, dz = pz - cz, d = Math.hypot(dx, dz); if (d < 1.3 && d > 1e-4) { px = cx + dx / d * 1.3; pz = cz + dz / d * 1.3; } }
     player.x = px; player.z = pz;
-    const th = Math.atan2(mx, mz); let dh = th - player.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); player.h += dh * Math.min(1, dt * 12);
+    const th = Math.atan2(G.footVx, G.footVz); let dh = th - player.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); player.h += dh * Math.min(1, dt * 12);
   }
   if ((G.keys.has('Space') || G.touch.jump || G.jumpReq) && player.onGround) { player.vy = 6.2; player.onGround = false; }
   G.touch.jump = false; G.jumpReq = false;
@@ -314,8 +332,11 @@ function updateCar(c, dt, drive) {
   }
   const fx = Math.sin(c.h), fz = Math.cos(c.h); const rx = Math.cos(c.h), rz = -Math.sin(c.h);
   let vF = c.vx * fx + c.vz * fz, vR = c.vx * rx + c.vz * rz;
-  const OR = c.offroad, st = c.st; let MAXV = st ? st.maxv : (OR ? 41 : 48); let ACC = st ? st.acc : (OR ? 14 : 13); const BRK = st ? st.brk : 28;
+  const OR = c.offroad, st = c.st; let MAXV = st ? st.maxv : (OR ? 41 : 48); let ACC = st ? st.acc : (OR ? 14 : 13); let BRK = st ? st.brk : 28;
   const GRIP = st ? st.grip : 9, STEER = st ? st.steer : 0.55;
+  // paczka D: przyczepność wg pogody (suchy 1 / mokry ~0,65 / śnieg-lód ~0,35)
+  const wxp = typeof WX !== 'undefined' ? WX.phys : { grip: 1, brake: 1, acc: 1, steer: 1, lag: 0 };
+  BRK *= wxp.brake;
   if (c.bus) { MAXV = Math.min(MAXV, 30); ACC = Math.min(ACC, 7); }
   if (c.pmul && c !== activeCar) { MAXV *= c.pmul; ACC *= c.pmul; } // police slowed down at low wanted levels
   if (c.hp < 25 && !c.wrecked && !c.police) MAXV *= 0.85; // badly damaged engine
@@ -337,20 +358,30 @@ function updateCar(c, dt, drive) {
     if (c === activeCar && Math.abs(vF) > 1.5 && performance.now() - (c.splashT || 0) > 180) { c.splashT = performance.now(); splashAt(c.x, c.y || 0, c.z, 4); }
   }
   if (c.air) { thr *= 0.15; hand = false; }
-  if (thr > 0) { if (vF < -0.5) vF += BRK * dt; else vF += ACC * thr * dt * (1 - Math.max(0, vF) / MAXV); }
-  else if (thr < 0) { if (vF > 0.5) vF -= BRK * dt; else vF = Math.max(-12, vF - 7 * dt); }
-  else { vF -= Math.sign(vF) * Math.min(Math.abs(vF), (2.2 + Math.abs(vF) * 0.04) * dt); }
-  if (hand) { vF -= Math.sign(vF) * Math.min(Math.abs(vF), (thr > 0 ? 5 : 9) * dt); }
+  brk = thr < 0 && vF > 0.5 ? 1 : 0;
+  if (thr > 0) {
+    if (vF < -0.5) vF += BRK * dt;
+    else {
+      // na śniegu koła buksują: mocny gaz z miejsca daje mniej ciągu i lekki uślizg boczny
+      const spin = wxp.acc < 0.75 && thr > 0.7 && Math.abs(vF) < 9 ? 0.55 : 1;
+      vF += ACC * wxp.acc * spin * thr * dt * (1 - Math.max(0, vF) / MAXV);
+      if (spin < 1 && Math.abs(steerIn) > 0.15) vR += steerIn * dt * 2.2 * (1 - wxp.grip);
+    }
+  }
+  else if (thr < 0) { if (vF > 0.5) vF -= BRK * dt; else vF = Math.max(-12, vF - 7 * wxp.acc * dt); }
+  else { vF -= Math.sign(vF) * Math.min(Math.abs(vF), (2.2 + Math.abs(vF) * 0.04) * (0.45 + 0.55 * wxp.brake) * dt); }
+  if (hand) { vF -= Math.sign(vF) * Math.min(Math.abs(vF), (thr > 0 ? 5 : 9) * (0.5 + 0.5 * wxp.brake) * dt); }
   const maxSteer = (c.bus ? STEER * 0.62 : STEER) / (1 + Math.abs(vF) * 0.035);
-  c.steer = lerp(c.steer, steerIn * maxSteer, Math.min(1, dt * (drive && G.touch.jon ? 7 : 6)));
-  c.gripK = hand ? 0 : Math.min(1, (c.gripK === undefined ? 1 : c.gripK) + dt * (thr > 0 ? 1.5 : 3)); // grip comes back gradually after the handbrake → longer, controllable drifts
-  const gFull = GRIP * surfGrip, gLo = Math.min(1.8, gFull);
-  const grip = c.air ? 0.2 : (hand ? 1.3 : gLo + (gFull - gLo) * c.gripK * c.gripK);
+  c.steer = lerp(c.steer, steerIn * maxSteer, Math.min(1, dt * (drive && G.touch.jon ? 7 : 6) * (0.45 + 0.55 * wxp.steer)));
+  c.gripK = hand ? 0 : Math.min(1, (c.gripK === undefined ? 1 : c.gripK) + dt * (thr > 0 ? 1.5 : 3) * (0.35 + 0.65 * wxp.grip)); // grip comes back gradually after the handbrake → longer, controllable drifts; na śniegu wraca wolniej
+  const gFull = GRIP * surfGrip * wxp.grip, gLo = Math.min(1.8, gFull);
+  const grip = c.air ? 0.2 : (hand ? 1.3 * (0.4 + 0.6 * wxp.grip) : gLo + (gFull - gLo) * c.gripK * c.gripK);
   vR -= vR * Math.min(1, grip * dt);
-  const yawRate = vF / 2.6 * Math.tan(c.steer) * (hand ? 1.35 : 1) * (c.air ? 0.15 : 1);
+  const yawRate = vF / 2.6 * Math.tan(c.steer) * (hand ? 1.35 : 1) * (c.air ? 0.15 : 1) * (0.62 + 0.38 * wxp.steer);
   c.h += yawRate * dt; c.yawRate = yawRate;
   // inertia: with the handbrake (and while grip recovers) the velocity lags behind the body → real slip angle / drift
-  const lag = c.air ? 1 : hand ? 0.85 : (1 - c.gripK) * 0.75, vh = c.h - yawRate * dt * lag;
+  // paczka D: na mokrym/śniegu prędkość „pływa” za nadwoziem także bez ręcznego
+  const lag = c.air ? 1 : clamp((hand ? 0.85 : (1 - c.gripK) * 0.75) + wxp.lag, 0, 0.92), vh = c.h - yawRate * dt * lag;
   const nfx = Math.sin(vh), nfz = Math.cos(vh), nrx = Math.cos(vh), nrz = -Math.sin(vh);
   c.vx = nfx * vF + nrx * vR; c.vz = nfz * vF + nrz * vR;
   // move with substeps and collide with buildings
@@ -580,6 +611,7 @@ function loop() {
     const lbl = G.mode === 'boat' ? txt('Wyjdź', 'Exit') : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : txt('AKCJA', 'ACTION')) : txt('Wsiądź', 'Get in')) : txt('Wysiądź', 'Get out'));
     if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
   }
+  if (typeof weatherTick === 'function') weatherTick(rawDt);
   engineTick(rawDt);
   G.updMs = (G.updMs || 0) * 0.95 + (performance.now() - tU) * 0.05;
   updateCamera(dt);

@@ -105,6 +105,9 @@
         <label><span data-i18n="timeLabel">Time of day</span>
           <select id="selTime"><option value="auto" data-i18n="timeAuto">Automatic (real time)</option><option value="day" data-i18n="timeDay">Day</option><option value="dusk" data-i18n="timeDusk">Dusk</option><option value="night" data-i18n="timeNight">Night</option></select>
         </label>
+        <label><span data-i18n="wxLabel">Weather</span>
+          <select id="selWeather"><option value="auto" data-i18n="wxAuto">Automatic (real Tarnobrzeg weather)</option><option value="off" data-i18n="wxOff">Off</option><option value="clear" data-i18n="wxClear">Clear</option><option value="rain" data-i18n="wxRain">Rain (wet, slippery)</option><option value="snow" data-i18n="wxSnow">Snow (very slippery)</option><option value="fog" data-i18n="wxFog">Fog</option></select>
+        </label>
         <label><span data-i18n="sens">Camera sensitivity (mouse / touch)</span> <input id="rngSens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
         <label><span data-i18n="steer">Steering sensitivity (joystick)</span> <input id="rngSteer" type="range" min="0.5" max="2" step="0.05" value="1"></label>
         <label><span data-i18n="btnSize">Button size</span> <input id="rngBtn" type="range" min="0.8" max="1.5" step="0.05" value="1"></label>
@@ -129,7 +132,7 @@
         <div id="achStats" class="achStats"></div>
       </div>
       <details class="credits"><summary data-i18n="creditsSum">Sources and licenses</summary><p data-i18n-html="creditsHtml"></p></details>
-      <div class="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
+      <div class="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a></div>
     </div>
   </div>
 
@@ -155,7 +158,7 @@
       <div id="radioMsg"></div>
     </div>
     <div id="radioPop"></div>
-    <div class="attr hudattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
+    <div class="attr hudattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a></div>
   </div>
 
   <div id="touch" class="hidden">
@@ -183,7 +186,7 @@
         <div id="mapCanvasWrap"><canvas id="bigmap"></canvas></div>
         <div id="travelList"></div>
       </div>
-      <div class="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
+      <div class="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a></div>
     </div>
   </div>
 
