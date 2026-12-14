@@ -5,6 +5,15 @@ const G = {
   yaw: 0, pitch: -0.22, keys: new Set(), pad: { on: false, jx: 0, jy: 0, rx: 0, ry: 0, lt: 0, rt: 0 }, touch: { jx: 0, jy: 0, gas: false, brake: false, hand: false, run: false, jump: false },
 };
 window.__tb = G;
+// Paczka G: hak automatycznego playtestu (tools/playtest.mjs) — krokowa
+// symulacja ruchu i przechodniów bez czekania na klatki renderowania.
+try {
+  window.__playtest = {
+    teleport, updateTraffic, updatePeds, updateFoot,
+    stepCar: (dt) => { if (activeCar) updateCar(activeCar, dt, true); },
+    get player() { return player; }, get activeCar() { return activeCar; },
+  };
+} catch (e) { /* brak window */ }
 let renderer, scene, camera, sky, hemi, sun, headlight, player, cars = [], activeCar = null;
 const clock = new THREE.Clock();
 const FOG_DAY = new THREE.Color(TOON ? '#cfe6f7' : '#bcd3e6'), FOG_NIGHT = new THREE.Color('#0b1424');

@@ -211,10 +211,20 @@ async function buildWorld(data, scene, renderer) {
       if (kind === 'church' || kind === 'chapel' || kind === 'castle') tile = 2;
       acc = new THREE.Color(pick(rnd, wcol.getHSL({}).l > 0.75 ? ['#7a4a32', '#3f6e9a', '#c8442f', '#5f8f4a', '#8a5a9a'] : ['#fbf6ea', '#fbf6ea', '#f3e6c8', '#3f3a36']));
     }
-    const pitched = (PITCH.has(kind) || (kind === 'yes' && area < 380 && area > 35)) && ring.length <= 24 && isConvex(ring) && !holes.length;
+    // Paczka G: centrum ma prawdziwą wysokość i typ dachu z lidaru GUGiK
+    // (src/01c_lidar.js); poza centrum i bez danych zostaje dotychczasowa reguła.
+    const lidar = (typeof LIDAR_ROOFS !== 'undefined' && kind !== 'church' && kind !== 'chapel') ? LIDAR_ROOFS[bi] : null;
+    const convexOk = ring.length <= 24 && isConvex(ring) && !holes.length;
+    let pitched = (PITCH.has(kind) || (kind === 'yes' && area < 380 && area > 35)) && convexOk;
     let roofH = 0;
     if (pitched) roofH = (kind === 'church') ? Math.min(12, 3 + Math.sqrt(area) * 0.35) : Math.min(5, 1.6 + Math.sqrt(area) * 0.13);
-    const wallH = Math.max(2.4, h - roofH * (est ? 0.6 : 0.7));
+    let wallH = Math.max(2.4, h - roofH * (est ? 0.6 : 0.7));
+    if (lidar) {
+      const lh = lidar[0] / 10;
+      pitched = lidar[1] > 0 && convexOk;
+      roofH = pitched ? Math.min(lidar[2] / 10, lh - 2.4) : 0;
+      wallH = Math.max(2.4, lh - roofH);
+    }
     if (TOON && tile >= 0 && tile < 4 && !SHEDS.has(kind) && kind !== 'church' && kind !== 'chapel' && kind !== 'castle' && wallH > 3.1 && area > 55 && area < 2800) {
       let shopStreet = kind === 'commercial' || kind === 'retail';
       if (!shopStreet) {
@@ -335,14 +345,39 @@ async function buildWorld(data, scene, renderer) {
     }
     if (kay) { /* OSM walls and roof are replaced by a KayKit shop; the ring stays in bGrid */ }
     else if (pitched) {
+      // Paczka G: dach dwuspadowy z lidaru ma kalenicę wzdłuż dłuższej osi
+      // obrysu (PCA), zamiast piramidy do środka; wielospadowy zostaje piramidą.
+      let ridge = null;
+      if (lidar && lidar[1] === 1) {
+        let sxx = 0, sxz = 0, szz = 0;
+        for (let i = 0; i < n; i++) { const dx = ring[i * 2] - cx, dz = ring[i * 2 + 1] - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
+        const th = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+        let axx = Math.cos(th), axz = Math.sin(th);
+        let tMin = 1e9, tMax = -1e9, wMin = 1e9, wMax = -1e9;
+        for (let i = 0; i < n; i++) {
+          const dx = ring[i * 2] - cx, dz = ring[i * 2 + 1] - cz;
+          const t = dx * axx + dz * axz, w = -dx * axz + dz * axx;
+          tMin = Math.min(tMin, t); tMax = Math.max(tMax, t); wMin = Math.min(wMin, w); wMax = Math.max(wMax, w);
+        }
+        const half = Math.max(0, ((tMax - tMin) - (wMax - wMin)) / 2) * 0.92;
+        ridge = { axx, axz, half };
+        if (TOON) ch.edges.push(cx - axx * half, wallH + roofH, cz - axz * half, cx + axx * half, wallH + roofH, cz + axz * half);
+      }
+      const ridgePt = (x, z) => {
+        if (!ridge) return [cx, cz];
+        const t = Math.max(-ridge.half, Math.min(ridge.half, (x - cx) * ridge.axx + (z - cz) * ridge.axz));
+        return [cx + ridge.axx * t, cz + ridge.axz * t];
+      };
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n; const x1 = ring[i * 2], z1 = ring[i * 2 + 1], x2 = ring[j * 2], z2 = ring[j * 2 + 1];
-        const ax = x2 - x1, az = z2 - z1, bx = cx - x1, by = roofH, bz = cz - z1;
+        const [rx1, rz1] = ridgePt(x1, z1), [rx2, rz2] = ridgePt(x2, z2);
+        const ax = x2 - x1, az = z2 - z1, bx = rx1 - x1, by = roofH, bz = rz1 - z1;
         let nx = -az * by, ny = az * bx - ax * bz, nz = ax * by;
         if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
         const L = Math.hypot(nx, ny, nz) || 1;
-        ch.roofs.tri(x1, wallH, z1, x2, wallH, z2, cx, wallH + roofH, cz, rcol, null, nx / L, ny / L, nz / L);
-        if (TOON) ch.edges.push(x1, wallH, z1, cx, wallH + roofH, cz);
+        ch.roofs.tri(x1, wallH, z1, x2, wallH, z2, rx2, wallH + roofH, rz2, rcol, null, nx / L, ny / L, nz / L);
+        if (rx1 !== rx2 || rz1 !== rz2) ch.roofs.tri(x1, wallH, z1, rx2, wallH + roofH, rz2, rx1, wallH + roofH, rz1, rcol, null, nx / L, ny / L, nz / L);
+        if (TOON) ch.edges.push(x1, wallH, z1, rx1, wallH + roofH, rz1);
       }
       if (TOON && area > 45 && (area < 700 || kind === 'church' || kind === 'chapel')) addChimney(ch, cx, cz, wallH + roofH, kind);
     } else {
