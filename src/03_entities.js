@@ -290,7 +290,7 @@ function collideCircle(x, z, r, out, withTrees, buildings = true) {
         if (d < R && d > 1e-4) { const nx = dx / d, nz = dz / d; px += nx * (R - d); pz += nz * (R - d); nxs += nx; nzs += nz; hit = true; moved = true; }
       });
     }
-    if (W.props) for (const p of W.props) {
+    if (W.props) for (const p of W.props) { if (p.december && !W.decemberVisible) continue;
       const dx = px - p.x, dz = pz - p.z; const d = Math.hypot(dx, dz), R = r + p.r;
       if (d < R && d > 1e-4) { const nx = dx / d, nz = dz / d; px += nx * (R - d); pz += nz * (R - d); nxs += nx; nzs += nz; hit = true; moved = true; }
     }
@@ -301,9 +301,10 @@ function collideCircle(x, z, r, out, withTrees, buildings = true) {
 }
 
 function findFree(x, z, r = 1.2) {
-  if (!insideBuilding(x, z, r) && !inWater(x, z)) return [x, z];
+  const propHit = (px, pz) => W.props && W.props.some((p) => (!p.december || W.decemberVisible) && Math.hypot(p.x - px, p.z - pz) < r + p.r);
+  if (!insideBuilding(x, z, r) && !inWater(x, z) && !propHit(x, z)) return [x, z];
   for (let rad = 2; rad < 200; rad += 2) {
-    for (let a = 0; a < 16; a++) { const ang = a / 16 * Math.PI * 2; const px = x + Math.cos(ang) * rad, pz = z + Math.sin(ang) * rad; if (!insideBuilding(px, pz, r) && !inWater(px, pz)) return [px, pz]; }
+    for (let a = 0; a < 16; a++) { const ang = a / 16 * Math.PI * 2; const px = x + Math.cos(ang) * rad, pz = z + Math.sin(ang) * rad; if (!insideBuilding(px, pz, r) && !inWater(px, pz) && !propHit(px, pz)) return [px, pz]; }
   }
   return [x, z];
 }
