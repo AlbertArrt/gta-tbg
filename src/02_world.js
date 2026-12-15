@@ -441,6 +441,7 @@ async function buildWorld(data, scene, renderer) {
   G.landmarkChurch = W.landmarkChurch || null;
   setLoad(0.92, txt('Chmury i ulica…', 'Clouds and the street…')); await nextFrame();
   buildLook(scene);
+  if (typeof buildDecemberRynek === 'function') buildDecemberRynek(scene);
   setLoad(0.95, txt('Prawie gotowe…', 'Almost ready…')); await nextFrame();
   if (typeof indexWater === 'function') indexWater();
 }
