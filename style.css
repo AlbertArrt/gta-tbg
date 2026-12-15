@@ -103,6 +103,8 @@ body.pad #touch{display:none!important}
   #hint{bottom:14px;top:auto;max-width:52vw;text-align:center;font-size:14px}
   #toast{top:96px}
 }
+#rally{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);background:rgba(10,24,20,.82);border:2px solid #44ff66;color:#d8ffe2;padding:6px 16px;border-radius:12px;font-weight:800;font-size:16px;white-space:nowrap}
+@media (max-width:950px),(max-height:500px){#rally{bottom:196px;font-size:13px;padding:4px 10px}}
 #race{position:absolute;left:50%;top:56px;transform:translateX(-50%);background:rgba(20,20,10,.78);border:2px solid #ffb020;color:#ffe9b0;padding:6px 16px;border-radius:12px;font-weight:800;font-size:16px;white-space:nowrap}
 #travelList button.egg{background:linear-gradient(90deg,#0a6f86,#14506b);border-color:#22e6ff;color:#dffaff}
 .tpflash{position:fixed;inset:0;background:radial-gradient(circle,#bff7ff 0%,#22e6ff 40%,rgba(0,40,60,0) 80%);pointer-events:none;z-index:50;animation:tpf .7s ease-out forwards}
@@ -389,3 +391,5 @@ select:disabled{opacity:.55;cursor:not-allowed}
 .langRow .langSwitch{margin:0}
 .osmBadge{margin:0 0 14px;font-size:15px;font-weight:700;line-height:1.35}
 .osmBadge a{color:#ffd23f;text-decoration:underline;text-underline-offset:2px}
+#rallyNote{position:absolute;left:50%;top:118px;transform:translateX(-50%);background:rgba(24,16,4,.85);border:2px solid #ffd23e;color:#ffe9a8;padding:6px 18px;border-radius:12px;font-weight:800;font-size:19px;white-space:nowrap}
+@media (max-width:950px),(max-height:500px){#rallyNote{top:150px;font-size:16px;padding:4px 12px}}

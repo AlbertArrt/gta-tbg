@@ -978,6 +978,15 @@ function nearRoad(x, z, extra) {
   return hit;
 }
 
+// Paczka J: drzewa nie rosną na szutrowej wstędze odcinka rajdowego (RALLY_PTS z 04r_rally.js).
+function nearRallyRoute(x, z) {
+  if (typeof RALLY_PTS === 'undefined' || x < -1250 || x > -200 || z < 2450 || z > 5150) return false;
+  for (let i = 0; i < RALLY_PTS.length - 1; i++) {
+    closestOnSeg(x, z, RALLY_PTS[i][0], RALLY_PTS[i][1], RALLY_PTS[i + 1][0], RALLY_PTS[i + 1][1], tmpC);
+    if (Math.hypot(tmpC.x - x, tmpC.z - z) < 10) return true;
+  }
+  return false;
+}
 function buildTrees(density) {
   for (const c of [...W.treeGroup.children]) { W.treeGroup.remove(c); c.dispose && c.dispose(); }
   W.visObjects = W.visObjects.filter((v) => !v.tree);
@@ -987,7 +996,7 @@ function buildTrees(density) {
   const [MINX, MINZ, MAXX, MAXZ] = W.rect;
   const MAX = Math.round(70000 * density);
   const t = W.data.trees;
-  for (let i = 0; i < t.length; i += 2) list.push([t[i], t[i + 1], 0, 0.8 + rnd() * 0.5]);
+  for (let i = 0; i < t.length; i += 2) { if (!nearRallyRoute(t[i], t[i + 1])) list.push([t[i], t[i + 1], 0, 0.8 + rnd() * 0.5]); }
   const scatter = (poly, per, conRatio) => {
     let count = Math.min(5000, Math.round(poly.area / per * density));
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const r = poly.ring;
@@ -997,7 +1006,7 @@ function buildTrees(density) {
       const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
       if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) continue;
       if (!pointInRing(x, z, r) || poly.holes.some((h) => pointInRing(x, z, h))) continue;
-      if (nearRoad(x, z, 1.5) || insideBuilding(x, z, 1.5)) continue;
+      if (nearRoad(x, z, 1.5) || insideBuilding(x, z, 1.5) || nearRallyRoute(x, z)) continue;
       list.push([x, z, rnd() < conRatio ? 1 : 0, 0.75 + rnd() * 0.6]); count--;
     }
   };
