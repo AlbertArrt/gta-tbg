@@ -57,6 +57,7 @@ function drawMinimap() {
   for (const it of items[2]) { g.strokeStyle = it.major ? '#ffd76a' : '#ffffff'; g.lineWidth = Math.max(it.w * 1.2, 3 / sc); poly(it.p); g.stroke(); }
   drawEggMinimap(g, sc);
   if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, sc);
+  if (typeof drawRallyMinimap === 'function') drawRallyMinimap(g, sc);
   g.fillStyle = '#e8503a';
   for (const p of MAP_PINS) {
     if (Math.hypot(p[1] - x, p[2] - z) > R * 0.92) continue;
@@ -139,6 +140,10 @@ function initBigMap() {
     return { x: (lx - BM.view.x) / BM.view.s / BM.s + MINX, z: (ly - BM.view.y) / BM.view.s / BM.s + MINZ };
   };
   const pick = (x, z) => {
+    // stuknięcie znacznika rajdu teleportuje na start odcinka
+    if (typeof RALLY !== 'undefined' && RALLY.start && Math.hypot(x - RALLY.start.gx, z - RALLY.start.gz) < Math.max(70, 30 / (BM.view.s * BM.s))) {
+      closeMap(); if (typeof rallyTeleport === 'function') rallyTeleport(); return;
+    }
     if (BM.gpsClick) {
       if (inWater(x, z)) { toast(txt('To jest woda – GPS nie prowadzi przez jezioro', 'That’s water – GPS will not route across the lake'), 2000); return; }
       navSet(x, z, bi('punkt na mapie', 'point on the map'), { src: 'place' }); closeMap(); toast(txt('GPS ustawiony', 'GPS set'), 1400); return;
@@ -198,7 +203,7 @@ function buildTravelList() {
   W.travel.forEach((t, i) => {
     const row = document.createElement('div'); row.className = 'trow';
     const b = document.createElement('button'); b.type = 'button'; b.textContent = (i + 1) + '. ' + visPlace(t[0]); if (t[0][0] === '★') b.className = 'egg';
-    b.onclick = () => { if (WANT.stars > 0) { toast(txt('🚨 Szybka podróż niedostępna – najpierw zgub policję!', '🚨 Fast travel is unavailable – lose the police first!'), 2000); return; } teleport(t[1], t[2]); closeMap(); toast(txt('Teleport: ', 'Teleport: ') + visPlace(t[0]), 1800); };
+    b.onclick = () => { if (WANT.stars > 0) { toast(txt('🚨 Szybka podróż niedostępna – najpierw zgub policję!', '🚨 Fast travel is unavailable – lose the police first!'), 2000); return; } if (t[3] === 'rally' && typeof rallyTeleport === 'function') { closeMap(); rallyTeleport(); return; } teleport(t[1], t[2]); closeMap(); toast(txt('Teleport: ', 'Teleport: ') + visPlace(t[0]), 1800); };
     const g = document.createElement('button'); g.type = 'button'; g.className = 'gps'; g.textContent = 'GPS';
     g.onclick = () => { navSet(t[1], t[2], t[0], { src: 'place' }); closeMap(); toast('GPS: ' + visPlace(t[0]), 1600); };
     row.appendChild(b); row.appendChild(g); list.appendChild(row);
@@ -227,6 +232,7 @@ function drawBigMap() {
   g.fillStyle = '#2b4a6b'; g.font = 'bold 22px system-ui, sans-serif';
   for (const w of W.water) if (w.name && Math.abs(ringArea(w.ring)) > 200000) { let cx = 0, cz = 0; const n = w.ring.length / 2; for (let i = 0; i < w.ring.length; i += 2) { cx += w.ring[i]; cz += w.ring[i + 1]; } g.fillText(w.name, (cx / n - MINX) * S, (cz / n - MINZ) * S); }
   g.save(); g.setTransform(S, 0, 0, S, -MINX * S, -MINZ * S); drawMissionMinimap(g, S * 1.6); if (typeof drawBoatMinimap === 'function') drawBoatMinimap(g, S); if (typeof drawNavOverlay === 'function') drawNavOverlay(g, S); g.restore();
+  if (typeof drawRallyBigMap === 'function') drawRallyBigMap(g, MINX, MINZ, S);
   const px = G.mode === 'car' ? activeCar.x : player.x, pz = G.mode === 'car' ? activeCar.z : player.z; const ph = G.mode === 'car' ? activeCar.h : player.h;
   g.save(); g.translate((px - MINX) * S, (pz - MINZ) * S); g.rotate(Math.PI - ph); g.fillStyle = '#ff3b30'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fill(); g.stroke(); g.restore();

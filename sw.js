@@ -1,7 +1,7 @@
 // TGA-TGB – service worker: gra działa offline i instaluje się na ekranie głównym.
 // Strategia: HTML i main.js network-first (nowa wersja od razu, cache tylko jako fallback
 // offline), pozostałe statyki cache-first z odświeżaniem w tle.
-const VERSION = 'tb3d-static-v11'; // paczka I: grudniowy Rynek Polyfork
+const VERSION = 'tb3d-static-v12'; // paczka J: rajd terenowy i wyzwanie dnia
 // Pliki, które muszą sprawdzić sieć – inaczej po wdrożeniu widać starą wersję gry.
 const NETWORK_FIRST = [/\/main\.js$/, /\/index\.html$/, /\/$/];
 const CORE = [
