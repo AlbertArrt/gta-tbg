@@ -124,10 +124,10 @@ function applyTime() {
   if (W.shopGlow) { W.shopGlow.visible = dark > 0.08; if (W.shopGlow.material) W.shopGlow.material.opacity = 0.4 * _smooth(0.08, 0.7, dark); }
   if (W.mats.water) palColor(W.mats.water.color, TOON ? '#47a6e0' : '#3f7398', '#2c4a6e', '#1b3550', dn, du);
   if (W.mats.ground) palColor(W.mats.ground.color, TOON ? '#a3d65c' : '#93ad6e', '#5d7048', TOON ? '#5f7f3c' : '#5d7048', dn, du);
-  if (headlight) headlight.intensity = 140 * _smooth(0.25, 0.75, dark); // 140 = paczka C
+  G.headlightI = 140 * _smooth(0.25, 0.75, dark); // 140 = paczka C; loop przygasza w widoku do przodu
   const hl = lerp(0.12, 2.3, _smooth(0.2, 0.8, dark)), tl = lerp(0.22, 1.25, _smooth(0.2, 0.8, dark));
   const beamsOn = dn < 0.65; // reflektory od zmierzchu/świtu, nie tylko w pełnej nocy
-  if (typeof headlightAssets === 'function') { const bk = _smooth(0.35, 0.85, dark), A = headlightAssets(); A.coneMat.opacity = 0.09 * bk; A.patchMat.opacity = 0.55 * bk; A.spriteMat.opacity = 0.9 * bk; }
+  if (typeof headlightAssets === 'function') { const bk = _smooth(0.35, 0.85, dark), A = headlightAssets(); A.patchMat.opacity = 0.5 * bk; A.patchFarMat.opacity = 0.26 * bk; A.patchMatFp.opacity = 0.12 * bk; A.patchFarMatFp.opacity = 0.06 * bk; A.spriteMat.opacity = 0.35 * bk; }
   for (const c of cars.concat(TR.pool, POL.cars)) { if (c.beam) c.beam.visible = beamsOn; if (!c.headMat) continue; c._hl = c._tl = undefined; c.headMat.emissiveIntensity = hl; c.tailMat.emissiveIntensity = tl; }
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.toneMappingExposure = 1;
@@ -167,7 +167,7 @@ async function init() {
   hemi = new THREE.HemisphereLight(0xdfefff, 0x6f7a5a, 1.6); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff3dd, 2.4); scene.add(sun); scene.add(sun.target);
   sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -130; sc.right = 130; sc.top = 130; sc.bottom = -130; sc.near = 10; sc.far = 600; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05;
-  headlight = new THREE.SpotLight(0xfff2d0, 0, 90, 0.55, 0.5, 1.2); scene.add(headlight); scene.add(headlight.target);
+  headlight = new THREE.SpotLight(0xfff2d0, 0, 90, 0.68, 0.9, 1.2); scene.add(headlight); scene.add(headlight.target); // wariant 3: szerszy, miękki brzeg
 
   player = { x: 0, z: 0, y: 0, vy: 0, h: 0, mesh: makeWalker({ comic: true, hairStyle: 'cap', shirt: 0xf6d34a, jacket: 0xe8503a, pants: 0x243056, bag: 0xf7f1e4 }), speed: 0, onGround: true };
   scene.add(player.mesh);
@@ -184,8 +184,11 @@ async function init() {
 
 function spawnAtRynek() {
   const r = W.travel[0];
-  const [x, z] = findFree(r[1], r[2], 0.8);
-  player.x = x; player.z = z; player.h = Math.PI * 0.5; G.yaw = player.h;
+  // Start o kawałek na południe od środka placu: w grudniu stoi tam choinka
+  // (dokładnie w punkcie Rynku), więc postać startowała w jej gałęziach.
+  // Stąd widać cały Rynek z choinką przed sobą, poza dekoracjami.
+  const [x, z] = findFree(r[1], r[2] - 18, 0.8);
+  player.x = x; player.z = z; player.h = 0; G.yaw = player.h;
 }
 // Auto parkowane przy krawężniku musi mieć wolne miejsce: drzewa i meble ulicy
 // stoją właśnie na chodniku, więc sprawdzamy ich siatki zanim wstawimy bryłę.
@@ -497,7 +500,30 @@ function updateParked(dt) {
 }
 
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmpV = new THREE.Vector3();
+// Czysty widok do przodu (poprawka paczki L): geometria własnego auta znika
+// z kadru (bez maski i pulpitu), zostaje tylko plama świateł na jezdni.
+let fpHiddenCar = null;
+function setFpHidden(c, hidden) {
+  if (!c) return;
+  if (c.body) c.body.visible = !hidden;
+  for (const w of c.wheels || []) if (w.pv) w.pv.visible = !hidden;
+  if (c.rider) c.rider.visible = !hidden && c === activeCar;
+  // Poświata kloszy zasłaniałaby kadr od środka; plamy na jezdni zostają,
+  // ale przygaszone (wariant Fp), żeby nie wypełniały dołu kadru.
+  if (c.beam) for (const ch of c.beam.children) {
+    ch.visible = !hidden || ch.renderOrder === 4;
+    if (ch.userData.fpMat) ch.material = hidden ? ch.userData.fpMat : ch.userData.mat;
+  }
+}
+function syncFpHidden() {
+  const want = (G.started && !G.camOverride && G.mode === 'car' && G.hood && activeCar) ? activeCar : null;
+  if (fpHiddenCar === want) return;
+  setFpHidden(fpHiddenCar, false);
+  fpHiddenCar = want;
+  setFpHidden(fpHiddenCar, true);
+}
 function updateCamera(dt) {
+  syncFpHidden();
   if (G.camOverride) { const o = G.camOverride; if (scene.fog.far < 2500) { scene.fog.near = 1200; scene.fog.far = 3200; } camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   if (!G.started) {
     const t = performance.now() * 0.00005; const r0 = W.travel[0];
@@ -517,9 +543,12 @@ function updateCamera(dt) {
     return;
   }
   if (G.mode === 'car' && G.hood && activeCar) {
+    // Wysokość oczu kierowcy, czysty widok do przodu: auto ukryte przez syncFpHidden.
     const c = activeCar, fx = Math.sin(c.h), fz = Math.cos(c.h);
-    camera.position.set(c.x + fx * 2.05, (c.y || 0) + 1.12, c.z + fz * 2.05);
-    camera.lookAt(c.x + fx * 32, (c.y || 0) + 0.85, c.z + fz * 32);
+    const eye = c.bus ? 2.0 : c.offroad ? 1.55 : c.scooter ? 1.35 : 1.28;
+    const fwd = c.bus ? 3.2 : 0.2;
+    camera.position.set(c.x + fx * fwd, (c.y || 0) + eye, c.z + fz * fwd);
+    camera.lookAt(c.x + fx * 32, (c.y || 0) + eye - 0.12, c.z + fz * 32);
     const fovH = 70; if (Math.abs(camera.fov - fovH) > 0.05) { camera.fov += (fovH - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
     return;
   }
@@ -642,7 +671,7 @@ function loop() {
   sun.position.set(fx + G.sunDir.x * 250, G.sunDir.y * 250, fz + G.sunDir.z * 250); sun.target.position.set(fx, 0, fz); sun.target.updateMatrixWorld();
   if (activeCar) {
     const c = activeCar; headlight.position.set(c.x + Math.sin(c.h) * 2.2, (c.y || 0) + 1.0, c.z + Math.cos(c.h) * 2.2);
-    headlight.target.position.set(c.x + Math.sin(c.h) * 25, c.y || 0, c.z + Math.cos(c.h) * 25); headlight.target.updateMatrixWorld(); headlight.visible = G.dayness < 0.75;
+    headlight.target.position.set(c.x + Math.sin(c.h) * 25, c.y || 0, c.z + Math.cos(c.h) * 25); headlight.target.updateMatrixWorld(); headlight.visible = G.dayness < 0.75; headlight.intensity = (G.headlightI || 0) * (G.hood ? 0.3 : 1);
   } else headlight.visible = false;
   visT -= dt; if (visT <= 0) { visT = 0.25; updateVisibility(); }
   if (typeof updateBlobs === 'function') updateBlobs();
