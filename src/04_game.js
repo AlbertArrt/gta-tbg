@@ -107,19 +107,19 @@ function applyTime() {
   G.sunrise = p.sunrise; G.sunset = p.sunset;
   const dn = p.dayness, du = p.duskness, dark = 1 - dn;
   palColor(sky.material.uniforms.top.value, TOON ? '#6fb7ff' : '#3f7fc4', '#16294d', '#050b18', dn, du);
-  palColor(sky.material.uniforms.bottom.value, TOON ? '#d8f0ff' : '#cfe0ee', '#c08a5e', '#14223a', dn, du);
+  palColor(sky.material.uniforms.bottom.value, TOON ? '#d8f0ff' : '#cfe0ee', '#e08a52', '#14223a', dn, du); // paczka K golden hour
   // ciepła poświata horyzontu o zmierzchu dokłada się do koloru słońca w shaderze nieba
-  palColor(sky.material.uniforms.sunCol.value, '#fff1c8', '#ffb36b', '#9fb3d9', dn, du);
+  palColor(sky.material.uniforms.sunCol.value, '#fff1c8', '#ff9e57', '#9fb3d9', dn, du);
   sky.material.uniforms.night.value = dark;
   const sunDir = new THREE.Vector3(Math.cos(Math.PI * p.sunT) * 0.8, Math.sin(Math.PI * p.sunT) * 0.75 + 0.12, 0.45).normalize();
   const moonDir = new THREE.Vector3(-0.4, 0.55, 0.5).normalize();
   const sd = moonDir.lerp(sunDir, _smooth(0, 0.5, dn)).normalize();
   sky.material.uniforms.sunDir.value.copy(sd); G.sunDir = sd;
-  hemi.intensity = lerp(0.32, TOON ? 0.55 : 1.6, dn) + du * 0.05;
+  hemi.intensity = lerp(0.32, TOON ? 0.55 : 1.6, dn) + du * 0.14; // barwione cienie, bez czystej czerni
   palColor(hemi.color, TOON ? '#d5e4f4' : '#dfefff', '#7d92b8', '#5a6f99', dn, du);
-  palColor(hemi.groundColor, TOON ? '#6d8a48' : '#6f7a5a', '#3d3a33', '#242b38', dn, du);
-  sun.intensity = lerp(0.32, TOON ? 1.65 : 2.4, dn) * (1 - du * 0.25);
-  palColor(sun.color, '#fff3dd', '#ffb36b', '#9fb6ff', dn, du);
+  palColor(hemi.groundColor, TOON ? '#6d8a48' : '#6f7a5a', '#6b5138', '#242b38', dn, du);
+  sun.intensity = lerp(0.32, TOON ? 1.65 : 2.4, dn) * (1 + du * 0.3); // niskie ciepłe słońce o zmierzchu i świcie
+  palColor(sun.color, '#fff3dd', '#ff9a4d', '#9fb6ff', dn, du);
   if (W.mats.wall) { W.mats.wall.emissiveIntensity = dark * 1.1; if (W.mats.wall.emissive) W.mats.wall.emissive.set('#ffd28a'); }
   if (W.shopGlow) { W.shopGlow.visible = dark > 0.08; if (W.shopGlow.material) W.shopGlow.material.opacity = 0.4 * _smooth(0.08, 0.7, dark); }
   if (W.mats.water) palColor(W.mats.water.color, TOON ? '#47a6e0' : '#3f7398', '#2c4a6e', '#1b3550', dn, du);
@@ -135,7 +135,7 @@ function applyTime() {
   if (typeof POST !== 'undefined') {
     if (POST.exp) POST.exp.value = G.postExp;
     if (POST.uSat) POST.uSat.value = lerp(1.18, 1.12, dn) + du * 0.08;
-    if (POST.uWarm) POST.uWarm.value = du * 0.7 + dark * 0.15;
+    if (POST.uWarm) POST.uWarm.value = du * 0.95 + dark * 0.15;
     if (POST.uVig) POST.uVig.value = lerp(0.24, 0.18, dn) + du * 0.05;
     if (POST.uSplit) POST.uSplit.value = 0.35 + du * 0.45;
   }
@@ -144,6 +144,7 @@ function applyTime() {
     btn.textContent = settings.time === 'auto' ? '🕐' : settings.time === 'day' ? '☀️' : settings.time === 'dusk' ? '🌇' : '🌙';
     btn.title = txt('Pora dnia: ', 'Time of day: ') + (settings.time === 'auto' ? txt('automatycznie (', 'automatic (') + p.label + ')' : p.label) + ' (N)';
   }
+  if (sun.shadow && sun.castShadow) { const ext = 130 + du * 110; const sc2 = sun.shadow.camera; if (Math.abs(sc2.right - ext) > 4) { sc2.left = -ext; sc2.right = ext; sc2.top = ext; sc2.bottom = -ext; sc2.updateProjectionMatrix(); } }
   updateClockLabel(p);
   applyFog();
 }
@@ -513,6 +514,13 @@ function updateCamera(dt) {
     camera.position.set(x - bx * back + rx * side, y + up, z - bz * back + rz * side);
     camera.lookAt(x + fx * ahead, y + 1.15, z + fz * ahead);
     const fov = 68; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+    return;
+  }
+  if (G.mode === 'car' && G.hood && activeCar) {
+    const c = activeCar, fx = Math.sin(c.h), fz = Math.cos(c.h);
+    camera.position.set(c.x + fx * 2.05, (c.y || 0) + 1.12, c.z + fz * 2.05);
+    camera.lookAt(c.x + fx * 32, (c.y || 0) + 0.85, c.z + fz * 32);
+    const fovH = 70; if (Math.abs(camera.fov - fovH) > 0.05) { camera.fov += (fovH - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
     return;
   }
   let tx, tz, ty, dist, height, fight = 0, fightSide = 0;

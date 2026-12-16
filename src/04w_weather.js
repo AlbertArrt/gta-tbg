@@ -306,6 +306,7 @@ function initWeather() {
   setInterval(wxFetch, 20 * 60 * 1000);
 }
 function weatherTick(dt) {
+  if (typeof winterTick === 'function') winterTick();
   if (!WX.snowPts) return;
   const k = Math.min(1, dt * 0.45); // płynne przejścia ok. 2–3 s
   for (const key of ['snow', 'wet', 'fog']) WX.cur[key] += (WX.tgt[key] - WX.cur[key]) * k;
