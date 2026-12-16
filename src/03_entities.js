@@ -96,24 +96,26 @@ function wheelGeometry(WR, WW, offroad) {
   }
   return mergeBoxes(parts);
 }
-// Widoczne oświetlenie reflektorów w nocy: fake'owa wiązka (stożek addytywny),
-// jasna plama na jezdni przed autem i poświata kloszy. Bez świateł punktowych
-// per auto (tylko auto gracza ma prawdziwy SpotLight w 04_game.js) — wspólne
-// geometrie i materiały; widoczne od zmierzchu/świtu wg fazy paczki A
-// (G.dayness < 0.65; przed paczką A fallback na G.night), krycie skaluje applyTime().
+// Widoczne oświetlenie reflektorów w nocy — wariant 3 „tylko jezdnia”
+// (wybór Adalberto 2026-12-16): bez stożka w powietrzu i bez wielkich poświat
+// kloszy, światło to dwie miękkie plamy na jezdni (bliska i dalsza, słabsza)
+// plus lekko świecące klosze. Bez świateł punktowych per auto (tylko auto
+// gracza ma prawdziwy SpotLight w 04_game.js) — wspólne geometrie i materiały;
+// widoczne od zmierzchu/świtu wg fazy paczki A (G.dayness < 0.65; przed
+// paczką A fallback na G.night), krycie skaluje applyTime(). Warianty Fp to
+// przygaszone plamy do czystego widoku do przodu (setFpHidden w 04_game.js).
 function headlightsOn() { return typeof G !== 'undefined' && (G.dayness === undefined ? !!G.night : G.dayness < 0.65); }
 let beamAssets = null;
 function headlightAssets() {
   if (beamAssets) return beamAssets;
-  const coneGeo = new THREE.CylinderGeometry(2.0, 0.16, 11, 20, 1, true);
-  coneGeo.translate(0, 5.5, 0); coneGeo.rotateX(Math.PI / 2); // mały koniec przy aucie, duży z przodu (+Z)
   const patchGeo = new THREE.CircleGeometry(1, 24); patchGeo.rotateX(-Math.PI / 2);
   const glowTex = makeGlowTexture();
+  const patch = (opacity) => new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffd9a0, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   beamAssets = {
-    coneGeo, patchGeo,
-    coneMat: new THREE.MeshBasicMaterial({ color: 0xffe9b8, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
-    patchMat: new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffd9a0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
-    spriteMat: new THREE.SpriteMaterial({ map: glowTex, color: 0xfff3cf, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+    patchGeo,
+    patchMat: patch(0.5), patchFarMat: patch(0.26),
+    patchMatFp: patch(0.12), patchFarMatFp: patch(0.06),
+    spriteMat: new THREE.SpriteMaterial({ map: glowTex, color: 0xfff3cf, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
   };
   return beamAssets;
 }
@@ -122,15 +124,17 @@ function addHeadlightBeam(c) {
   const A = headlightAssets();
   const front = Math.max(...c.offs) + 0.85; // przód auta w lokalnych współrzędnych (przed skalą)
   const g = new THREE.Group();
-  const patch = new THREE.Mesh(A.patchGeo, A.patchMat);
-  patch.scale.set(2.7, 1, 6.4); patch.position.set(0, 0.07, front + 4.6); patch.renderOrder = 4;
-  const cone = new THREE.Mesh(A.coneGeo, A.coneMat);
-  cone.position.set(0, 0.72, front); cone.rotation.x = 0.05; cone.renderOrder = 5; // lekko w dół, na jezdnię
-  g.add(patch); g.add(cone);
+  const near = new THREE.Mesh(A.patchGeo, A.patchMat);
+  near.scale.set(2.9, 1, 5.2); near.position.set(0, 0.07, front + 3.6); near.renderOrder = 4;
+  near.userData.mat = A.patchMat; near.userData.fpMat = A.patchMatFp;
+  const far = new THREE.Mesh(A.patchGeo, A.patchFarMat);
+  far.scale.set(3.6, 1, 8.5); far.position.set(0, 0.06, front + 9.5); far.renderOrder = 4;
+  far.userData.mat = A.patchFarMat; far.userData.fpMat = A.patchFarMatFp;
+  g.add(near); g.add(far);
   const lx = c.scooter ? 0 : (c.bus ? 0.7 : 0.6);
   for (const sx of (lx ? [-lx, lx] : [0])) {
     const s = new THREE.Sprite(A.spriteMat);
-    s.scale.setScalar(1.35); s.position.set(sx, 0.72, front + 0.06); s.renderOrder = 6;
+    s.scale.setScalar(0.6); s.position.set(sx, 0.72, front + 0.06); s.renderOrder = 6;
     g.add(s);
   }
   g.visible = headlightsOn();

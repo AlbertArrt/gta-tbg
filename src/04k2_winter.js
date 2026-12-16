@@ -2,8 +2,8 @@
 // Zaspy śnieżne: wały śniegu przy krawężnikach głównych ulic, wokół Rynku i przy
 // trasie rajdu. Widoczne tylko przy leżącym śniegu (prawdziwa pogoda albo ręczny
 // śnieg, WX.cur.snow z paczki D). Jeden InstancedMesh, bez kolizji — nie blokują
-// chodników, misji ani jazdy. Kamera maski: klawisz C / przycisk 🎥 w aucie
-// przełącza pogon -> zbliżenie -> maska -> pogon.
+// chodników, misji ani jazdy. Kamera do przodu: klawisz C / przycisk 🎥 w aucie
+// przełącza pogon -> zbliżenie -> czysty widok do przodu -> pogon.
 const WINTER = { group: null, mesh: null, count: 0, built: false };
 function winterHash(x, z) { let h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); }
 function buildSnowbanks() {
@@ -14,7 +14,12 @@ function buildSnowbanks() {
     if (spots.length >= 6000) return;
     if (typeof insideBuildingH === 'function' && insideBuildingH(x, z, 0.6)) return;
     const r = winterHash(x, z);
-    spots.push([x, z, ang, (big ? 3.6 : 2.6) + r * 2.0, (big ? 0.42 : 0.3) + r * 0.2, (big ? 0.85 : 0.65) + r * 0.3]);
+    // Paczka L (FastNoise Lite): zaspy układają się w skupiska o zmiennej
+    // wysokości zamiast równych wałów co kawałek.
+    const cl = typeof NOISE !== 'undefined' ? NOISE.cluster(x * 2.2, z * 2.2) : 0;
+    const dt = typeof NOISE !== 'undefined' ? NOISE.detail(x, z) : 0;
+    const grow = 0.75 + Math.max(0, cl) * 0.7 + dt * 0.12;
+    spots.push([x, z, ang, ((big ? 3.6 : 2.6) + r * 2.0) * grow, ((big ? 0.42 : 0.3) + r * 0.2) * grow, ((big ? 0.85 : 0.65) + r * 0.3) * (0.85 + Math.max(0, cl) * 0.4)]);
   };
   // Główne ulice i ulice przy Rynku: wały po obu stronach jezdni przy krawężniku.
   for (const road of W.roads) {
@@ -35,6 +40,7 @@ function buildSnowbanks() {
         const t = (k + 0.5) / n, cx = x1 + dx * t, cz = z1 + dz * t;
         for (const sg of [1, -1]) {
           if (winterHash(cx * sg, cz) < 0.22) continue; // przerwy na wjazdy i przejścia
+          if (typeof NOISE !== 'undefined' && NOISE.cluster(cx * 2.2, cz * 2.2) < -0.55) continue; // dłuższe przerwy między skupiskami (paczka L)
           push(cx + px * off * sg, cz + pz * off * sg, Math.atan2(ux, uz), main);
         }
       }
@@ -88,11 +94,11 @@ function winterTick() {
   WINTER.group.visible = s > 0.03;
   if (WINTER.group.visible) WINTER.group.scale.y = 0.35 + 0.65 * Math.min(1, s);
 }
-// Kamera maski (paczka K): C / 🎥 w aucie: pogon -> zbliżenie -> maska -> pogon.
+// Kamera do przodu (paczka K, poprawka L): C / 🎥 w aucie: pogon -> zbliżenie -> do przodu -> pogon.
 function camCycle() {
   if (G.mode === 'car') {
     if (G.hood) { G.hood = false; G.camZoom = 0; toast(txt('🎥 Kamera pogoni', '🎥 Chase camera'), 1100); }
-    else if (G.camZoom) { G.hood = true; G.camZoom = 0; toast(txt('🎥 Kamera maski', '🎥 Hood camera'), 1100); }
+    else if (G.camZoom) { G.hood = true; G.camZoom = 0; toast(txt('🎥 Kamera do przodu', '🎥 Forward camera'), 1100); }
     else { G.camZoom = 1; toast(txt('🎥 Kamera zbliżenia', '🎥 Close camera'), 1100); }
   } else {
     G.hood = false;

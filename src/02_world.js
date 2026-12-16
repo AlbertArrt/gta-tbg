@@ -978,12 +978,32 @@ function nearRoad(x, z, extra) {
   return hit;
 }
 
-// Paczka J: drzewa nie rosną na szutrowej wstędze odcinka rajdowego (RALLY_PTS z 04r_rally.js).
-function nearRallyRoute(x, z) {
+// Paczka J/L: roślinność nie rośnie na szutrowej wstędze odcinka rajdowego.
+// Wstęga idzie spline'em Catmull-Rom przez RALLY_PTS (04r_rally.js), który odchodzi
+// od prostych odcinków między punktami nawet o 37 m, więc wykluczenie liczymy od
+// prawdziwej krzywej (próbki co ~10 m), z zapasem: wstęga 3,8 m + korona/taśmy.
+let rallyCurvePts = null;
+function nearRallyRoute(x, z, margin = 9) {
   if (typeof RALLY_PTS === 'undefined' || x < -1250 || x > -200 || z < 2450 || z > 5150) return false;
-  for (let i = 0; i < RALLY_PTS.length - 1; i++) {
-    closestOnSeg(x, z, RALLY_PTS[i][0], RALLY_PTS[i][1], RALLY_PTS[i + 1][0], RALLY_PTS[i + 1][1], tmpC);
-    if (Math.hypot(tmpC.x - x, tmpC.z - z) < 10) return true;
+  if (!rallyCurvePts) {
+    rallyCurvePts = [];
+    const pts = RALLY_PTS, ext = [pts[0]].concat(pts, [pts[pts.length - 1]]);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = ext[i], p1 = ext[i + 1], p2 = ext[i + 2], p3 = ext[i + 3];
+      const n = Math.max(4, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 10));
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t;
+        rallyCurvePts.push([
+          0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+          0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+        ]);
+      }
+    }
+    rallyCurvePts.push(pts[pts.length - 1]);
+  }
+  for (let i = 0; i < rallyCurvePts.length - 1; i++) {
+    closestOnSeg(x, z, rallyCurvePts[i][0], rallyCurvePts[i][1], rallyCurvePts[i + 1][0], rallyCurvePts[i + 1][1], tmpC);
+    if (Math.hypot(tmpC.x - x, tmpC.z - z) < margin) return true;
   }
   return false;
 }
@@ -996,18 +1016,31 @@ function buildTrees(density) {
   const [MINX, MINZ, MAXX, MAXZ] = W.rect;
   const MAX = Math.round(70000 * density);
   const t = W.data.trees;
-  for (let i = 0; i < t.length; i += 2) { if (!nearRallyRoute(t[i], t[i + 1])) list.push([t[i], t[i + 1], 0, 0.8 + rnd() * 0.5]); }
+  for (let i = 0; i < t.length; i += 2) { if (!nearRallyRoute(t[i], t[i + 1]) && !nearRoad(t[i], t[i + 1], 0.5)) list.push([t[i], t[i + 1], 0, 0.8 + rnd() * 0.5]); }
+  // Paczka L (FastNoise Lite): drzewa rosną w skupiskach z polanami zamiast
+  // równomiernego rozrzutu; w gęstych miejscach dokłada niskie krzewy.
+  const bushes = [];
   const scatter = (poly, per, conRatio) => {
     let count = Math.min(5000, Math.round(poly.area / per * density));
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const r = poly.ring;
     for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
-    let tries = count * 3;
+    let tries = count * 8;
     while (count > 0 && tries-- > 0) {
       const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
       if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) continue;
       if (!pointInRing(x, z, r) || poly.holes.some((h) => pointInRing(x, z, h))) continue;
       if (nearRoad(x, z, 1.5) || insideBuilding(x, z, 1.5) || nearRallyRoute(x, z)) continue;
-      list.push([x, z, rnd() < conRatio ? 1 : 0, 0.75 + rnd() * 0.6]); count--;
+      const cl = NOISE.cluster(x, z); // -1..1, skala skupisk ok. 250 m
+      if (cl < -0.45 && rnd() < 0.85) continue; // polana
+      const scale = 0.75 + rnd() * 0.6 + Math.max(0, cl) * 0.25;
+      list.push([x, z, rnd() < conRatio ? 1 : 0, scale]); count--;
+      // Krzewy gęściej w skupiskach: w gęstym lesie do dwóch przy drzewie.
+      const nb = cl > 0.45 ? 2 : (cl > 0.15 ? 1 : 0);
+      for (let bi = 0; bi < nb && bushes.length < 9000; bi++) {
+        if (rnd() < (bi ? 0.45 : 0.25)) continue;
+        const bx = x + (rnd() - 0.5) * 9, bz = z + (rnd() - 0.5) * 9;
+        if (!nearRoad(bx, bz, 1.2) && !insideBuilding(bx, bz, 1.2) && !nearRallyRoute(bx, bz, 7) && !inWater(bx, bz)) bushes.push([bx, bz, 0.85 + rnd() * 0.55]);
+      }
     }
   };
   for (const f of W.forests) scatter(f, f.kind === 'forest' ? 110 : 300, f.kind === 'forest' ? 0.7 : 0.1);
@@ -1022,6 +1055,91 @@ function buildTrees(density) {
   }
   W.treeGrid.finish();
   W.treeColliders = W.treeGrid.meta.length;
+  // Krzewy z paczki L: jeden InstancedMesh + kontur hull w stylu toon, bez kolizji.
+  // Większe (ok. 1–1,5 m) i ciemniejsze od trawy, żeby było je widać.
+  if (W.bushMesh) { W.treeGroup.remove(W.bushMesh); W.bushMesh.dispose(); W.bushMesh = null; }
+  if (W.bushHull) { W.treeGroup.remove(W.bushHull); W.bushHull.dispose(); W.bushHull = null; }
+  W.bushCount = bushes.length;
+  try {
+    window.__bushCount = W.bushCount; window.__treeCount = list.length;
+    // Diagnostyka paczki L: najbliższa roślinność względem krzywej rajdu i Rynku.
+    const distRally = (x, z) => { let d = 1e9; if (rallyCurvePts) for (let i = 0; i < rallyCurvePts.length - 1; i++) { closestOnSeg(x, z, rallyCurvePts[i][0], rallyCurvePts[i][1], rallyCurvePts[i + 1][0], rallyCurvePts[i + 1][1], tmpC); d = Math.min(d, Math.hypot(tmpC.x - x, tmpC.z - z)); } return d; };
+    let treeMin = 1e9, bushMin = 1e9, treeOnRoad = 0, bushOnRoad = 0, treeRynek = 0, bushRynek = 0;
+    for (const tr of list) {
+      if (tr[0] > -1250 && tr[0] < -200 && tr[1] > 2450 && tr[1] < 5150) treeMin = Math.min(treeMin, distRally(tr[0], tr[1]));
+      if (nearRoad(tr[0], tr[1], 0)) treeOnRoad++;
+      if (Math.hypot(tr[0] + 7, tr[1] - 10) < 45) treeRynek++;
+    }
+    for (const b of bushes) {
+      if (b[0] > -1250 && b[0] < -200 && b[1] > 2450 && b[1] < 5150) bushMin = Math.min(bushMin, distRally(b[0], b[1]));
+      if (nearRoad(b[0], b[1], 0)) bushOnRoad++;
+      if (Math.hypot(b[0] + 7, b[1] - 10) < 45) bushRynek++;
+    }
+    window.__vegCheck = { treeMinRally: Math.round(treeMin * 10) / 10, bushMinRally: Math.round(bushMin * 10) / 10, treeOnRoad, bushOnRoad, treeRynek45: treeRynek, bushRynek45: bushRynek };
+  } catch (e) {}
+  if (bushes.length) {
+    // Trzy zlepione kule jak korona drzewa toon; wysokość bazowa ok. 1,15 m.
+    const bGeo = mergeTree([
+      [smoothIco(0.72, 1), 0, 0.58, 0, 1, 0.82, 1, null],
+      [smoothIco(0.5, 1), 0.52, 0.45, 0.18, 1, 0.85, 1, null],
+      [smoothIco(0.46, 1), -0.5, 0.42, -0.22, 1, 0.85, 1, null],
+    ]);
+    const bMat = TOON ? mkMat({ vertexColors: true }) : new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, vertexColors: true });
+    const m4b = new THREE.Matrix4(), qb = new THREE.Quaternion(), sb = new THREE.Vector3(), pb = new THREE.Vector3(), upb = new THREE.Vector3(0, 1, 0);
+    const cBush = [new THREE.Color('#2e6b2a'), new THREE.Color('#357231'), new THREE.Color('#265e26'), new THREE.Color('#3d7d33')];
+    // Komórki jak drzewa: rysowane tylko w pobliżu gracza, nie cała mapa naraz.
+    const bCells = new Map();
+    for (const b of bushes) {
+      const k = Math.floor(b[0] / 500) + ',' + Math.floor(b[1] / 500);
+      let a = bCells.get(k); if (!a) { a = []; bCells.set(k, a); } a.push(b);
+    }
+    W.bushMeshes = [];
+    for (const [, arr] of bCells) {
+      const bm = new THREE.InstancedMesh(bGeo, bMat, arr.length);
+      arr.forEach((b, i) => {
+        pb.set(b[0], terrainH(b[0], b[1]) - 0.03, b[1]); qb.setFromAxisAngle(upb, rnd() * 6.28);
+        sb.set(b[2] * (0.95 + rnd() * 0.35), b[2], b[2] * (0.95 + rnd() * 0.35));
+        m4b.compose(pb, qb, sb); bm.setMatrixAt(i, m4b); bm.setColorAt(i, pick(rnd, cBush));
+      });
+      // Bez frustum culling: sfera całej komórki potrafi wypaść z kadru przy bliskiej
+      // kamerze i krzewy znikały; widoczność pilnuje dystans w visObjects.
+      bm.frustumCulled = false;
+      bm.castShadow = true; bm.receiveShadow = true; bm.computeBoundingSphere();
+      W.treeGroup.add(bm); W.bushMeshes.push(bm);
+      const bbs = bm.boundingSphere;
+      W.visObjects.push({ obj: bm, x: bbs.center.x, z: bbs.center.z, r: bbs.radius, bias: -250, tree: true });
+      if (TOON) {
+        const hull = new THREE.InstancedMesh(bGeo, hullMats().norm, arr.length);
+        hull.instanceMatrix = bm.instanceMatrix; hull.frustumCulled = false; hull.computeBoundingSphere();
+        W.treeGroup.add(hull); W.bushMeshes.push(hull);
+        W.visObjects.push({ obj: hull, x: bbs.center.x, z: bbs.center.z, r: bbs.radius, bias: -250, tree: true });
+      }
+    }
+    W.bushMesh = W.bushMeshes[0] || null; W.bushHull = null;
+    // Pozycja najgęstszego skupiska krzewów do weryfikacji zrzutem z bliska.
+    try {
+      const cell = new Map(); let best = null, bestN = 0;
+      for (const b of bushes) { const k = Math.floor(b[0] / 30) + ',' + Math.floor(b[1] / 30); const n = (cell.get(k) || 0) + 1; cell.set(k, n); if (n > bestN) { bestN = n; best = b; } }
+      window.__bushSpot = best ? [Math.round(best[0]), Math.round(best[1]), bestN] : null;
+      window.__bushCells = W.bushMeshes.length;
+      const bm0 = W.bushMeshes.find((m) => Math.abs(m.boundingSphere.center.x - best[0]) < 300 && Math.abs(m.boundingSphere.center.z - best[1]) < 300);
+      window.__bushCellNear = bm0 ? [Math.round(bm0.boundingSphere.center.x), Math.round(bm0.boundingSphere.center.z), Math.round(bm0.boundingSphere.radius), bm0.count] : null;
+      window.__bushVisible = () => W.bushMeshes.filter((m) => m.visible).length + '/' + W.bushMeshes.length;
+      window.__bushNearSpot = bushes.filter((b) => Math.hypot(b[0] - best[0], b[1] - best[1]) < 25).map((b) => [Math.round(b[0]), Math.round(b[1]), Math.round(terrainH(b[0], b[1]) * 10) / 10]);
+      window.__bushDebug = () => {
+        const out = [];
+        for (const m of W.bushMeshes) {
+          if (!m.visible) continue;
+          const a = m.instanceMatrix.array;
+          for (let i = 0; i < m.count; i++) {
+            const x = a[i * 16 + 12], y = a[i * 16 + 13], z = a[i * 16 + 14];
+            if (Math.hypot(x - best[0], z - best[1]) < 25) out.push([Math.round(x), Math.round(y * 10) / 10, Math.round(z), Math.round(a[i * 16] * 100) / 100]);
+          }
+        }
+        return out;
+      };
+    } catch (e) {}
+  }
   if (TOON) { W.treeDensityNow = density; W.treeCount = buildTreesToon(list, rnd, cells); return; }
   if (!W.treeGeo) {
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 2.4, 5); trunkGeo.translate(0, 1.2, 0);
