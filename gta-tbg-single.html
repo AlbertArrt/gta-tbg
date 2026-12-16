@@ -10034,14 +10034,108 @@ function drawEggMinimap(g, sc) {
 
 
 // ======================= ROAD GRAPH + TRAFFIC + PEDESTRIANS =======================
-const TR = { nodes: [], edges: [], adj: [], egrid: new Map(), agents: [], pool: [], peds: [], spawnT: 0, pedT: 0, stats: { spawned: 0, despawned: 0, moved: 0 } };
-const TR_TYPES = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street']);
-const TR_VMAX = { motorway: 22, trunk: 17, primary: 15, secondary: 14, tertiary: 12, residential: 9.5, unclassified: 10, living_street: 6 };
+const TR = { nodes: [], edges: [], adj: [], egrid: new Map(), agents: [], pool: [], peds: [], spawnT: 0, pedT: 0, desired: 0, desiredT: 0, zone: 'center', hour: 12, hourFactor: 1, stats: { spawned: 0, despawned: 0, moved: 0, blockedSpawns: 0 } };
+const TR_TYPES = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'service']);
+// PACZKA N: dane OSM w grze nie mają maxspeed, więc limit wynika z klasy drogi,
+// szerokości, strefy miasta i krzywizny odcinka. Wartości [teren zabudowany, poza nim] km/h.
+const TR_LIMIT_KMH = { motorway: [80, 110], trunk: [60, 90], primary: [50, 80], secondary: [50, 70], tertiary: [40, 60], residential: [30, 40], unclassified: [40, 60], living_street: [20, 20], service: [20, 30] };
+const TR_VMAX = Object.fromEntries(Object.entries(TR_LIMIT_KMH).map(([k, v]) => [k, v[0] / 3.6]));
+// Natężenie bazowe w szczycie: pojazdy na kilometr drogi (oba kierunki razem).
+const TR_FLOW = { motorway: 26, trunk: 22, primary: 18, secondary: 14, tertiary: 10, residential: 4.5, unclassified: 5.5, living_street: 1.8, service: 2.2 };
 const PED_TYPES = new Set(['residential', 'tertiary', 'secondary', 'primary', 'living_street', 'unclassified']);
 function inOffZone(x, z) { return x > -1750 && x < -150 && z > 2350 && z < 5050; }
+function trafficZone(x, z) {
+  if ((x < -850 && z > 1450 && z < 5350) || (x > -1250 && x < -150 && z > 2350 && z < 5150)) return 'lake'; // Jezioro, Wisłostrada, Żeglarska, Plażowa i dojazdy wschodniego brzegu
+  const dc = Math.hypot(x + 7, z - 10);
+  if (dc < 950) return 'center';
+  if (dc < 2750) return 'suburb';
+  return 'rural';
+}
+function trafficClock() {
+  let h = 12, weekend = false;
+  try {
+    const c = (typeof warsawClock === 'function') ? warsawClock() : null;
+    if (c) { h = c.h + c.m / 60; const dow = new Date(Date.UTC(c.y, c.mo - 1, c.d)).getUTCDay(); weekend = dow === 0 || dow === 6; }
+  } catch (e) { /* zegar opcjonalny */ }
+  if (typeof settings !== 'undefined') {
+    if (settings.time === 'day') h = 12;
+    else if (settings.time === 'dusk') h = 18;
+    else if (settings.time === 'night') h = 23.5;
+  }
+  return { h, weekend };
+}
+function trafficHourFactor(zone, h, weekend) {
+  const pts = zone === 'lake'
+    ? (weekend ? [[0, .12], [6, .18], [9, .72], [11, 1.25], [17, 1.35], [20, .8], [22, .35], [24, .12]]
+               : [[0, .1], [6, .2], [8, .48], [11, .78], [15, .9], [18, 1], [20, .62], [22, .28], [24, .1]])
+    : zone === 'center'
+    ? (weekend ? [[0, .16], [6, .22], [9, .68], [12, 1.02], [17, 1.05], [20, .78], [22, .42], [24, .16]]
+               : [[0, .14], [5, .2], [7, .82], [9, 1.22], [11, .88], [14, .95], [16, 1.28], [18, 1.08], [20, .68], [22, .36], [24, .14]])
+    : (weekend ? [[0, .14], [6, .2], [9, .62], [12, .9], [17, .95], [20, .62], [22, .3], [24, .14]]
+               : [[0, .12], [5, .22], [7, 1.05], [9, 1.18], [11, .78], [15, .88], [17, 1.22], [19, .82], [21, .45], [24, .12]]);
+  for (let i = 1; i < pts.length; i++) if (h <= pts[i][0]) {
+    const [h0, v0] = pts[i - 1], [h1, v1] = pts[i];
+    return v0 + (v1 - v0) * clamp((h - h0) / Math.max(.01, h1 - h0), 0, 1);
+  }
+  return pts[pts.length - 1][1];
+}
+function trafficWeatherFactor() {
+  if (typeof WX === 'undefined' || !WX) return 1;
+  if (WX.kind === 'snow' || WX.kind === 'storm') return .62;
+  if (WX.kind === 'fog') return .72;
+  if (WX.kind === 'rain') return .84;
+  return 1;
+}
+function trafficMissionFactor() {
+  if (typeof RALLY !== 'undefined' && RALLY.running) return .35;
+  if (typeof MIS !== 'undefined' && MIS.active) return .58; // ruch jest, ale misja nie stoi w korku
+  return 1;
+}
+function trafficEdgeProfile(r, pts, len) {
+  let mx = 0, mz = 0; const n = pts.length / 2;
+  for (let i = 0; i < n; i++) { mx += pts[i * 2]; mz += pts[i * 2 + 1]; }
+  mx /= n; mz /= n;
+  const zone = trafficZone(mx, mz);
+  const dc = Math.hypot(mx + 7, mz - 10);
+  const urban = zone === 'center' || zone === 'suburb' || (zone === 'lake' && r.type !== 'secondary');
+  let limit = (TR_LIMIT_KMH[r.type] || [40, 60])[urban ? 0 : 1];
+  if (r.name === 'Wisłostrada') limit = 70;
+  else if (r.name === 'Plażowa' || r.name === 'Żeglarska') limit = 30;
+  else if (r.name === 'Wakacyjna' || r.name === 'Kajakowa') limit = 20;
+  if ((r.type === 'secondary' || r.type === 'tertiary') && r.width >= 8.5 && zone !== 'center') limit += 10;
+  if (r.width < 5.2 && limit > 20) limit -= 10;
+  // Nazwane ograniczenia stosujemy na końcu, żeby bonus za szerokość ich nie nadpisał.
+  if (r.name === 'Wisłostrada') limit = Math.min(limit, 70);
+  else if (r.name === 'Plażowa' || r.name === 'Żeglarska') limit = Math.min(limit, 30);
+  else if (r.name === 'Wakacyjna' || r.name === 'Kajakowa') limit = Math.min(limit, 20);
+  let turn = 0, prev = null;
+  for (let i = 1; i < n; i++) {
+    const h = Math.atan2(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+    if (prev !== null) turn += Math.abs(Math.atan2(Math.sin(h - prev), Math.cos(h - prev)));
+    prev = h;
+  }
+  const curve = clamp(1 - (turn / Math.max(30, len)) * 1.15, .68, 1);
+  let flow = TR_FLOW[r.type] || 4;
+  if (zone === 'center') flow *= 1.25;
+  else if (zone === 'lake') flow *= r.type === 'secondary' ? 1.05 : .72;
+  else if (zone === 'rural') flow *= .62;
+  if (r.name === 'Wisłostrada') flow = 15;
+  if (r.name === 'Plażowa' || r.name === 'Żeglarska') flow = Math.max(flow, 5.5);
+  return { zone, limitKmh: Math.max(15, limit), vmax: Math.max(15, limit) / 3.6 * curve, flow, curve, mx, mz, dc };
+}
 function buildRoadGraph() {
   const key = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
-  const cnt = new Map(); const roads = W.roads.filter((r) => TR_TYPES.has(r.type) && !inOffZone(r.pts[0], r.pts[1]));
+  const cnt = new Map();
+  // PACZKA N: strefa off-road nie wyłącza już asfaltowych dróg nad Jeziorem.
+  // Drogi serwisowe wchodzą do grafu tylko jako długie/nazwane dojazdy nad jezioro,
+  // żeby ruch nie jeździł po parkingach i podwórkach w centrum.
+  const roads = W.roads.filter((r) => {
+    if (!TR_TYPES.has(r.type)) return false;
+    if (r.type !== 'service') return true;
+    let mx = 0, mz = 0, len = 0; const n = r.pts.length / 2;
+    for (let i = 0; i < n; i++) { mx += r.pts[i * 2]; mz += r.pts[i * 2 + 1]; if (i) len += Math.hypot(r.pts[i * 2] - r.pts[i * 2 - 2], r.pts[i * 2 + 1] - r.pts[i * 2 - 1]); }
+    return trafficZone(mx / n, mz / n) === 'lake' && (len > 90 || !!r.name);
+  });
   for (const r of roads) for (let i = 0; i < r.pts.length; i += 2) { const k = key(r.pts[i], r.pts[i + 1]); cnt.set(k, (cnt.get(k) || 0) + 1); }
   const nid = new Map();
   const node = (x, z) => { const k = key(x, z); let id = nid.get(k); if (id === undefined) { id = TR.nodes.length; nid.set(k, id); TR.nodes.push({ x, z, deg: 0, maxW: 0, rank: 0 }); TR.adj.push([]); } return id; };
@@ -10054,7 +10148,7 @@ function buildRoadGraph() {
         const len = cum[cum.length - 1];
         if (len > 0.5) {
           const a = node(pts[0], pts[1]), b = node(pts[pts.length - 2], pts[pts.length - 1]);
-          const e = { id: TR.edges.length, a, b, pts, cum, len, ow: r.oneway, w: r.width, type: r.type, vmax: TR_VMAX[r.type] || 10, name: r.name, bridge: r.bridge, ped: PED_TYPES.has(r.type) };
+          const prof = trafficEdgeProfile(r, pts, len); const e = { id: TR.edges.length, a, b, pts, cum, len, ow: r.oneway, w: r.width, type: r.type, vmax: prof.vmax, limitKmh: prof.limitKmh, flow: prof.flow, zone: prof.zone, curve: prof.curve, mx: prof.mx, mz: prof.mz, name: r.name, bridge: r.bridge, ped: PED_TYPES.has(r.type) };
           TR.edges.push(e); TR.adj[a].push({ e: e.id, dir: 1 }); if (!r.oneway) TR.adj[b].push({ e: e.id, dir: -1 }); else TR.adj[b].push({ e: e.id, dir: -1, back: true });
           for (const q of [a, b]) { const nd = TR.nodes[q]; nd.deg++; nd.maxW = Math.max(nd.maxW, r.width); }
           const mx = pts[Math.floor(pts.length / 4) * 2], mz = pts[Math.floor(pts.length / 4) * 2 + 1];
@@ -10094,7 +10188,7 @@ function carriageNear(x, z) {
 function buildWalkGraph() {
   TR.walk = []; TR.wnodes = []; TR.wadj = []; TR.wgrid = new Map();
   const key = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
-  const ways = W.roads.filter((r) => (r.type === 'footway' || r.type === 'pedestrian') && r.pts.length >= 4 && !inOffZone(r.pts[0], r.pts[1]));
+  const ways = W.roads.filter((r) => (r.type === 'footway' || r.type === 'pedestrian') && r.pts.length >= 4);
   const cnt = new Map();
   for (const r of ways) for (let i = 0; i < r.pts.length; i += 2) { const k = key(r.pts[i], r.pts[i + 1]); cnt.set(k, (cnt.get(k) || 0) + 1); }
   const nid = new Map();
@@ -10229,6 +10323,13 @@ function initTraffic() {
     const c = new Car(scene, i ? 0xf6c431 : 0xe8503a, 0, -99999, 0, { model: 'bus' });
     c.g.visible = false; c.pooled = true; TR.busPool.push(c);
   }
+  // PACZKA N: jeden InstancedMesh jako zastępnik aut daleko od kamery.
+  const proxyGeo = new THREE.BoxGeometry(1, 1, 1); proxyGeo.translate(0, .5, 0);
+  TR.proxy = new THREE.InstancedMesh(proxyGeo, mkMat({ color: 0xffffff }), 40);
+  TR.proxy.instanceMatrix.setUsage(THREE.DynamicDrawUsage); TR.proxy.frustumCulled = false; TR.proxy.castShadow = false;
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < 40; i++) { TR.proxy.setMatrixAt(i, zero); TR.proxy.setColorAt(i, new THREE.Color(0xffffff)); }
+  scene.add(TR.proxy);
   placeBusStop();
   for (let i = 0; i < roster.buses; i++) spawnBus({ x: -7, z: 10 });
   initPeds();
@@ -10247,24 +10348,94 @@ function chooseNext(c) {
   if (c.bus) { const main = opts.filter((o) => busRoad(TR.edges[o.e])); if (main.length) opts = main; }
   if (!opts.length) { const o = TR.adj[node].find((q) => q.e === a.e && !q.back); return o ? { e: o.e, dir: o.dir, turn: 3 } : null; }
   const endH = agentEndHeading(e, a.dir);
-  const scored = opts.map((o) => { const e2 = TR.edges[o.e]; const h2 = edgeSample(e2, o.dir > 0 ? Math.min(3, e2.len) : Math.max(0, e2.len - 3), tmpS2).h + (o.dir > 0 ? 0 : Math.PI); let d = h2 - endH; d = Math.atan2(Math.sin(d), Math.cos(d)); return { ...o, turn: Math.abs(d), w: 1 / (0.4 + Math.abs(d)) * (TR_VMAX[e2.type] || 8) }; });
+  const scored = opts.map((o) => { const e2 = TR.edges[o.e]; const h2 = edgeSample(e2, o.dir > 0 ? Math.min(3, e2.len) : Math.max(0, e2.len - 3), tmpS2).h + (o.dir > 0 ? 0 : Math.PI); let d = h2 - endH; d = Math.atan2(Math.sin(d), Math.cos(d)); return { ...o, turn: Math.abs(d), w: 1 / (0.4 + Math.abs(d)) * Math.max(.4, e2.flow || 4) * (e2.type === 'service' ? .35 : 1) }; });
   let tot = 0; for (const s of scored) tot += s.w; let r = Math.random() * tot; for (const s of scored) { r -= s.w; if (r <= 0) return s; } return scored[0];
 }
 function agentEndHeading(e, dir) { const p = e.pts, n = p.length / 2; if (dir > 0) return Math.atan2(p[n * 2 - 2] - p[n * 2 - 4], p[n * 2 - 1] - p[n * 2 - 3]); return Math.atan2(p[0] - p[2], p[1] - p[3]); }
 function focusPos() { return G.mode === 'car' && activeCar ? activeCar : player; }
+
+function trafficDesired(f) {
+  const max = trafficMax(); const clock = trafficClock();
+  const zone = trafficZone(f.x, f.z); const hf = trafficHourFactor(zone, clock.h, clock.weekend);
+  const seen = new Set(); let raw = 0, roadKm = 0;
+  const cx = Math.floor(f.x / 100), cz = Math.floor(f.z / 100);
+  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+    const arr = TR.egrid.get((cx + i) + ',' + (cz + j)); if (!arr) continue;
+    for (const id of arr) {
+      if (seen.has(id)) continue; seen.add(id);
+      const e = TR.edges[id]; if (!e || e.bridge) continue;
+      const d = distEdge(e, f.x, f.z).d; if (d > 510) continue;
+      const nearK = clamp(1.15 - d / 510, .22, 1);
+      roadKm += e.len / 1000 * nearK;
+      raw += e.len / 1000 * (e.flow || 4) * trafficHourFactor(e.zone, clock.h, clock.weekend) * nearK;
+    }
+  }
+  let desired = Math.round(raw * .48);
+  const dayMin = zone === 'lake' ? (clock.weekend ? 7 : 5) : zone === 'center' ? 9 : zone === 'suburb' ? 6 : 3;
+  const min = hf < .3 ? Math.ceil(dayMin * .35) : Math.ceil(dayMin * Math.min(1, hf + .25));
+  desired = clamp(Math.round(Math.max(desired, min) * trafficMissionFactor()), Math.min(trafficMissionFactor() < 1 ? 3 : min, max), max);
+  if (typeof RALLY !== 'undefined' && RALLY.running) desired = Math.min(desired, Math.max(2, Math.ceil(max * .28)));
+  TR.desired = desired; TR.zone = zone; TR.hour = clock.h; TR.hourFactor = hf; TR.roadKm = roadKm;
+  return desired;
+}
+function trafficInView(f, x, z) {
+  const dx = x - f.x, dz = z - f.z, d = Math.hypot(dx, dz);
+  if (d > 155 || d < 1) return false;
+  let fx, fz;
+  if (typeof camera !== 'undefined' && camera) { fx = f.x - camera.position.x; fz = f.z - camera.position.z; }
+  else { fx = Math.sin(f.h || 0); fz = Math.cos(f.h || 0); }
+  const fl = Math.hypot(fx, fz) || 1;
+  return (dx * fx + dz * fz) / (d * fl) > .42; // stożek ok. 130 stopni, spawn poza kadrem
+}
+function trafficSpawnBlocked(f, p, e) {
+  const d = Math.hypot(p.x - f.x, p.z - f.z);
+  if (d < 78 || d > 515) return true;
+  if (trafficInView(f, p.x, p.z)) return true;
+  if (typeof nearRallyRoute === 'function' && nearRallyRoute(p.x, p.z, 16)) return true;
+  const mission = (typeof MIS !== 'undefined' && MIS.active) ? MIS.active : null;
+  if (mission && mission.target && Math.hypot(p.x - mission.target.x, p.z - mission.target.z) < 52) return true;
+  const spacing = mission ? 21 : e.zone === 'lake' ? 19 : 14;
+  if (cars.some((o) => o.g && (o.g.visible || o.proxyOn) && Math.hypot(o.x - p.x, o.z - p.z) < spacing)) return true;
+  const same = TR.agents.filter((o) => o.ai && o.ai.e === e.id).length;
+  if (same >= Math.max(2, Math.floor(e.len / 48))) return true;
+  return insideBuilding(p.x, p.z, 1.0) || (typeof waterSpawnBlocked === 'function' && waterSpawnBlocked(p.x, p.z));
+}
+function trafficCandidateEdges(f, busOnly) {
+  const clock = trafficClock(); const seen = new Set(), out = [];
+  const cx = Math.floor(f.x / 100), cz = Math.floor(f.z / 100);
+  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+    const arr = TR.egrid.get((cx + i) + ',' + (cz + j)); if (!arr) continue;
+    for (const id of arr) {
+      if (seen.has(id)) continue; seen.add(id);
+      const e = TR.edges[id]; if (!e || e.len < 14 || e.bridge) continue;
+      if (busOnly && !busRoad(e)) continue;
+      const hit = distEdge(e, f.x, f.z); if (hit.d > 510) continue;
+      const w = Math.min(e.len, 260) * Math.max(.25, e.flow || 4) * trafficHourFactor(e.zone, clock.h, clock.weekend);
+      out.push({ e, s: hit.s, w });
+    }
+  }
+  return out;
+}
+function trafficPickEdge(f, busOnly) {
+  const cand = trafficCandidateEdges(f, busOnly); if (!cand.length) return null;
+  let tot = 0; for (const c of cand) tot += c.w;
+  let r = Math.random() * tot;
+  for (const c of cand) { r -= c.w; if (r <= 0) return c; }
+  return cand[cand.length - 1];
+}
 function spawnAgent(f) {
-  let c; const wantPatrol = !TR.agents.some((a) => a.patrol) && POL.pool.length && WANT.stars === 0 && Math.random() < 0.15;
+  let c; const wantPatrol = !TR.agents.some((a) => a.patrol) && POL.pool.length && WANT.stars === 0 && Math.random() < 0.12;
   if (wantPatrol) { c = POL.pool.pop(); c.patrol = true; } else c = takeTraffic(); if (!c) return false;
-  for (let t = 0; t < 12; t++) {
-    const ang = Math.random() * 6.283, R = 110 + Math.random() * 190; const x = f.x + Math.cos(ang) * R, z = f.z + Math.sin(ang) * R;
-    const arr = TR.egrid.get(Math.floor(x / 100) + ',' + Math.floor(z / 100)); if (!arr || !arr.length) continue;
-    const e = TR.edges[arr[Math.floor(Math.random() * arr.length)]]; if (e.len < 12) continue;
-    const dir = e.ow ? 1 : (Math.random() < 0.5 ? 1 : -1); const s = Math.random() * e.len;
-    c.ai = { e: e.id, dir, s, v: e.vmax * 0.6, next: null, mode: 'drive', stuck: 0 };
-    const p = agentPose(c); const d = Math.hypot(p.x - f.x, p.z - f.z); if (d < 80) continue;
-    if (cars.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 15)) continue;
-    if (insideBuilding(p.x, p.z, 1.0) || (typeof waterSpawnBlocked === 'function' && waterSpawnBlocked(p.x, p.z))) continue;
-    c.x = p.x; c.z = p.z; c.h = p.h; c.vx = c.vz = 0; c.y = 0; c.vy = 0; c.hp = 100; c.wrecked = false; c.burn = 0; c.pooled = false; c.g.visible = true; c.sync();
+  for (let t = 0; t < 18; t++) {
+    const pick = trafficPickEdge(f, false); if (!pick) break;
+    const e = pick.e;
+    const dir = e.ow ? 1 : (Math.random() < 0.5 ? 1 : -1);
+    const along = clamp(pick.s + (Math.random() * 2 - 1) * Math.min(e.len * .45, 115), 2, Math.max(2, e.len - 2));
+    const s = dir > 0 ? along : e.len - along;
+    c.ai = { e: e.id, dir, s, v: e.vmax * (.55 + Math.random() * .25), driver: .88 + Math.random() * .17, next: null, mode: 'drive', stuck: 0 };
+    const p = agentPose(c);
+    if (trafficSpawnBlocked(f, p, e)) { TR.stats.blockedSpawns++; continue; }
+    c.x = p.x; c.z = p.z; c.h = p.h; c.vx = c.vz = 0; c.y = 0; c.vy = 0; c.hp = 100; c.wrecked = false; c.burn = 0; c.pooled = false; c.proxyOn = false; c.g.visible = true; c.sync();
     if (c.smokeT) c.smokeT = 0; TR.agents.push(c); cars.push(c); TR.stats.spawned++; return true;
   }
   c.ai = null; if (c.police) { c.patrol = false; POL.pool.push(c); } else TR.pool.push(c); return false;
@@ -10280,9 +10451,9 @@ function spawnBus(f) {
     if (!cand.length) continue;
     const e = cand[Math.floor(Math.random() * cand.length)];
     const dir = e.ow ? 1 : (Math.random() < 0.5 ? 1 : -1); const s = Math.random() * e.len;
-    c.ai = { e: e.id, dir, s, v: Math.min(e.vmax, 9) * 0.55, next: null, mode: 'drive', stuck: 0 };
-    const p = agentPose(c); const d = Math.hypot(p.x - f.x, p.z - f.z); if (d < 55 || d > 380) continue;
-    if (cars.some((o) => o !== c && Math.hypot(o.x - p.x, o.z - p.z) < 14)) continue;
+    c.ai = { e: e.id, dir, s, v: Math.min(e.vmax, 50 / 3.6) * 0.55, driver: .9 + Math.random() * .08, next: null, mode: 'drive', stuck: 0 };
+    const p = agentPose(c); const d = Math.hypot(p.x - f.x, p.z - f.z); if (d < 85 || d > 390 || trafficInView(f, p.x, p.z)) continue;
+    if (cars.some((o) => o !== c && Math.hypot(o.x - p.x, o.z - p.z) < 22)) continue;
     if (insideBuilding(p.x, p.z, 1.1) || (typeof waterSpawnBlocked === 'function' && waterSpawnBlocked(p.x, p.z))) continue;
     c.x = p.x; c.z = p.z; c.h = p.h; c.vx = c.vz = 0; c.y = 0; c.vy = 0; c.hp = 100; c.wrecked = false; c.burn = 0; c.pooled = false; c.g.visible = true; c.sync();
     if (c.smokeT) c.smokeT = 0; TR.agents.push(c); cars.push(c); TR.stats.spawned++; return true;
@@ -10311,7 +10482,7 @@ function placeBusStop() {
 function despawnCar(c) {
   const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1);
   const j = TR.agents.indexOf(c); if (j >= 0) TR.agents.splice(j, 1);
-  c.ai = null; c.g.visible = false; c.x = 0; c.z = -99999; c.sync(); c.pooled = true; c.wrecked = false; c.hp = 100; c.burn = 0;
+  c.ai = null; c.proxyOn = false; c.lodNear = undefined; c.g.visible = false; c.x = 0; c.z = -99999; c.sync(); c.pooled = true; c.wrecked = false; c.hp = 100; c.burn = 0;
   if (c.origColor !== undefined) { c.setPaint(c.origColor); c.origColor = undefined; }
   if (c.wreckPaint) unwreck(c);
   c.pai = null; c.patrol = false; c.block = false;
@@ -10320,14 +10491,28 @@ function despawnCar(c) {
 function updateTraffic(dt) {
   const f = focusPos(); const max = trafficMax();
   const busCap = TR.roster ? TR.roster.buses : 1;
-  TR.spawnT -= dt; if (TR.spawnT <= 0) { TR.spawnT = 0.35; if (!inOffZone(f.x, f.z)) { const carsN = TR.agents.reduce((n, a) => n + (a.bus ? 0 : 1), 0); const k = carsN < max * 0.5 ? 3 : 1; for (let q = 0; q < k && TR.agents.reduce((n, a) => n + (a.bus ? 0 : 1), 0) < max; q++) spawnAgent(f); } }
-  TR.busT = (TR.busT || 0) - dt; if (TR.busT <= 0) { TR.busT = 1.5; if (!inOffZone(f.x, f.z) && TR.agents.filter((a) => a.bus).length < busCap) spawnBus(f); }
+  TR.desiredT -= dt; if (TR.desiredT <= 0) { TR.desiredT = 2; trafficDesired(f); }
+  const desired = Math.min(max, TR.desired || trafficDesired(f));
+  TR.spawnT -= dt;
+  if (TR.spawnT <= 0) {
+    TR.spawnT = 0.5; // dawkowanie: maks. 1 auto co 0,5 s, 2 tylko przy dużym deficycie w centrum
+    const carsN = TR.agents.reduce((n, a) => n + (a.bus ? 0 : 1), 0);
+    if (carsN < desired) { const k = (desired - carsN > 7 && TR.zone === 'center') ? 2 : 1; for (let q = 0; q < k && TR.agents.reduce((n, a) => n + (a.bus ? 0 : 1), 0) < desired; q++) spawnAgent(f); }
+    else if (carsN > desired + 3) {
+      let far = null, fd = 175;
+      for (const c of TR.agents) if (!c.bus && !c.patrol) { const d = Math.hypot(c.x - f.x, c.z - f.z); if (d > fd) { fd = d; far = c; } }
+      if (far) despawnCar(far);
+    }
+  }
+  const busDesired = TR.hourFactor < .3 ? 1 : busCap;
+  TR.busT = (TR.busT || 0) - dt; if (TR.busT <= 0) { TR.busT = 2.2; if (TR.zone !== 'lake' && TR.agents.filter((a) => a.bus).length < busDesired) spawnBus(f); }
   // former traffic cars left behind (stolen / wrecked) also return to the pool when far away
   for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.fromPool && !c.ai && c !== activeCar && !c.mission && Math.hypot(c.x - f.x, c.z - f.z) > 450) { c.fromPool = false; despawnCar(c); } }
   for (let i = TR.agents.length - 1; i >= 0; i--) {
     const c = TR.agents[i]; const a = c.ai; c.fromPool = true;
     const dP = Math.hypot(c.x - f.x, c.z - f.z);
-    if (dP > 420 || (!c.bus && TR.agents.length > max + busCap + 2)) { despawnCar(c); continue; }
+    if (dP > 565 || (!c.bus && TR.agents.length > max + busCap + 2)) { despawnCar(c); continue; }
+    if (typeof RALLY !== 'undefined' && RALLY.running && dP > 38 && typeof nearRallyRoute === 'function' && nearRallyRoute(c.x, c.z, 18)) { despawnCar(c); continue; }
     lodCar(c, dP);
     if (a.mode !== 'drive') { // knocked out of its lane: plain physics, then resume when stopped
       updateCar(c, dt, false); a.stuck += dt;
@@ -10336,29 +10521,29 @@ function updateTraffic(dt) {
     }
     const e = TR.edges[a.e];
     // look ahead for obstacles
-    const fx = Math.sin(c.h), fz = Math.cos(c.h); let target = e.vmax;
+    const fx = Math.sin(c.h), fz = Math.cos(c.h); let target = e.vmax * (a.driver || .96) * trafficWeatherFactor();
     const rem = e.len - a.s;
     if (!a.next) a.next = chooseNext(c);
     if (a.next && rem < 22 && a.next.turn > 0.5) target = Math.min(target, 5.5 + rem * 0.35);
     if (a.next && a.next.turn > 2.5 && rem < 10) target = Math.min(target, 3);
-    if (c.bus) target = Math.min(target, 9.5);
+    if (c.bus) target = Math.min(target, 50 / 3.6);
     if (typeof yukaTrafficSpeed === 'function') target = Math.min(target, yukaTrafficSpeed(c, a, e, dt, target));
     if (typeof aiTrafficTick === 'function') target = aiTrafficTick(c, a, e, dt, target); // PACZKA B: ustępowanie pieszym, postój autobusu
     const look = 7 + a.v * 1.4; let block = 1e9;
     const chk = (ox, oz, rr) => { const dx = ox - c.x, dz = oz - c.z; const fw = dx * fx + dz * fz; if (fw <= 0 || fw > look) return; const lat = Math.abs(dx * fz - dz * fx); if (lat < (c.rad || 0.95) + 1.15 + rr) block = Math.min(block, fw); };
-    for (const o of cars) if (o !== c && o.g.visible && Math.abs(o.x - c.x) < look && Math.abs(o.z - c.z) < look) chk(o.x, o.z, 0);
+    for (const o of cars) if (o !== c && (o.g.visible || o.proxyOn) && Math.abs(o.x - c.x) < look && Math.abs(o.z - c.z) < look) chk(o.x, o.z, 0);
     if (G.mode === 'foot') chk(player.x, player.z, 0.4);
     for (const p of TR.peds) if (p.on && Math.abs(p.x - c.x) < look && Math.abs(p.z - c.z) < look) chk(p.x, p.z, 0.2);
-    if (block < 1e9) target = Math.min(target, Math.max(0, (block - 6.5) * 0.9));
-    a.v += clamp(target - a.v, -9 * dt, 3.5 * dt); if (a.v < 0.05 && target <= 0) a.v = 0;
+    if (block < 1e9) { const gap = 6.2 + a.v * .72; if (block < gap + 7) target = Math.min(target, Math.max(0, (block - 5.4) * .58)); }
+    a.v += clamp(target - a.v, -8.5 * dt, (c.bus ? 1.7 : 2.6) * dt); if (a.v < 0.05 && target <= 0) a.v = 0;
     a.s += a.v * dt; TR.stats.moved += a.v * dt;
     // PACZKA B: po 6 s blokady próba powrotu na drogę (resnap) zamiast 14 s czekania
     // na despawn; despawn dopiero po drugiej nieudanej próbie i z dala od gracza.
     if (a.v < 0.2 && block < 1e9) {
       a.wait = (a.wait || 0) + dt;
-      if (a.wait > 6) {
+      if (a.wait > ((typeof MIS !== 'undefined' && MIS.active) ? 4 : 6)) {
         a.wait = 0; a.blockN = (a.blockN || 0) + 1;
-        if (a.blockN >= 2 && dP > 60) { despawnCar(c); continue; }
+        if ((a.blockN >= 2 || (typeof MIS !== 'undefined' && MIS.active)) && dP > 52) { despawnCar(c); continue; }
         resnapAgent(c);
       }
     } else { a.wait = 0; a.blockN = 0; }
@@ -10370,11 +10555,12 @@ function updateTraffic(dt) {
     c.vx = (p.x - c.x) / Math.max(dt, 1e-3); c.vz = (p.z - c.z) / Math.max(dt, 1e-3);
     const sp = Math.hypot(c.vx, c.vz); if (sp > a.v * 1.6 + 6) { c.vx *= (a.v + 1) / sp; c.vz *= (a.v + 1) / sp; }
     c.x = p.x; c.z = p.z; c.h += dh * Math.min(1, dt * 8); c.steer = clamp(dh * 3, -0.5, 0.5);
-    c.y = 0; c.sync(); c.spin += a.v * dt / c.wr; for (const w of c.wheels) { w.w.rotation.x = c.spin; if (w.front) w.pv.rotation.y = c.steer; }
+    c.y = 0; c.sync(); syncTrafficProxy(c); c.spin += a.v * dt / c.wr; for (const w of c.wheels) { w.w.rotation.x = c.spin; if (w.front) w.pv.rotation.y = c.steer; }
     const lightD = settings.quality === 'low' ? 85 : (settings.quality === 'high' ? 145 : 115);
     if (dP < lightD) carLights(c, a.v < 0.7 || target + 0.6 < a.v);
     c.g.rotation.x = 0; c.g.rotation.z = 0;
   }
+  finalizeTrafficProxy();
   updatePeds(dt);
 }
 function resnapAgent(c) {
@@ -10391,16 +10577,47 @@ function trafficHit(o, by, vn) {
   if (!o.ai || o.ai.mode !== 'drive') return; o.ai.mode = 'phys'; o.ai.stuck = 0;
 }
 // distant cars: drop wheels / outline hull to save draw calls
+const _proxyM = new THREE.Matrix4(), _proxyQ = new THREE.Quaternion(), _proxyE = new THREE.Euler(), _proxyV = new THREE.Vector3(), _proxyS = new THREE.Vector3();
 function lodCar(c, d) {
   const wheelD = settings.quality === 'low' ? 60 : (settings.quality === 'high' ? 120 : 90);
-  const near = d < wheelD; if (c.lodNear === near) return; c.lodNear = near;
-  for (const w of c.wheels) w.w.visible = near; if (c.hull) c.hull.visible = d < (settings.quality === 'low' ? 100 : 140);
+  const proxyD = settings.quality === 'low' ? 118 : (settings.quality === 'high' ? 165 : 140);
+  const useProxy = !c.police && c !== activeCar && d > proxyD;
+  if (c.proxyOn !== useProxy) {
+    c.proxyOn = useProxy; c.g.visible = !useProxy;
+    if (!useProxy && c.ai) c.sync();
+  }
+  const near = d < wheelD; if (c.lodNear === near && !useProxy) return; c.lodNear = near;
+  for (const w of c.wheels) w.w.visible = near && !useProxy;
+  if (c.hull) c.hull.visible = !useProxy && d < (settings.quality === 'low' ? 100 : 140);
+  if (c.bodyMesh) c.bodyMesh.castShadow = !useProxy && d < 95;
+  if (c.lamps) for (const lamp of c.lamps) lamp.visible = !useProxy;
+}
+function syncTrafficProxy(c) {
+  if (!TR.proxy || !c.proxyOn) return;
+  const idx = TR.agents.indexOf(c); if (idx < 0 || idx >= 40) return;
+  _proxyE.set(0, c.h, 0); _proxyQ.setFromEuler(_proxyE);
+  _proxyV.set(c.x, c.y || 0, c.z);
+  if (c.bus) _proxyS.set(2.5, 3.0, 10.2); else _proxyS.set(1.85, 1.42, 4.35);
+  _proxyM.compose(_proxyV, _proxyQ, _proxyS);
+  TR.proxy.setMatrixAt(idx, _proxyM);
+  TR.proxy.setColorAt(idx, new THREE.Color(c.color || 0x888888));
+  c.proxyIdx = idx;
+}
+function finalizeTrafficProxy() {
+  if (!TR.proxy) return;
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < 40; i++) {
+    const c = TR.agents[i];
+    if (!c || !c.proxyOn) TR.proxy.setMatrixAt(i, zero);
+  }
+  TR.proxy.instanceMatrix.needsUpdate = true;
+  if (TR.proxy.instanceColor) TR.proxy.instanceColor.needsUpdate = true;
 }
 // player steals a traffic car: the driver jumps out and runs away
 function carjack(c) {
   if (!c.ai) return false;
   const j = TR.agents.indexOf(c); if (j >= 0) TR.agents.splice(j, 1);
-  c.ai = null; c.patrol = false; c.fromPool = true; c.vx *= 0.2; c.vz *= 0.2;
+  c.ai = null; c.patrol = false; c.proxyOn = false; c.g.visible = true; c.fromPool = true; c.vx *= 0.2; c.vz *= 0.2;
   const rx = -Math.cos(c.h), rz = Math.sin(c.h);
   const p = spawnPedAt(c.x - rx * 2.2, c.z - rz * 2.2); if (p) { p.state = 'flee'; p.t = 7; p.fx = player.x; p.fz = player.z; }
   toast(txt('Kierowca ucieka! „Ratunku, złodziej!”', 'The driver runs! “Help, a car thief!”'), 1800);
@@ -10636,7 +10853,7 @@ const pm4 = new THREE.Matrix4(), pm4b = new THREE.Matrix4(), pq = new THREE.Quat
 function updatePeds(dt) {
   const f = focusPos(); const max = pedMax(); const rng = pedRange(); let active = 0;
   for (const p of TR.peds) if (p.on) active++;
-  TR.pedT -= dt; if (TR.pedT <= 0) { TR.pedT = 0.5; const cap = (typeof aiPedCap === 'function') ? aiPedCap(max) : max; if (active < cap && !inOffZone(f.x, f.z)) spawnPedWalker(f); }
+  TR.pedT -= dt; if (TR.pedT <= 0) { TR.pedT = 0.5; const cap = (typeof aiPedCap === 'function') ? aiPedCap(max) : max; if (active < cap) spawnPedWalker(f); }
   const camP = camera.position;
   for (const p of TR.peds) {
     if (!p.on) continue;
@@ -14005,7 +14222,7 @@ function yukaTrafficSpeed(c, a, e, dt, cap) {
   c._path.loop = false;
   const obstacles = [];
   for (const o of cars) {
-    if (o === c || !o.g.visible) continue;
+    if (o === c || !(o.g.visible || o.proxyOn)) continue;
     if (Math.hypot(o.x - c.x, o.z - c.z) > 16) continue;
     if (!o._ent) { o._ent = new GameEntity(); }
     o._ent.position.set(o.x, 0, o.z);
@@ -14018,8 +14235,10 @@ function yukaTrafficSpeed(c, a, e, dt, cap) {
     obstacles.push(yukaTrafficSpeed._player);
   }
   c._avoid.obstacles = obstacles;
+  if (!obstacles.length) return cap; // PACZKA N: Yuka nie może dławić przyspieszania do limitu drogi
   c._yv.update(dt);
-  return Math.min(cap, c._yv.getSpeed ? c._yv.getSpeed() : c._yv.velocity.length());
+  const yv = c._yv.getSpeed ? c._yv.getSpeed() : c._yv.velocity.length();
+  return yv < a.v ? Math.min(cap, yv) : cap; // Yuka tylko hamuje przed przeszkodą
 }
 
 // MESH-BVH. Lazy bounds trees on the chunk meshes near the player. Camera pull and
@@ -14658,9 +14877,21 @@ function initRally() {
     rallyGate(s0.x - px * 9, s0.z - pz * 9, h, 0x22e6ff, '📅 WYZWANIE DNIA', '📅 DAILY CHALLENGE'),
   ];
   RALLY.gates[0].mode = 'normal'; RALLY.gates[1].mode = 'daily';
-  // Start rajdu: punkt teleportu 16 m przed bramą RAJD, ustawiony w stronę trasy,
-  // oraz gotowe auto rajdowe zaparkowane w tym miejscu (do wsiadania pieszo).
-  RALLY.start = { x: RALLY.gates[0].x - s0.dx * 16, z: RALLY.gates[0].z - s0.dz * 16, h, dx: s0.dx, dz: s0.dz, gx: s0.x, gz: s0.z };
+  // Widoczna linia startu w poprzek szutrowej wstęgi, dokładnie na początku trasy.
+  const startLine = new THREE.Group();
+  for (let row = 0; row < 2; row++) for (let col = 0; col < 8; col++) {
+    const tile = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.55), new THREE.MeshBasicMaterial({ color: (row + col) % 2 ? 0x17191d : 0xffffff }));
+    tile.position.set(-3.325 + col * 0.95, 0, -0.28 + row * 0.56);
+    startLine.add(tile);
+  }
+  startLine.position.set(s0.x, groundH(s0.x, s0.z) + 0.27, s0.z);
+  startLine.rotation.y = h;
+  scene.add(startLine);
+  RALLY.startLine = startLine;
+  // Start rajdu: auto stoi na osi drogi, 8 m przed linią startu i bramami,
+  // dokładnie wzdłuż kierunku trasy. Wcześniej dziedziczyło boczne przesunięcie
+  // bramy RAJD i stało po lewej stronie szutrowej wstęgi.
+  RALLY.start = { x: s0.x - s0.dx * 8, z: s0.z - s0.dz * 8, h, dx: s0.dx, dz: s0.dz, px, pz, gx: s0.x, gz: s0.z };
   RALLY.car = new Car(scene, 0xff6a1e, RALLY.start.x, RALLY.start.z, h, { offroad: true });
   cars.push(RALLY.car);
   if (W.travel && !W.travel.some((t) => t[3] === 'rally')) W.travel.splice(3, 0, [bi('🏁 Rajd terenowy', '🏁 Dirt rally'), RALLY.start.x, RALLY.start.z, 'rally']);
@@ -14701,7 +14932,7 @@ function rallyTeleport() {
   if (G.mode === 'car' && activeCar) {
     // odsuń zaparkowane auto rajdowe, żeby nie stało w miejscu teleportu
     if (RALLY.car && RALLY.car !== activeCar && Math.hypot(RALLY.car.x - s.x, RALLY.car.z - s.z) < 9) {
-      rallyPlaceCar(RALLY.car, RALLY.gates[1].x - s.dx * 16, RALLY.gates[1].z - s.dz * 16, s.h);
+      rallyPlaceCar(RALLY.car, s.x - s.dx * 10 - s.px * 8.5, s.z - s.dz * 10 - s.pz * 8.5, s.h);
     }
     rallyPlaceCar(activeCar, s.x, s.z, s.h);
     player.x = s.x; player.z = s.z;
@@ -14718,7 +14949,7 @@ function rallyTeleport() {
     G.mode = 'foot'; G.yaw = s.h;
   }
   updateVisibility(true);
-  toast(txt('🏁 Start rajdu – wjedź w bramę RAJD albo WYZWANIE DNIA', '🏁 Rally start – drive through the RALLY or DAILY CHALLENGE gate'), 3200);
+  toast(txt('🏁 Start rajdu – jedź prosto przez linię startu albo skręć w bramę WYZWANIE DNIA', '🏁 Rally start – drive straight over the start line or turn into the DAILY CHALLENGE gate'), 3200);
   return true;
 }
 // Znacznik startu rajdu na minimapie (światowe współrzędne, jak motorówki).
@@ -14856,6 +15087,16 @@ function updateRally(dt) {
   if (!RALLY.running) {
     for (const gate of RALLY.gates) {
       if (Math.hypot(px - gate.x, pz - gate.z) < 5.5) { rallyStart(gate.mode); break; }
+    }
+    // Jazda prosto z osi drogi przez linię startu też rozpoczyna zwykły rajd;
+    // brama WYZWANIE DNIA pozostaje wyborem po skręcie w bok.
+    if (!RALLY.running && RALLY.start && activeCar) {
+      const s = RALLY.start;
+      const rx = px - s.gx, rz = pz - s.gz;
+      const along = rx * s.dx + rz * s.dz;
+      const lateral = rx * s.px + rz * s.pz;
+      const headingDot = Math.sin(activeCar.h) * s.dx + Math.cos(activeCar.h) * s.dz;
+      if (along >= -0.5 && along <= 7 && Math.abs(lateral) <= 5.6 && headingDot > 0.35) rallyStart('normal');
     }
     return;
   }
@@ -17323,8 +17564,8 @@ Object.assign(G, {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z, inB: insideBuildingH(camera.position.x, camera.position.z, camera.position.y), px, pz, near: best };
   },
   radioStep, radioPower, radioPlay, radioStop, setStars, crime, busted, wasted, damageCar, missionStart: (id) => missionStart(MIS.list.find((m) => m.id === id)), missionEnd, addMoney,
-  traffic: () => ({ agents: TR.agents.length, pool: TR.pool.length, peds: TR.peds.filter((p) => p.on).length, pedList: TR.peds.filter((p) => p.on).map((p) => ({ x: p.x, z: p.z, h: p.h, look: p.look, fit: p.fit })), nodes: TR.nodes.length, edges: TR.edges.length, zebras: W.zebras || 0, moved: TR.stats.moved, spawned: TR.stats.spawned, cars: cars.length, hidden: cars.filter((c) => c.g && !c.pooled && !c.g.visible).length,
-    list: TR.agents.map((c) => ({ x: c.x, z: c.z, h: c.h, v: c.ai ? c.ai.v : 0, e: c.ai ? c.ai.e : -1, mode: c.ai ? c.ai.mode : '' })) }),
+  traffic: () => ({ agents: TR.agents.length, desired: TR.desired, zone: TR.zone, hour: +TR.hour.toFixed(2), hourFactor: +TR.hourFactor.toFixed(2), roadKm: +(TR.roadKm || 0).toFixed(2), proxies: TR.agents.filter((c) => c.proxyOn).length, stopped: TR.agents.filter((c) => c.ai && c.ai.v < .3).length, avgKmh: TR.agents.length ? +(TR.agents.reduce((n, c) => n + (c.ai ? c.ai.v : 0), 0) / TR.agents.length * 3.6).toFixed(1) : 0, pool: TR.pool.length, peds: TR.peds.filter((p) => p.on).length, pedList: TR.peds.filter((p) => p.on).map((p) => ({ x: p.x, z: p.z, h: p.h, look: p.look, fit: p.fit })), nodes: TR.nodes.length, edges: TR.edges.length, zebras: W.zebras || 0, moved: TR.stats.moved, spawned: TR.stats.spawned, cars: cars.length, hidden: cars.filter((c) => c.g && !c.pooled && !c.g.visible).length,
+    list: TR.agents.map((c) => ({ x: c.x, z: c.z, h: c.h, v: c.ai ? c.ai.v : 0, kmh: c.ai ? +(c.ai.v * 3.6).toFixed(1) : 0, e: c.ai ? c.ai.e : -1, type: c.ai && TR.edges[c.ai.e] ? TR.edges[c.ai.e].type : '', zone: c.ai && TR.edges[c.ai.e] ? TR.edges[c.ai.e].zone : '', limitKmh: c.ai && TR.edges[c.ai.e] ? TR.edges[c.ai.e].limitKmh : 0, name: c.ai && TR.edges[c.ai.e] ? TR.edges[c.ai.e].name : '', proxy: !!c.proxyOn, mode: c.ai ? c.ai.mode : '' })) }),
   police: () => ({ stars: WANT.stars, seen: WANT.seen, evade: WANT.evade, chasers: chasers().length, blocks: POL.blocks.length, foot: POL.foot.filter((p) => p.on).length, bustT: POL.bustT, busted: G.bustedN || 0, footList: POL.foot.filter((p) => p.on).map((p) => Math.round(Math.hypot(p.x - focusXZ().x, p.z - focusXZ().z))), wasted: G.wastedN || 0, cut: !!G.cut, events: POL.events.slice(-10), siren: G.sirenVol || 0,
     list: POL.cars.filter((c) => c.g.visible).map((c) => ({ x: c.x, z: c.z, sp: c.speed, chase: !!c.pai, block: !!c.block, patrol: !!c.patrol, wrecked: !!c.wrecked, hp: Math.round(c.hp || 0), h: c.h, pi: c.pai ? c.pai.pi : -1, pl: c.pai && c.pai.path ? c.pai.path.length / 2 : 0, rev: c.pai ? +(c.pai.rev || 0).toFixed(1) : 0, srch: !!(c.pai && c.pai.search) })) }),
   mission: () => ({ active: MIS.active ? MIS.active.id : null, stage: MIS.active ? MIS.active.stage : null, obj: MIS.active ? MIS.active.obj : '', t: MIS.active ? MIS.active.t : null, target: MIS.active && MIS.active.target ? { x: MIS.active.target.x, z: MIS.active.target.z } : null, events: MIS.events.slice(-10), done: { ...SAVE.done }, money: SAVE.money, dialog: MIS.dlg ? MIS.dlg.id : null,

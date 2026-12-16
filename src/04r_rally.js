@@ -243,9 +243,21 @@ function initRally() {
     rallyGate(s0.x - px * 9, s0.z - pz * 9, h, 0x22e6ff, '📅 WYZWANIE DNIA', '📅 DAILY CHALLENGE'),
   ];
   RALLY.gates[0].mode = 'normal'; RALLY.gates[1].mode = 'daily';
-  // Start rajdu: punkt teleportu 16 m przed bramą RAJD, ustawiony w stronę trasy,
-  // oraz gotowe auto rajdowe zaparkowane w tym miejscu (do wsiadania pieszo).
-  RALLY.start = { x: RALLY.gates[0].x - s0.dx * 16, z: RALLY.gates[0].z - s0.dz * 16, h, dx: s0.dx, dz: s0.dz, gx: s0.x, gz: s0.z };
+  // Widoczna linia startu w poprzek szutrowej wstęgi, dokładnie na początku trasy.
+  const startLine = new THREE.Group();
+  for (let row = 0; row < 2; row++) for (let col = 0; col < 8; col++) {
+    const tile = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.55), new THREE.MeshBasicMaterial({ color: (row + col) % 2 ? 0x17191d : 0xffffff }));
+    tile.position.set(-3.325 + col * 0.95, 0, -0.28 + row * 0.56);
+    startLine.add(tile);
+  }
+  startLine.position.set(s0.x, groundH(s0.x, s0.z) + 0.27, s0.z);
+  startLine.rotation.y = h;
+  scene.add(startLine);
+  RALLY.startLine = startLine;
+  // Start rajdu: auto stoi na osi drogi, 8 m przed linią startu i bramami,
+  // dokładnie wzdłuż kierunku trasy. Wcześniej dziedziczyło boczne przesunięcie
+  // bramy RAJD i stało po lewej stronie szutrowej wstęgi.
+  RALLY.start = { x: s0.x - s0.dx * 8, z: s0.z - s0.dz * 8, h, dx: s0.dx, dz: s0.dz, px, pz, gx: s0.x, gz: s0.z };
   RALLY.car = new Car(scene, 0xff6a1e, RALLY.start.x, RALLY.start.z, h, { offroad: true });
   cars.push(RALLY.car);
   if (W.travel && !W.travel.some((t) => t[3] === 'rally')) W.travel.splice(3, 0, [bi('🏁 Rajd terenowy', '🏁 Dirt rally'), RALLY.start.x, RALLY.start.z, 'rally']);
@@ -286,7 +298,7 @@ function rallyTeleport() {
   if (G.mode === 'car' && activeCar) {
     // odsuń zaparkowane auto rajdowe, żeby nie stało w miejscu teleportu
     if (RALLY.car && RALLY.car !== activeCar && Math.hypot(RALLY.car.x - s.x, RALLY.car.z - s.z) < 9) {
-      rallyPlaceCar(RALLY.car, RALLY.gates[1].x - s.dx * 16, RALLY.gates[1].z - s.dz * 16, s.h);
+      rallyPlaceCar(RALLY.car, s.x - s.dx * 10 - s.px * 8.5, s.z - s.dz * 10 - s.pz * 8.5, s.h);
     }
     rallyPlaceCar(activeCar, s.x, s.z, s.h);
     player.x = s.x; player.z = s.z;
@@ -303,7 +315,7 @@ function rallyTeleport() {
     G.mode = 'foot'; G.yaw = s.h;
   }
   updateVisibility(true);
-  toast(txt('🏁 Start rajdu – wjedź w bramę RAJD albo WYZWANIE DNIA', '🏁 Rally start – drive through the RALLY or DAILY CHALLENGE gate'), 3200);
+  toast(txt('🏁 Start rajdu – jedź prosto przez linię startu albo skręć w bramę WYZWANIE DNIA', '🏁 Rally start – drive straight over the start line or turn into the DAILY CHALLENGE gate'), 3200);
   return true;
 }
 // Znacznik startu rajdu na minimapie (światowe współrzędne, jak motorówki).
@@ -441,6 +453,16 @@ function updateRally(dt) {
   if (!RALLY.running) {
     for (const gate of RALLY.gates) {
       if (Math.hypot(px - gate.x, pz - gate.z) < 5.5) { rallyStart(gate.mode); break; }
+    }
+    // Jazda prosto z osi drogi przez linię startu też rozpoczyna zwykły rajd;
+    // brama WYZWANIE DNIA pozostaje wyborem po skręcie w bok.
+    if (!RALLY.running && RALLY.start && activeCar) {
+      const s = RALLY.start;
+      const rx = px - s.gx, rz = pz - s.gz;
+      const along = rx * s.dx + rz * s.dz;
+      const lateral = rx * s.px + rz * s.pz;
+      const headingDot = Math.sin(activeCar.h) * s.dx + Math.cos(activeCar.h) * s.dz;
+      if (along >= -0.5 && along <= 7 && Math.abs(lateral) <= 5.6 && headingDot > 0.35) rallyStart('normal');
     }
     return;
   }
