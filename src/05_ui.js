@@ -277,7 +277,7 @@ function initInput() {
     else if (e.code === 'KeyQ' || e.code === 'Comma') radioStep(-1);
     else if (e.code === 'KeyT') radioPower();
     else if (e.code === 'KeyN') toggleNight();
-    else if (e.code === 'KeyC') G.camZoom = G.camZoom ? 0 : 1;
+    else if (e.code === 'KeyC') { if (typeof camCycle === 'function') camCycle(); else G.camZoom = G.camZoom ? 0 : 1; }
     else if (e.code === 'Escape') { if (G.mapOpen) closeMap(); else pauseGame(); }
   });
   addEventListener('keyup', (e) => G.keys.delete(e.code));
@@ -296,7 +296,8 @@ function initInput() {
   });
   initTouch();
   $('btnMap').onclick = () => openMap(); $('mapClose').onclick = () => closeMap();
-  $('btnNight').onclick = () => toggleNight(); $('btnPause').onclick = () => pauseGame();
+  $('btnNight').onclick = () => toggleNight();
+  const bc = $('btnCam'); if (bc) bc.onclick = () => { if (typeof camCycle === 'function') camCycle(); }; $('btnPause').onclick = () => pauseGame();
   $('btnRadio').onclick = () => toggleRadio();
   const stop = (e) => e.stopPropagation();
   for (const id of ['topbtns', 'radioPanel']) { $(id).addEventListener('touchstart', stop, { passive: true }); $(id).addEventListener('mousedown', stop); }
