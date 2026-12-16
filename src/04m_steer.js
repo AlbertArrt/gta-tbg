@@ -86,7 +86,7 @@ function yukaTrafficSpeed(c, a, e, dt, cap) {
   c._path.loop = false;
   const obstacles = [];
   for (const o of cars) {
-    if (o === c || !o.g.visible) continue;
+    if (o === c || !(o.g.visible || o.proxyOn)) continue;
     if (Math.hypot(o.x - c.x, o.z - c.z) > 16) continue;
     if (!o._ent) { o._ent = new GameEntity(); }
     o._ent.position.set(o.x, 0, o.z);
@@ -99,6 +99,8 @@ function yukaTrafficSpeed(c, a, e, dt, cap) {
     obstacles.push(yukaTrafficSpeed._player);
   }
   c._avoid.obstacles = obstacles;
+  if (!obstacles.length) return cap; // PACZKA N: Yuka nie może dławić przyspieszania do limitu drogi
   c._yv.update(dt);
-  return Math.min(cap, c._yv.getSpeed ? c._yv.getSpeed() : c._yv.velocity.length());
+  const yv = c._yv.getSpeed ? c._yv.getSpeed() : c._yv.velocity.length();
+  return yv < a.v ? Math.min(cap, yv) : cap; // Yuka tylko hamuje przed przeszkodą
 }
