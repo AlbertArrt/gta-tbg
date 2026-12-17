@@ -1067,6 +1067,15 @@ function buildTrees(density) {
   for (const p of W.parks) scatter(p, p.kind === 'park' ? 260 : (p.kind === 'grass' ? 2500 : (p.kind === 'pitch' ? 1e9 : 600)), 0.15);
   if (TOON && W.resid) for (const r of W.resid) scatter(r, 900, 0.08);
   if (list.length > MAX) { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const tmp = list[i]; list[i] = list[j]; list[j] = tmp; } list.length = MAX; }
+  // Paczka Q: aleje drzew wzdłuż ulic i ścieżek OSM (src/02f_rabaty.js),
+  // dokładane po przycięciu rozrzutu, żeby rytm alei nie ginął w losowaniu.
+  const avenues = avenueTrees(rnd, density, list);
+  for (const tr of avenues) list.push(tr);
+  try {
+    let avOnRoad = 0, avInWater = 0;
+    for (const tr of avenues) { if (nearRoad(tr[0], tr[1], 0)) avOnRoad++; if (inWater(tr[0], tr[1])) avInWater++; }
+    window.__vegQ = Object.assign(window.__vegQ || {}, { avenueTrees: avenues.length, avenueOnRoad: avOnRoad, avenueInWater: avInWater });
+  } catch (e) {}
   const cells = new Map(); const CS = TOON ? 250 : 400;
   for (const tr of list) {
     if (tr[0] < MINX || tr[0] > MAXX || tr[1] < MINZ || tr[1] > MAXZ) continue;
@@ -1106,7 +1115,7 @@ function buildTrees(density) {
     ]);
     const bMat = TOON ? mkMat({ vertexColors: true }) : new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, vertexColors: true });
     const m4b = new THREE.Matrix4(), qb = new THREE.Quaternion(), sb = new THREE.Vector3(), pb = new THREE.Vector3(), upb = new THREE.Vector3(0, 1, 0);
-    const cBush = [new THREE.Color('#2e6b2a'), new THREE.Color('#357231'), new THREE.Color('#265e26'), new THREE.Color('#3d7d33')];
+    const cBush = vegSeason().bush.map((c) => new THREE.Color(c)); // paczka Q: paleta sezonowa
     // Komórki jak drzewa: rysowane tylko w pobliżu gracza, nie cała mapa naraz.
     const bCells = new Map();
     for (const b of bushes) {
@@ -1160,6 +1169,7 @@ function buildTrees(density) {
       };
     } catch (e) {}
   }
+  buildFlowerBeds(rnd, density); // paczka Q: rabaty z kompozycji (src/02f_rabaty.js)
   if (TOON) { W.treeDensityNow = density; W.treeCount = buildTreesToon(list, rnd, cells); return; }
   if (!W.treeGeo) {
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 2.4, 5); trunkGeo.translate(0, 1.2, 0);
@@ -1171,8 +1181,9 @@ function buildTrees(density) {
   }
   const { trunkGeo, decGeo, conGeo } = W.treeGeo;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const cDec = [new THREE.Color('#4f8a35'), new THREE.Color('#5d9a3c'), new THREE.Color('#467d32'), new THREE.Color('#6ea445')];
-  const cCon = [new THREE.Color('#2f5e30'), new THREE.Color('#37683a'), new THREE.Color('#2b5530')];
+  const seasonLite = vegSeason(); // paczka Q: paleta sezonowa
+  const cDec = seasonLite.dec.map((c) => new THREE.Color(c));
+  const cCon = seasonLite.con.map((c) => new THREE.Color(c));
   let total = 0;
   for (const [, arr] of cells) {
     const trunks = new THREE.InstancedMesh(trunkGeo, W.mats.trunk, arr.length);
@@ -1314,8 +1325,10 @@ function buildTreesToon(list, rnd, cells) {
   }
   const { decN, decF, conN, conF } = W.treeGeoT;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const cDec = ['#5fb53a', '#6cc23f', '#4fa336', '#7fcf45', '#58ad3c'].map((c) => new THREE.Color(c));
-  const cCon = ['#3f8f3a', '#46a043', '#37833a'].map((c) => new THREE.Color(c));
+  const seasonToon = vegSeason(); // paczka Q: paleta sezonowa
+  const cDec = seasonToon.dec.map((c) => new THREE.Color(c));
+  const cCon = seasonToon.con.map((c) => new THREE.Color(c));
+  if (W.mats.hedge) W.mats.hedge.color.setHex(seasonToon.hedge);
   let total = 0;
   for (const [, arr] of cells) {
     const dec = arr.filter((a) => a[2] === 0), con = arr.filter((a) => a[2] === 1);
