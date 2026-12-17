@@ -55,6 +55,10 @@ async function buildWorld(data, scene, renderer) {
     const kind = data.areaKinds[a[0]]; const ring = dec(a[1]); const holes = a.slice(2).map(dec);
     const rnd = mulberry32(idx * 7919 + 3);
     col.set(AREA_COL[kind] || '#a0a080');
+    // Paczka O: ton zieleni z ortofoto GUGiK 2025, zmieszany z paletą gry.
+    if (typeof GRASS_COLOR_IDX !== 'undefined' && GRASS_COLOR_IDX[idx] !== 255) {
+      col.lerp(new THREE.Color(GRASS_PAL[GRASS_COLOR_IDX[idx]]), 0.45);
+    }
     if (kind === 'farmland') col.offsetHSL((rnd() - 0.5) * 0.06, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.08);
     else col.offsetHSL(0, 0, (rnd() - 0.5) * 0.04);
     const y = AREA_Y[kind] || 0.04;
@@ -237,6 +241,12 @@ async function buildWorld(data, scene, renderer) {
       if (shopStreet) tile += 4;
     }
     const rcol = new THREE.Color(pitched ? pick(rnd, ROOF_P) : pick(rnd, ROOF_F));
+    // Paczka O: prawdziwy kolor dachu z ortofoto GUGiK 2025 (src/01f_roofcolors.js);
+    // bez danych zostaje kolor proceduralny.
+    if (typeof ROOF_COLOR_IDX !== 'undefined' && ROOF_COLOR_IDX[bi] !== 255 && kind !== 'church' && kind !== 'chapel' && kind !== 'castle') {
+      rcol.set(ROOF_PAL[ROOF_COLOR_IDX[bi]]);
+      if (!TOON) rcol.multiplyScalar(0.72);
+    }
     let cx = 0, cz = 0; const n = ring.length / 2; for (let i = 0; i < ring.length; i += 2) { cx += ring[i]; cz += ring[i + 1]; } cx /= n; cz /= n;
     const ch = getChunk(cx, cz);
     const dominican = kind === 'church' && Math.hypot(cx + 87, cz + 69) < 45;
@@ -1017,6 +1027,16 @@ function buildTrees(density) {
   const MAX = Math.round(70000 * density);
   const t = W.data.trees;
   for (let i = 0; i < t.length; i += 2) { if (!nearRallyRoute(t[i], t[i + 1]) && !nearRoad(t[i], t[i + 1], 0.5)) list.push([t[i], t[i + 1], 0, 0.8 + rnd() * 0.5]); }
+  // Paczka O: prawdziwe korony drzew z lidaru GUGiK 2025 (src/01g_crowns.js),
+  // centrum, osiedla i Jezioro; te same zabezpieczenia co roślinność paczki L.
+  let crownCount = 0;
+  if (typeof LIDAR_CROWNS !== 'undefined') {
+    for (const [cx, cz, cs] of LIDAR_CROWNS) {
+      if (nearRallyRoute(cx, cz) || nearRoad(cx, cz, 1.5) || insideBuilding(cx, cz, 1.5) || inWater(cx, cz)) continue;
+      list.push([cx, cz, 0, cs]); crownCount++;
+    }
+  }
+  window.__crownCount = crownCount;
   // Paczka L (FastNoise Lite): drzewa rosną w skupiskach z polanami zamiast
   // równomiernego rozrzutu; w gęstych miejscach dokłada niskie krzewy.
   const bushes = [];
