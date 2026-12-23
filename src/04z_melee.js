@@ -131,19 +131,47 @@ function meleeBuf(key, dur, fill) {
   fill(d, n, ac.sampleRate); MELEE[key] = b; return b;
 }
 function meleePlay(buf, vol) {
-  const ac = typeof audioCtx === 'function' ? audioCtx() : null; if (!ac || !buf) return;
+  const ac = typeof audioCtx === 'function' ? audioCtx() : null; if (!ac || !buf || G.paused) return;
+  const level = typeof sfxVol === 'function' ? sfxVol() : 0.7; if (level <= 0.001) return;
   const src = ac.createBufferSource(), g = ac.createGain();
-  g.gain.value = vol * (typeof sfxVol === 'function' ? sfxVol() : 0.7);
+  g.gain.value = vol * level;
   src.buffer = buf; src.connect(g); g.connect(ac.destination); src.start();
 }
+function meleeFresh(dur, fill) {
+  const ac = typeof audioCtx === 'function' ? audioCtx() : null; if (!ac) return null;
+  const n = Math.floor(ac.sampleRate * dur); const b = ac.createBuffer(1, n, ac.sampleRate); const d = b.getChannelData(0);
+  fill(d, n, ac.sampleRate); return b;
+}
 function meleeWhoosh() {
-  meleePlay(meleeBuf('bufW', 0.12, (d, n) => { for (let i = 0; i < n; i++) { const k = i / n; d[i] = (Math.random() * 2 - 1) * Math.sin(k * Math.PI) * (0.3 + k); } }), 0.16);
+  const sweep = 0.92 + Math.random() * 0.18;
+  meleePlay(meleeFresh(0.18, (d, n, rate) => {
+    let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const k = i / n;
+      const env = Math.sin(Math.PI * Math.min(1, k * 1.15)) * (0.25 + 0.75 * k);
+      const w = Math.random() * 2 - 1;
+      lp += (w - lp) * (0.08 + 0.35 * k * sweep);
+      d[i] = (w * 0.35 + lp * 0.9) * env;
+    }
+  }), 0.28);
 }
 function meleeThump(weapon) {
-  meleePlay(meleeBuf(weapon ? 'bufC' : 'bufT', 0.14, (d, n, rate) => {
-    const f = weapon ? 180 : 90;
-    for (let i = 0; i < n; i++) { const k = 1 - i / n; d[i] = Math.sin(i / rate * f * Math.PI * 2) * k * k + (Math.random() * 2 - 1) * k * 0.25; }
-  }), weapon ? 0.34 : 0.28);
+  const body = (weapon ? 168 : 78) * (0.9 + Math.random() * 0.22);
+  const slap = (weapon ? 420 : 240) * (0.88 + Math.random() * 0.28);
+  const dur = weapon ? 0.22 : 0.2;
+  meleePlay(meleeFresh(dur, (d, n, rate) => {
+    let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / rate, k = 1 - i / n;
+      const thump = Math.sin(t * body * Math.PI * 2 * (1 - t * 1.6)) * Math.exp(-t * 16);
+      const crack = Math.sin(t * slap * Math.PI * 2) * Math.exp(-t * 38);
+      const w = Math.random() * 2 - 1;
+      lp += (w - lp) * 0.18;
+      const flesh = lp * Math.exp(-t * 22);
+      d[i] = thump * 0.95 + crack * 0.28 + flesh * 0.55 + w * Math.exp(-t * 70) * 0.22;
+      d[i] *= k > 0 ? 1 : 0;
+    }
+  }), weapon ? 0.52 : 0.46);
 }
 function meleeBurst(word, x, y, z, hx, hz) {
   const p = MELEE.pow.find((q) => q.t >= q.life); if (!p) return;

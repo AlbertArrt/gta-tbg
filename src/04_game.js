@@ -172,7 +172,7 @@ async function init() {
   player = { x: 0, z: 0, y: 0, vy: 0, h: 0, mesh: makeWalker({ comic: true, hairStyle: 'cap', shirt: 0xf6d34a, jacket: 0xe8503a, pants: 0x243056, bag: 0xf7f1e4 }), speed: 0, onGround: true };
   scene.add(player.mesh);
   spawnAtRynek();
-  spawnCars(); spawnEgg(); if (typeof initRally === 'function') initRally(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); if (typeof initMelee === 'function') initMelee(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED MELEE-FIGHT
+  spawnCars(); spawnEgg(); if (typeof initRally === 'function') initRally(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); if (typeof initMelee === 'function') initMelee(); if (typeof initParked === 'function') initParked(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED MELEE-FIGHT
   applyTime(); applyQuality(); if (typeof initWeather === 'function') initWeather();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
@@ -645,7 +645,7 @@ function loop() {
     else if (G.cut) { G.cut.t -= dt; if (G.mode === 'car') updateCar(activeCar, dt, { thr: 0, steer: 0, hand: true }); if (G.cut.t <= 0) { const f = G.cut.fn; G.cut = null; f(); } }
     else if (G.mode === 'boat' && typeof updateBoat === 'function') updateBoat(dt);
     else if (G.mode === 'foot') updateFoot(dt); else updateCar(activeCar, dt, true);
-    updateParked(dt);
+    updateParked(dt); if (typeof tickParked === 'function') tickParked(dt);
     updateTraffic(dt); updatePolice(dt); updateDamage(dt); updateShops(dt);
     updateEgg(dt); if (typeof updateRally === 'function') updateRally(dt); updateMissions(dt); updateNav(dt); updateGarages(dt); updateDriveFx(dt); if (typeof foamTick === 'function') foamTick(dt); if (typeof updateMelee === 'function') updateMelee(dt); if (typeof updateRange === 'function') updateRange(dt);
     const eh = G.inRange ? null : (eggHint() || missionHint() || (typeof rangeHint === 'function' ? rangeHint() : null) || garageHint() || shopHint());

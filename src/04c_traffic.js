@@ -497,7 +497,15 @@ function updateTraffic(dt) {
     if (typeof aiTrafficTick === 'function') target = aiTrafficTick(c, a, e, dt, target); // PACZKA B: ustępowanie pieszym, postój autobusu
     const look = 7 + a.v * 1.4; let block = 1e9;
     const chk = (ox, oz, rr) => { const dx = ox - c.x, dz = oz - c.z; const fw = dx * fx + dz * fz; if (fw <= 0 || fw > look) return; const lat = Math.abs(dx * fz - dz * fx); if (lat < (c.rad || 0.95) + 1.15 + rr) block = Math.min(block, fw); };
-    for (const o of cars) if (o !== c && (o.g.visible || o.proxyOn) && Math.abs(o.x - c.x) < look && Math.abs(o.z - c.z) < look) chk(o.x, o.z, 0);
+    for (const o of cars) {
+      if (o === c || !(o.g.visible || o.proxyOn) || Math.abs(o.x - c.x) >= look || Math.abs(o.z - c.z) >= look) continue;
+      // Zaparkowane przy krawężniku nie stoją w pasie: pomijamy je, gdy są wyraźnie z boku.
+      if (o.parked && o.speed < 0.35) {
+        const dx = o.x - c.x, dz = o.z - c.z, lat = Math.abs(dx * fz - dz * fx);
+        if (lat > 1.62) continue;
+      }
+      chk(o.x, o.z, 0);
+    }
     if (G.mode === 'foot') chk(player.x, player.z, 0.4);
     for (const p of TR.peds) if (p.on && Math.abs(p.x - c.x) < look && Math.abs(p.z - c.z) < look) chk(p.x, p.z, 0.2);
     if (block < 1e9) { const gap = 6.2 + a.v * .72; if (block < gap + 7) target = Math.min(target, Math.max(0, (block - 5.4) * .58)); }
