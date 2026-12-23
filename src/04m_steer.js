@@ -88,6 +88,11 @@ function yukaTrafficSpeed(c, a, e, dt, cap) {
   for (const o of cars) {
     if (o === c || !(o.g.visible || o.proxyOn)) continue;
     if (Math.hypot(o.x - c.x, o.z - c.z) > 16) continue;
+    if (o.parked && o.speed < 0.35) {
+      const dx = o.x - c.x, dz = o.z - c.z;
+      const lat = Math.abs(dx * Math.cos(c.h) - dz * Math.sin(c.h));
+      if (lat > 1.62) continue;
+    }
     if (!o._ent) { o._ent = new GameEntity(); }
     o._ent.position.set(o.x, 0, o.z);
     o._ent.boundingRadius = (o.rad || 1) + 0.4;

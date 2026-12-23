@@ -179,38 +179,84 @@ function updateDriveFx(dt) {
 }
 
 // ---- procedural audio: engine (rpm + gears), tyre squeal, crunch, coin
-const ENG = { gear: 1, rpm: 0.2, shiftT: 0, on: false };
+const ENG = { gear: 1, rpm: 0.2, shiftT: 0, on: false, thr: 0 };
 function sfxVol() { return settings.sfxVol === undefined ? 0.7 : settings.sfxVol; }
-function noiseBuf(ac, sec) { const b = ac.createBuffer(1, Math.floor(ac.sampleRate * sec), ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+function noiseBuf(ac, sec) {
+  const n = Math.floor(ac.sampleRate * sec), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  // Koniec bufora dochodzi do pierwszej próbki, żeby pętla nie trzaskała.
+  const fade = Math.min(768, Math.floor(n / 6));
+  const head = d[0];
+  for (let i = 0; i < fade; i++) {
+    const t = i / (fade - 1);
+    d[n - fade + i] = d[n - fade + i] * (1 - t) + head * t;
+  }
+  d[n - 1] = head;
+  return b;
+}
+function engineClass(c) {
+  const m = (c && c.model) || '';
+  if (!c) return { pitch: 1, bright: 1, rumble: 0.85, noise: 0.34 };
+  if (c.scooter || m === 'scooter') return { pitch: 1.85, bright: 1.35, rumble: 0.4, noise: 0.22 };
+  if (c.bus || m === 'bus') return { pitch: 0.62, bright: 0.7, rumble: 1.2, noise: 0.55 };
+  if (m === 'sport') return { pitch: 1.4, bright: 1.28, rumble: 0.55, noise: 0.26 };
+  if (m === 'muscle' || c.police || m === 'kpolice') return { pitch: 0.68, bright: 0.82, rumble: 1.3, noise: 0.4 };
+  if (c.offroad || m === 'jeep') return { pitch: 0.78, bright: 0.8, rumble: 1.08, noise: 0.48 };
+  if (m === 'kvan' || m === 'ktruck' || m === 'kpickup') return { pitch: 0.8, bright: 0.74, rumble: 1.12, noise: 0.52 };
+  if (m === 'khatch' || m === 'hatch' || m === 'ktaxi') return { pitch: m === 'ktaxi' ? 1.05 : 1.22, bright: 1.12, rumble: 0.7, noise: 0.3 };
+  const st = c.st;
+  return { pitch: st ? st.pitch : 1, bright: 1, rumble: 0.88, noise: 0.34 };
+}
 function engineBuild(ac) {
   const out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
-  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600; lp.Q.value = 2.5; lp.connect(out);
-  const sh = ac.createWaveShaper(); const cv = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; cv[i] = Math.tanh(x * 2.2); } sh.curve = cv; sh.connect(lp);
-  const o1 = ac.createOscillator(); o1.type = 'sawtooth'; const o2 = ac.createOscillator(); o2.type = 'square';
-  const g1 = ac.createGain(); g1.gain.value = 0.55; const g2 = ac.createGain(); g2.gain.value = 0.45; o1.connect(g1); o2.connect(g2); g1.connect(sh); g2.connect(sh);
-  const lfo = ac.createOscillator(); lfo.frequency.value = 22; const lg = ac.createGain(); lg.gain.value = 6; lfo.connect(lg); lg.connect(o1.frequency); // combustion rumble
-  o1.start(); o2.start(); lfo.start();
-  const sq = ac.createBufferSource(); sq.buffer = noiseBuf(ac, 1.5); sq.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1900; bp.Q.value = 7; const sg = ac.createGain(); sg.gain.value = 0; sq.connect(bp); bp.connect(sg); sg.connect(ac.destination); sq.start();
-  Object.assign(ENG, { ac, out, lp, o1, o2, lfo, sg, bp, built: true });
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600; lp.Q.value = 1.4; lp.connect(out);
+  const sh = ac.createWaveShaper(); const cv = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; cv[i] = Math.tanh(x * 1.8); } sh.curve = cv; sh.connect(lp);
+  const o1 = ac.createOscillator(); o1.type = 'sawtooth';
+  const o2 = ac.createOscillator(); o2.type = 'sine';
+  const o3 = ac.createOscillator(); o3.type = 'square';
+  const g1 = ac.createGain(); g1.gain.value = 0.5;
+  const g2 = ac.createGain(); g2.gain.value = 0.42;
+  const g3 = ac.createGain(); g3.gain.value = 0.12;
+  o1.connect(g1); o2.connect(g2); o3.connect(g3); g1.connect(sh); g2.connect(sh); g3.connect(sh);
+  const lfo = ac.createOscillator(); lfo.frequency.value = 18; const lg = ac.createGain(); lg.gain.value = 4.5; lfo.connect(lg); lg.connect(o1.frequency);
+  o1.start(); o2.start(); o3.start(); lfo.start();
+  const nz = ac.createBufferSource(); nz.buffer = noiseBuf(ac, 2.4); nz.loop = true;
+  const nbp = ac.createBiquadFilter(); nbp.type = 'bandpass'; nbp.frequency.value = 420; nbp.Q.value = 0.8;
+  const ng = ac.createGain(); ng.gain.value = 0; nz.connect(nbp); nbp.connect(ng); ng.connect(lp); nz.start();
+  const sq = ac.createBufferSource(); sq.buffer = noiseBuf(ac, 2.0); sq.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1900; bp.Q.value = 7; const sg = ac.createGain(); sg.gain.value = 0; sq.connect(bp); bp.connect(sg); sg.connect(ac.destination); sq.start();
+  Object.assign(ENG, { ac, out, lp, o1, o2, o3, g3, lfo, ng, nbp, sg, bp, built: true });
 }
 function engineTick(dt) {
   const c = activeCar; const on = G.started && !G.paused && !G.cut && G.mode === 'car' && c && !c.wrecked && sfxVol() > 0;
   if (!ENG.built) { if (!on) return; const ac = audioCtx(); if (!ac) return; engineBuild(ac); }
   const ac = ENG.ac, t = ac.currentTime;
-  if (!on) { if (ENG.on) { ENG.out.gain.setTargetAtTime(0, t, 0.08); ENG.sg.gain.setTargetAtTime(0, t, 0.05); ENG.on = false; } return; }
+  if (!on) { if (ENG.on) { ENG.out.gain.setTargetAtTime(0, t, 0.08); ENG.sg.gain.setTargetAtTime(0, t, 0.05); if (ENG.ng) ENG.ng.gain.setTargetAtTime(0, t, 0.05); ENG.on = false; } return; }
   ENG.on = true; dt = Math.min(dt, 0.05);
-  const st = c.st, top = st ? st.maxv : (c.offroad ? 41 : 48), G_ = st ? st.gears : 5, pitch = c.scooter ? 1.9 : st ? st.pitch : c.police ? 0.85 : c.offroad ? 0.8 : 1;
+  const cls = engineClass(c);
+  const st = c.st, top = st ? st.maxv : (c.offroad ? 41 : c.bus ? 30 : 48), G_ = st ? st.gears : (c.scooter ? 4 : 5);
+  const pitch = cls.pitch * (c.nitroOn ? 1.06 : 1);
   const v = Math.abs(c.vFl || 0), band = top / G_, thr = Math.max(0, c.thrl || 0);
+  ENG.thr += (thr - ENG.thr) * Math.min(1, dt * 8);
   if (v > band * ENG.gear * 0.98 && ENG.gear < G_) { ENG.gear++; ENG.shiftT = 0.16; } else if (ENG.gear > 1 && v < band * (ENG.gear - 1) * 0.8) ENG.gear--;
-  const lo = ENG.gear === 1 ? 0 : band * (ENG.gear - 1) * 0.8; let r = Math.max(0, Math.min(1.05, (v - lo) / (band * ENG.gear - lo)));
+  const lo = ENG.gear === 1 ? 0 : band * (ENG.gear - 1) * 0.8; let r = Math.max(0, Math.min(1.05, (v - lo) / Math.max(0.01, band * ENG.gear - lo)));
   r = ENG.gear === 1 ? r : 0.3 + r * 0.7;
-  if (c.air || (c.handl && thr > 0 && v < 6)) r = Math.max(r, thr * 0.9); // revving in the air / burnout
-  const tgt = 0.16 + r * 0.84; ENG.rpm += (tgt - ENG.rpm) * Math.min(1, dt * (ENG.shiftT > 0 ? 14 : 7)); ENG.shiftT = Math.max(0, ENG.shiftT - dt);
-  const f = (34 + ENG.rpm * 128) * pitch * (c.nitroOn ? 1.06 : 1), vol = sfxVol();
-  ENG.o1.frequency.setTargetAtTime(f, t, 0.03); ENG.o2.frequency.setTargetAtTime(f * 0.5, t, 0.03); ENG.lfo.frequency.setTargetAtTime(f * 0.25, t, 0.05);
-  ENG.lp.frequency.setTargetAtTime(260 + ENG.rpm * 1500 + thr * 700 + (c.nitroOn ? 600 : 0), t, 0.05);
-  const gain = (0.035 + 0.035 * thr + 0.025 * ENG.rpm) * vol * (ENG.shiftT > 0 ? 0.35 : 1) * (c.hp < 15 ? 0.8 + Math.random() * 0.3 : 1);
-  ENG.out.gain.setTargetAtTime(gain, t, 0.04);
+  if (c.air || (c.handl && thr > 0 && v < 6)) r = Math.max(r, thr * 0.9);
+  const idle = 0.18;
+  const tgt = Math.max(idle, idle + r * 0.82 + ENG.thr * 0.12);
+  const follow = ENG.shiftT > 0 ? 14 : (tgt > ENG.rpm ? 9 : 4.2);
+  ENG.rpm += (tgt - ENG.rpm) * Math.min(1, dt * follow); ENG.shiftT = Math.max(0, ENG.shiftT - dt);
+  const f = (32 + ENG.rpm * 136) * pitch, vol = sfxVol();
+  ENG.o1.frequency.setTargetAtTime(f, t, 0.035);
+  ENG.o2.frequency.setTargetAtTime(f * 0.5, t, 0.04);
+  ENG.o3.frequency.setTargetAtTime(f * 2, t, 0.04);
+  ENG.g3.gain.setTargetAtTime(0.06 + 0.1 * cls.bright * ENG.rpm, t, 0.06);
+  ENG.lfo.frequency.setTargetAtTime(Math.max(8, f * 0.22), t, 0.05);
+  const decel = ENG.thr < 0.08 && ENG.rpm > 0.38;
+  ENG.lp.frequency.setTargetAtTime((220 + ENG.rpm * 1450 * cls.bright + ENG.thr * 780 + (c.nitroOn ? 600 : 0)) * (decel ? 0.78 : 1), t, 0.06);
+  ENG.nbp.frequency.setTargetAtTime(280 + ENG.rpm * 520 + ENG.thr * 240, t, 0.08);
+  ENG.ng.gain.setTargetAtTime((0.04 + cls.noise * (0.08 + ENG.rpm * 0.1 + (decel ? 0.08 : 0))) * vol, t, 0.07);
+  const gain = (0.05 + 0.045 * ENG.thr + 0.04 * ENG.rpm) * vol * cls.rumble * (ENG.shiftT > 0 ? 0.4 : 1) * (c.hp < 15 ? 0.8 + Math.random() * 0.3 : 1);
+  ENG.out.gain.setTargetAtTime(gain, t, 0.05);
   ENG.sg.gain.setTargetAtTime((DRV.slip || 0) * 0.05 * vol, t, 0.06); ENG.bp.frequency.setTargetAtTime(1500 + Math.abs(c.vRl || 0) * 40, t, 0.1);
 }
 function sfxCrunch(k) {

@@ -405,27 +405,60 @@ function updateShops(dt) {
 }
 // ---------- Web Audio siren + hit sound
 function audioCtx() {
+  if (typeof AMB !== 'undefined' && AMB.ac) POL.ac = AMB.ac;
   if (POL.ac === undefined) { try { POL.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { POL.ac = null; } }
   if (POL.ac && POL.ac.state === 'suspended' && G.started) POL.ac.resume().catch(() => {});
   return POL.ac;
 }
+function sfxLevel() { return typeof sfxVol === 'function' ? sfxVol() : (settings.sfxVol === undefined ? 0.7 : settings.sfxVol); }
+function sirenStop() {
+  const s = POL.siren; if (!s) return;
+  try { s.o.stop(); s.o2.stop(); s.o3.stop(); } catch (e) { /* already stopped */ }
+  POL.siren = null; G.sirenVol = 0;
+}
 function sirenUpdate(dist, dt) {
-  const want = dist < 260 && G.started && !G.paused; const ac = want || POL.siren ? audioCtx() : null; if (!ac) return;
+  const volSet = sfxLevel();
+  const chasing = WANT.stars > 0 && dist < 280;
+  const want = chasing && G.started && !G.paused && volSet > 0.001;
+  const ac = want || POL.siren ? audioCtx() : null; if (!ac) return;
   if (!POL.siren && want) {
-    const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter();
-    o.type = 'sawtooth'; o2.type = 'square'; lp.type = 'lowpass'; lp.frequency.value = 2200; g.gain.value = 0;
-    o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(ac.destination); o.start(); o2.start(); POL.siren = { o, o2, g, ph: 0 };
+    // Dwuton polskiej syreny policyjnej: na przemian wyższy i niższy ton, z harmoniczną.
+    const o = ac.createOscillator(), o2 = ac.createOscillator(), o3 = ac.createOscillator();
+    const g = ac.createGain(), lp = ac.createBiquadFilter(), hp = ac.createBiquadFilter();
+    o.type = 'sawtooth'; o2.type = 'square'; o3.type = 'sine';
+    lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = 0.7;
+    hp.type = 'highpass'; hp.frequency.value = 280;
+    g.gain.value = 0;
+    o.connect(lp); o2.connect(lp); o3.connect(lp); lp.connect(hp); hp.connect(g); g.connect(ac.destination);
+    o.start(); o2.start(); o3.start();
+    POL.siren = { o, o2, o3, g, lp, ph: 0, silent: 0 };
   }
-  if (!POL.siren) return; const s = POL.siren; s.ph += dt;
-  const fq = 720 + 520 * (0.5 + 0.5 * Math.sin(s.ph * 2 * Math.PI / 3.2)) * (WANT.stars >= 3 ? 1 : 1);
-  const yelp = WANT.stars >= 3 ? (Math.floor(s.ph * 4) % 2 ? 1.25 : 1) : 1;
-  s.o.frequency.setTargetAtTime(fq * yelp, ac.currentTime, 0.02); s.o2.frequency.setTargetAtTime(fq * yelp * 0.5, ac.currentTime, 0.02);
-  const vol = want ? 0.07 * clamp(1 - dist / 260, 0, 1) ** 1.5 : 0; s.g.gain.setTargetAtTime(vol, ac.currentTime, 0.1);
+  if (!POL.siren) return;
+  const s = POL.siren; s.ph += dt;
+  const yelp = WANT.stars >= 3;
+  const period = yelp ? 0.22 : 0.46;
+  const hi = yelp ? 1040 : 910;
+  const lo = yelp ? 760 : 640;
+  const step = Math.floor(s.ph / period) % 2;
+  const fq = step ? hi : lo;
+  const t = ac.currentTime;
+  s.o.frequency.setTargetAtTime(fq, t, 0.018);
+  s.o2.frequency.setTargetAtTime(fq * 0.5, t, 0.02);
+  s.o3.frequency.setTargetAtTime(fq * 2, t, 0.02);
+  const near = clamp(1 - dist / 280, 0, 1);
+  s.lp.frequency.setTargetAtTime(700 + near * 2100, t, 0.08);
+  const vol = want ? volSet * 0.16 * (near ** 1.35) : 0;
+  s.g.gain.setTargetAtTime(vol, t, want ? 0.06 : 0.05);
   G.sirenVol = vol;
+  if (!want) {
+    s.silent += dt;
+    if (s.silent > 0.35) sirenStop();
+  } else s.silent = 0;
 }
 function sfxHit(k) {
-  const ac = audioCtx(); if (!ac) return;
+  const ac = audioCtx(); if (!ac || G.paused) return;
+  const vol = sfxLevel() * k; if (vol <= 0.001) return;
   const n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
-  const g = ac.createGain(); g.gain.value = 0.25 * k; n.buffer = b; n.connect(g); g.connect(ac.destination); n.start();
+  const g = ac.createGain(); g.gain.value = 0.25 * vol; n.buffer = b; n.connect(g); g.connect(ac.destination); n.start();
 }
