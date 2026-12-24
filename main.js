@@ -14434,12 +14434,11 @@ function splashAt(x, y, z, n) {
 // Prawdziwy odcinek rajdowy: własna trasa (spline) w terenie wschodniego brzegu Jeziora
 // Tarnobrzeskiego i Zwierzyńca, niezależna od checkpointów off-road (src/04b_offroad.js).
 // Widoczna szutrowa wstęga drogi ze śladami kół, taśmy i słupki na zakrętach, kibice za
-// taśmami (kara +10 s za wjechanie w strefę kibiców), opis zakrętów jak u pilota
-// (skala 1–6, PL/EN), kara +5 s za wypadnięcie z trasy, wyzwanie dnia z seeda daty
+// taśmami (kara +10 s za wjechanie w strefę kibiców), kara +5 s za wypadnięcie z trasy, wyzwanie dnia z seeda daty
 // Europe/Warsaw. Najlepsze czasy w localStorage gtatbg_rally; format zapisu gry bez zmian.
 // Geometria scalana/instancjonowana: wstęga, taśmy, strzałki = pojedyncze meshe,
 // słupki i kibice = InstancedMesh. Bez świateł punktowych.
-const RALLY = { running: false, mode: 'normal', route: [], i: 0, t0: 0, penalty: 0, offT: 0, coolT: 0, fanCoolT: 0, best: 0, dailyBest: 0, dailyKey: '', objs: [], gates: [], hud: null, note: null, last: 0, done: false, samples: [], corners: [], zones: [], cps: [], sIdx: 0, carS: 0, distRoute: 0, noteText: '' };
+const RALLY = { running: false, mode: 'normal', route: [], i: 0, t0: 0, penalty: 0, offT: 0, coolT: 0, fanCoolT: 0, best: 0, dailyBest: 0, dailyKey: '', objs: [], gates: [], hud: null, last: 0, done: false, samples: [], corners: [], zones: [], cps: [], sIdx: 0, carS: 0, distRoute: 0 };
 // Punkty kontrolne trasy (metry lokalne, z = południe). Przebieg sprawdzony względem
 // wody i budynków z danych OSM: spline nie wchodzi w jezioro, stawy ani budynki.
 const RALLY_PTS = [[-930, 2620], [-880, 2820], [-740, 3000], [-700, 3260], [-560, 3440], [-400, 3360], [-420, 3640], [-430, 3920], [-400, 4140], [-620, 4300], [-840, 4220], [-760, 4460], [-520, 4420], [-420, 4640], [-700, 4780], [-980, 4660], [-1040, 4900], [-760, 5000]];
@@ -14712,7 +14711,6 @@ function initRally() {
     return { g, ring, beam, x, z, i };
   });
   const hud = document.createElement('div'); hud.id = 'rally'; hud.className = 'hidden'; $('hud').appendChild(hud); RALLY.hud = hud;
-  const note = document.createElement('div'); note.id = 'rallyNote'; note.className = 'hidden'; $('hud').appendChild(note); RALLY.note = note;
   window.__rally = RALLY; RALLY.update = updateRally; RALLY.dailyRoute = rallyDailyRoute; RALLY.dateKey = rallyDateKey; RALLY.startStage = rallyStart; RALLY.teleport = rallyTeleport;
 }
 // Teleport na start rajdu: w aucie przenosi auto przed bramy, pieszo postać
@@ -14788,7 +14786,7 @@ function rallyJournalCard() {
   rec.textContent = (RALLY.best ? txt('Rekord ', 'Record ') + fmtT(RALLY.best) : txt('Jeszcze bez rekordu', 'No record yet'))
     + ' · ' + (RALLY.dailyBest ? txt('wyzwanie dnia ', 'daily challenge ') + fmtT(RALLY.dailyBest) : txt('wyzwanie dnia bez czasu', 'daily challenge not run yet'));
   card.appendChild(rec);
-  const p = document.createElement('p'); p.textContent = txt('Szutrowy odcinek ok. 4,4 km, kibice, opisy zakrętów jak u pilota i kary za wypadnięcie z trasy. Teleport stawia Cię przed bramami RAJD i WYZWANIE DNIA.', 'A gravel stage of about 4.4 km, spectators, co-driver corner notes and off-stage penalties. Teleport puts you in front of the RALLY and DAILY CHALLENGE gates.'); card.appendChild(p);
+  const p = document.createElement('p'); p.textContent = txt('Szutrowy odcinek ok. 4,4 km, kibice i kary za wypadnięcie z trasy. Teleport stawia Cię przed bramami RAJD i WYZWANIE DNIA.', 'A gravel stage of about 4.4 km, spectators and off-stage penalties. Teleport puts you in front of the RALLY and DAILY CHALLENGE gates.'); card.appendChild(p);
   const btns = document.createElement('div'); btns.className = 'jBtns';
   const tp = document.createElement('button'); tp.type = 'button'; tp.textContent = txt('Teleport na start', 'Teleport to start');
   tp.onclick = () => { closeJournal(); rallyTeleport(); };
@@ -14805,7 +14803,7 @@ function rallyStart(mode) {
   if (mode === 'daily') { const k = rallyDateKey(); if (k !== RALLY.dailyKey) { RALLY.dailyKey = k; RALLY.dailyBest = 0; } }
   toast(mode === 'daily'
     ? txt('Wyzwanie dnia ' + RALLY.dailyKey + ' – odcinek rajdowy, ', 'Daily challenge ' + RALLY.dailyKey + ' – rally stage, ') + RALLY.route.length + txt(' checkpointów!', ' checkpoints!')
-    : txt('Odcinek rajdowy nad Jeziorem – ', 'Rally stage by the Lake – ') + RALLY.route.length + txt(' checkpointów, słuchaj pilota!', ' checkpoints, listen to your co-driver!'), 3000);
+    : txt('Odcinek rajdowy nad Jeziorem – ', 'Rally stage by the Lake – ') + RALLY.route.length + txt(' checkpointów!', ' checkpoints!'), 3000);
   rallyHud();
 }
 function rallyFinish() {
@@ -14818,19 +14816,9 @@ function rallyFinish() {
   toast(txt('META rajdu! Czas ', 'RALLY FINISH! Time ') + fmtT(t) + (RALLY.penalty ? txt(' (w tym kary +', ' (incl. penalties +') + RALLY.penalty + ' s)' : '') + (rec ? txt(' – nowy rekord!', ' – new record!') : ''), 5500);
   rallyHud();
 }
-// Opis zakrętu jak u pilota: „lewy 3, ciasny” / „right 5, fast” / „nawrót prawy”.
-function rallyNoteText(c) {
-  const left = c.dir === 'L';
-  if (c.grade === 1) return txt(left ? 'nawrót lewy' : 'nawrót prawy', left ? 'hairpin left' : 'hairpin right');
-  const base = txt(left ? 'lewy ' : 'prawy ', left ? 'left ' : 'right ') + c.grade;
-  const qual = c.grade === 2 ? txt(', bardzo ciasny', ', very tight')
-    : c.grade === 3 ? txt(', ciasny', ', tight')
-    : c.grade === 6 ? txt(', szybki', ', fast') : '';
-  return base + qual;
-}
 function rallyHud() {
   const el = RALLY.hud; if (!el) return;
-  if (!RALLY.running) { el.classList.add('hidden'); if (RALLY.note) RALLY.note.classList.add('hidden'); return; }
+  if (!RALLY.running) { el.classList.add('hidden'); return; }
   const t = (performance.now() - RALLY.t0) / 1000 + RALLY.penalty;
   const best = RALLY.mode === 'daily' ? RALLY.dailyBest : RALLY.best;
   el.classList.remove('hidden');
@@ -14839,17 +14827,6 @@ function rallyHud() {
     + (RALLY.penalty ? ' · <span style="color:#ff7a6a">+' + RALLY.penalty + ' s</span>' : '')
     + (best ? txt(' · rekord ', ' · record ') + fmtT(best) : '')
     + ' <span id="rallyArrow" style="display:inline-block">⬆</span> <span id="rallyDist"></span>';
-  // opis następnego zakrętu
-  const note = RALLY.note;
-  if (note) {
-    const next = RALLY.corners.find((c) => c.s > RALLY.carS + 12);
-    if (next && next.s - RALLY.carS < 230) {
-      const d = Math.round(next.s - RALLY.carS);
-      RALLY.noteText = rallyNoteText(next);
-      note.innerHTML = (next.dir === 'L' ? '↩ ' : '↪ ') + RALLY.noteText + ' · ' + d + ' m';
-      note.classList.remove('hidden');
-    } else { RALLY.noteText = ''; note.classList.add('hidden'); }
-  }
 }
 // Postęp auta wzdłuż trasy: najbliższa próbka w oknie wokół ostatniej pozycji.
 function rallyTrack(px, pz) {
