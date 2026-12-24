@@ -103,8 +103,33 @@ body.pad #touch{display:none!important}
   #hint{bottom:14px;top:auto;max-width:52vw;text-align:center;font-size:14px}
   #toast{top:96px}
 }
-#rally{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);background:rgba(10,24,20,.82);border:2px solid #44ff66;color:#d8ffe2;padding:6px 16px;border-radius:12px;font-weight:800;font-size:16px;white-space:nowrap}
-@media (max-width:950px),(max-height:500px){#rally{bottom:196px;font-size:13px;padding:4px 10px}}
+#rally{position:absolute;left:50%;top:calc(104px + env(safe-area-inset-top,0px));bottom:auto;transform:translateX(-50%);background:rgba(10,24,20,.82);border:2px solid #44ff66;color:#d8ffe2;padding:6px 16px;border-radius:12px;font-weight:800;font-size:16px;white-space:nowrap;width:max-content;max-width:calc(100vw - 460px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));z-index:13}
+@media (max-width:950px),(max-height:500px){#rally{font-size:13px;padding:4px 10px}}
+/* Telefon w poziomie: pigułka rajdu u góry, w połowie przerwy między minimapą a przyciskami. */
+@media (max-height:500px){
+  #rally{
+    --rally-gap-l:calc(136px + env(safe-area-inset-left,0px));
+    --rally-gap-r:calc(278px + env(safe-area-inset-right,0px));
+    top:calc(8px + env(safe-area-inset-top,0px));
+    left:calc(var(--rally-gap-l) + (100vw - var(--rally-gap-l) - var(--rally-gap-r)) / 2);
+    max-width:calc(100vw - var(--rally-gap-l) - var(--rally-gap-r));
+    font-size:13px;padding:4px 10px;
+  }
+}
+@media (max-height:500px) and (max-width:780px){
+  #rally{font-size:12px;padding:3px 8px}
+}
+/* Telefon w pionie: pod prędkościomierzem, środek i auto zostają wolne. */
+@media (max-width:700px) and (min-height:501px){
+  #rally{
+    top:calc(212px + env(safe-area-inset-top,0px));
+    left:50%;
+    width:max-content;
+    max-width:calc(100vw - 20px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));
+    white-space:normal;text-align:center;line-height:1.25;
+    font-size:13px;padding:4px 10px;
+  }
+}
 #race{position:absolute;left:50%;top:56px;transform:translateX(-50%);background:rgba(20,20,10,.78);border:2px solid #ffb020;color:#ffe9b0;padding:6px 16px;border-radius:12px;font-weight:800;font-size:16px;white-space:nowrap}
 #travelList button.egg{background:linear-gradient(90deg,#0a6f86,#14506b);border-color:#22e6ff;color:#dffaff}
 .tpflash{position:fixed;inset:0;background:radial-gradient(circle,#bff7ff 0%,#22e6ff 40%,rgba(0,40,60,0) 80%);pointer-events:none;z-index:50;animation:tpf .7s ease-out forwards}
@@ -204,7 +229,10 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
   #mhud{left:6px;top:168px;max-width:min(300px,52vw)}
   #objCard{width:min(220px,42vw);max-height:min(132px,calc(100vh - 230px));padding:4px 8px}
   #objCard b{font-size:13px}#objCard span,#objCard small{font-size:12px}#objCard em{font-size:15px}
-  #hpbar{bottom:auto;top:144px;right:8px;width:100px}
+  /* Liczba prędkości nad paskiem HP, km/h pod paskiem — bez nachodzenia. */
+  #speedVal{top:50px;font-size:32px}
+  #speedo .unit{top:112px}
+  #hpbar{bottom:auto;top:166px;right:8px;width:100px}
   .cdialog{bottom:4%;padding:10px 14px}.cdialog p{font-size:14px}.cdialog h3{font-size:18px}
   #radioPanel{width:230px}
 }
@@ -333,8 +361,18 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
   .gBody{grid-template-columns:1fr}
   #garage button{min-height:44px;font-size:15px}
   .gStat{grid-template-columns:92px 1fr 58px;font-size:12px}
-  #nitrobar{bottom:auto;top:124px;right:8px;width:100px}
+  #nitrobar{bottom:auto;top:182px;right:8px;width:100px}
   #drift{top:20%}
+}
+/* Niski telefon: prędkość, pasek i km/h nad przyciskiem Wysiądź. */
+@media (max-height:380px){
+  #wanted{top:82px}
+  #money{top:102px;font-size:16px}
+  #speedo{top:36px;transform:scale(.62)}
+  #speedVal{top:48px;font-size:26px}
+  #speedo .unit{top:100px}
+  #hpbar{top:134px;height:11px}
+  #nitrobar{top:150px}
 }
 @media (max-height:500px){ .gBody{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))} .gCard .gStats{display:none} .gTabs{margin:6px 0} }
 #journal{z-index:46;background:rgba(8,18,32,.45)}
@@ -391,5 +429,3 @@ select:disabled{opacity:.55;cursor:not-allowed}
 .langRow .langSwitch{margin:0}
 .osmBadge{margin:0 0 14px;font-size:15px;font-weight:700;line-height:1.35}
 .osmBadge a{color:#ffd23f;text-decoration:underline;text-underline-offset:2px}
-#rallyNote{position:absolute;left:50%;top:118px;transform:translateX(-50%);background:rgba(24,16,4,.85);border:2px solid #ffd23e;color:#ffe9a8;padding:6px 18px;border-radius:12px;font-weight:800;font-size:19px;white-space:nowrap}
-@media (max-width:950px),(max-height:500px){#rallyNote{top:150px;font-size:16px;padding:4px 12px}}
