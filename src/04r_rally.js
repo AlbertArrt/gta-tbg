@@ -19,7 +19,91 @@ function rallyDateKey() {
 function rallySeed(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function rallyRng(seed) { let a = seed >>> 0; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // Spline Catmull-Rom przez RALLY_PTS, próbki co ~6 m z odległością wzdłuż trasy.
+function rallyKey(x, z) { return Math.round(x * 2) / 2 + ',' + Math.round(z * 2) / 2; }
+function rallyStitchWislo() {
+  if (typeof W === 'undefined' || !W.roads) return null;
+  const segs = W.roads.filter((r) => r.name === 'Wisłostrada' && r.pts && r.pts.length >= 4);
+  if (segs.length < 4) return null;
+  const adj = new Map();
+  const add = (k, v) => { if (!adj.has(k)) adj.set(k, []); adj.get(k).push(v); };
+  segs.forEach((r, i) => {
+    add(rallyKey(r.pts[0], r.pts[1]), { i, rev: false });
+    add(rallyKey(r.pts[r.pts.length - 2], r.pts[r.pts.length - 1]), { i, rev: true });
+  });
+  const walk = (start) => {
+    const path = [], used = new Set();
+    let cur = start;
+    while (true) {
+      const opts = (adj.get(cur) || []).filter((o) => !used.has(o.i));
+      if (!opts.length) break;
+      const o = opts[0]; used.add(o.i);
+      const pts = segs[o.i].pts;
+      const coords = [];
+      for (let k = 0; k < pts.length; k += 2) coords.push([pts[k], pts[k + 1]]);
+      if (o.rev) coords.reverse();
+      if (path.length && Math.hypot(path[path.length - 1][0] - coords[0][0], path[path.length - 1][1] - coords[0][1]) < 1.2) path.push(...coords.slice(1));
+      else path.push(...coords);
+      const end = path[path.length - 1];
+      cur = rallyKey(end[0], end[1]);
+    }
+    let len = 0;
+    for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    return { path, len, n: used.size };
+  };
+  let best = null;
+  for (const [k, list] of adj) {
+    if (list.length !== 1) continue;
+    const got = walk(k);
+    if (!best || got.len > best.len) best = got;
+  }
+  if (!best || best.path.length < 8 || best.len < 2000) return null;
+  // Start at the city end of Wisłostrada and run southwest along the bypass.
+  const a = best.path[0], b = best.path[best.path.length - 1];
+  if (a[0] < b[0]) best.path.reverse();
+  return best.path;
+}
+function rallySamplesFromPath(path) {
+  const raw = [];
+  let carry = 0;
+  raw.push([path[0][0], path[0][1], 0]);
+  for (let i = 0; i < path.length - 1; i++) {
+    const ax = path[i][0], az = path[i][1], bx = path[i + 1][0], bz = path[i + 1][1];
+    const seg = Math.hypot(bx - ax, bz - az) || 1e-4;
+    let d = 6 - carry;
+    while (d < seg) {
+      const t = d / seg;
+      raw.push([ax + (bx - ax) * t, az + (bz - az) * t, i]);
+      d += 6;
+    }
+    carry = (carry + seg) % 6;
+  }
+  const last = path[path.length - 1];
+  raw.push([last[0], last[1], path.length - 2]);
+  return raw;
+}
 function rallyBuildSamples() {
+  const ring = rallyStitchWislo();
+  RALLY.asphalt = !!ring;
+  if (ring) {
+    const raw = rallySamplesFromPath(ring);
+    let s = 0;
+    RALLY.samples = raw.map((p, i) => {
+      if (i > 0) s += Math.hypot(p[0] - raw[i - 1][0], p[1] - raw[i - 1][1]);
+      const a = raw[Math.max(0, i - 1)], b = raw[Math.min(raw.length - 1, i + 1)];
+      let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+      return { x: p[0], z: p[1], s, dx, dz, seg: p[2] };
+    });
+    RALLY.length = s;
+    RALLY.corners = [];
+    RALLY.cps = [];
+    for (let d = 700; d < RALLY.length - 280; d += 700) {
+      const smp = RALLY.samples.reduce((best, q) => (Math.abs(q.s - d) < Math.abs(best.s - d) ? q : best), RALLY.samples[0]);
+      RALLY.cps.push([smp.x, smp.z]);
+    }
+    const end = RALLY.samples[RALLY.samples.length - 1];
+    RALLY.cps.push([end.x, end.z]);
+    return;
+  }
   const pts = RALLY_PTS, ext = [pts[0]].concat(pts, [pts[pts.length - 1]]);
   const raw = [];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -88,16 +172,11 @@ function rallyGate(x, z, h, color, labelPl, labelEn) {
   const postMat = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
   const glowMat = new THREE.MeshBasicMaterial({ color });
   for (const s of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 6.4, 10), postMat);
-    post.position.set(s * 4.4, 3.2, 0); post.castShadow = true; g.add(post);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), glowMat); ball.position.set(s * 4.4, 6.6, 0); g.add(ball);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.9, 12), new THREE.MeshLambertMaterial({ color: 0xff6a1e }));
-    cone.position.set(s * 3.4, 0.45, 1.6); cone.castShadow = true; g.add(cone);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 3.4, 8), postMat);
+    post.position.set(s * 4.6, 1.7, 0); post.castShadow = true; g.add(post);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), glowMat); ball.position.set(s * 4.6, 3.5, 0); g.add(ball);
   }
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.7, 0.45), glowMat); bar.position.y = 6.4; g.add(bar);
-  const lab = labelSprite(txt(labelPl, labelEn), '#' + new THREE.Color(color).getHexString(), 9);
-  lab.position.y = 8.0; g.add(lab);
-  if (typeof watchLabel === 'function') watchLabel(lab, labelPl, labelEn);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.28, 0.28), glowMat); bar.position.y = 3.5; g.add(bar);
   g.position.set(x, y, z); g.rotation.y = h; scene.add(g);
   return { g, x, z };
 }
@@ -231,15 +310,20 @@ function rallyAnimateFans(t) {
 function initRally() {
   rallyBuildSamples();
   rallyLoad();
-  rallyBuildRoad();
-  rallyBuildTapes();
-  rallyBuildFans();
-  const s0 = RALLY.samples[0];
+  if (!RALLY.asphalt) {
+    rallyBuildRoad();
+    rallyBuildTapes();
+    rallyBuildFans();
+  } else {
+    RALLY.zones = [];
+  }
+  const s0 = RALLY.asphalt ? (RALLY.samples.find((q) => q.s >= 220) || RALLY.samples[0]) : RALLY.samples[0];
   const h = Math.atan2(s0.dx, s0.dz);
   const px = s0.dz, pz = -s0.dx;
+  const gateSide = RALLY.asphalt ? 5.4 : 9;
   RALLY.gates = [
-    rallyGate(s0.x + px * 9, s0.z + pz * 9, h, 0xff8a1e, '🏁 RAJD', '🏁 RALLY'),
-    rallyGate(s0.x - px * 9, s0.z - pz * 9, h, 0x22e6ff, '📅 WYZWANIE DNIA', '📅 DAILY CHALLENGE'),
+    rallyGate(s0.x + px * gateSide, s0.z + pz * gateSide, h, 0xff8a1e, '🏁 RAJD', '🏁 RALLY'),
+    rallyGate(s0.x - px * gateSide, s0.z - pz * gateSide, h, 0x22e6ff, '📅 WYZWANIE DNIA', '📅 DAILY CHALLENGE'),
   ];
   RALLY.gates[0].mode = 'normal'; RALLY.gates[1].mode = 'daily';
   // Widoczna linia startu w poprzek szutrowej wstęgi, dokładnie na początku trasy.
@@ -256,10 +340,16 @@ function initRally() {
   // Start rajdu: auto stoi na osi drogi, 8 m przed linią startu i bramami,
   // dokładnie wzdłuż kierunku trasy. Wcześniej dziedziczyło boczne przesunięcie
   // bramy RAJD i stało po lewej stronie szutrowej wstęgi.
-  RALLY.start = { x: s0.x - s0.dx * 8, z: s0.z - s0.dz * 8, h, dx: s0.dx, dz: s0.dz, px, pz, gx: s0.x, gz: s0.z };
-  RALLY.car = new Car(scene, 0xff6a1e, RALLY.start.x, RALLY.start.z, h, { offroad: true });
-  cars.push(RALLY.car);
-  if (W.travel && !W.travel.some((t) => t[3] === 'rally')) W.travel.splice(3, 0, [bi('🏁 Rajd terenowy', '🏁 Dirt rally'), RALLY.start.x, RALLY.start.z, 'rally']);
+  const lead = RALLY.asphalt ? (RALLY.samples.find((q) => q.s >= 220) || s0) : s0;
+  const hx = Math.atan2(lead.dx, lead.dz);
+  RALLY.start = { x: lead.x - lead.dx * 8, z: lead.z - lead.dz * 8, h: hx, dx: lead.dx, dz: lead.dz, px: lead.dz, pz: -lead.dx, gx: lead.x, gz: lead.z };
+  if (typeof spawnCc0RallyCars === 'function') spawnCc0RallyCars();
+  rallyResetGrid();
+  if (!RALLY.car) {
+    RALLY.car = new Car(scene, 0xff6a1e, RALLY.start.x, RALLY.start.z, h, { offroad: true });
+    cars.push(RALLY.car);
+  }
+  if (W.travel && !W.travel.some((t) => t[3] === 'rally')) W.travel.splice(3, 0, [bi('🏁 Rajd po obwodnicy', '🏁 Ring road rally'), RALLY.start.x, RALLY.start.z, 'rally']);
   const end = RALLY.samples[RALLY.samples.length - 1];
   RALLY.finishGate = rallyGate(end.x, end.z, Math.atan2(end.dx, end.dz), 0x44ff66, '🏁 META', '🏁 FINISH');
   // pierścienie checkpointów nowej trasy
@@ -292,20 +382,14 @@ function rallyTeleport() {
   if (typeof WANT !== 'undefined' && WANT.stars > 0) { toast(txt('🚨 Teleport niedostępny – najpierw zgub policję!', '🚨 Teleport is unavailable – lose the police first!'), 2000); return false; }
   if (G.mode === 'boat' && typeof boatExit === 'function') boatExit();
   const s = RALLY.start;
-  RALLY.running = false; rallyHud();
+  RALLY.running = false; RALLY.done = false; rallyHud();
+  rallyResetGrid();
   if (G.mode === 'car' && activeCar) {
-    // odsuń zaparkowane auto rajdowe, żeby nie stało w miejscu teleportu
-    if (RALLY.car && RALLY.car !== activeCar && Math.hypot(RALLY.car.x - s.x, RALLY.car.z - s.z) < 9) {
-      rallyPlaceCar(RALLY.car, s.x - s.dx * 10 - s.px * 8.5, s.z - s.dz * 10 - s.pz * 8.5, s.h);
-    }
-    rallyPlaceCar(activeCar, s.x, s.z, s.h);
-    player.x = s.x; player.z = s.z;
-    G.yaw = s.h;
+    const slot = RALLY_GRID[activeCar.model] ? rallyGridPose(activeCar.model) : { x: s.x, z: s.z, h: s.h };
+    rallyPlaceCar(activeCar, slot.x, slot.z, slot.h);
+    player.x = slot.x; player.z = slot.z;
+    G.yaw = slot.h;
   } else {
-    if (RALLY.car && RALLY.car !== activeCar) {
-      if (RALLY.car.wrecked) RALLY.car.hp = 100, RALLY.car.wrecked = false;
-      rallyPlaceCar(RALLY.car, s.x, s.z, s.h);
-    }
     const px = s.x + s.dz * 2.8, pz = s.z - s.dx * 2.8;
     player.x = px; player.z = pz; player.y = groundH(px, pz); player.vy = 0; player.onGround = true;
     player.h = s.h; player.mesh.visible = true;
@@ -313,7 +397,7 @@ function rallyTeleport() {
     G.mode = 'foot'; G.yaw = s.h;
   }
   updateVisibility(true);
-  toast(txt('🏁 Start rajdu – jedź prosto przez linię startu albo skręć w bramę WYZWANIE DNIA', '🏁 Rally start – drive straight over the start line or turn into the DAILY CHALLENGE gate'), 3200);
+  toast(txt('Obwodnica', 'Ring road'), 1200);
   return true;
 }
 // Znacznik startu rajdu na minimapie (światowe współrzędne, jak motorówki).
@@ -326,7 +410,7 @@ function drawRallyMinimap(g, sc) {
   g.fillText('🏁', 0, 1 / sc);
   g.font = 'bold ' + Math.round(11 / sc) + 'px system-ui, sans-serif';
   g.lineWidth = 3 / sc; g.strokeStyle = 'rgba(255,255,255,.9)';
-  const lab = txt('Rajd terenowy', 'Dirt rally');
+  const lab = txt('Obwodnica', 'Ring road');
   g.strokeText(lab, 0, 22 / sc); g.fillStyle = '#1b140f'; g.fillText(lab, 0, 22 / sc);
   g.restore();
 }
@@ -340,7 +424,7 @@ function drawRallyBigMap(g, MINX, MINZ, S) {
   g.font = '17px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText('🏁', x, y + 1);
   g.font = 'bold 14px Fredoka, system-ui, sans-serif';
-  const lab = txt('Rajd terenowy', 'Dirt rally');
+  const lab = txt('Obwodnica', 'Ring road');
   g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(lab, x, y + 28);
   g.fillStyle = '#1b140f'; g.fillText(lab, x, y + 28);
   g.restore();
@@ -348,53 +432,166 @@ function drawRallyBigMap(g, MINX, MINZ, S) {
 // Karta rajdu w dzienniku: rekordy, teleport na start i GPS.
 function rallyJournalCard() {
   const card = document.createElement('div'); card.className = 'jCard';
-  const h = document.createElement('b'); h.textContent = txt('🏁 Rajd terenowy', '🏁 Dirt rally'); card.appendChild(h);
-  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = txt('Odcinek nad Jeziorem Tarnobrzeskim i Zwierzyńcem', 'Stage by Tarnobrzeg Lake and Zwierzyniec'); card.appendChild(who);
+  const h = document.createElement('b'); h.textContent = txt('🏁 Rajd po obwodnicy', '🏁 Ring road rally'); card.appendChild(h);
+  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = txt('Wisłostrada – szybki asfalt dookoła Tarnobrzega', 'Wisłostrada – fast asphalt around Tarnobrzeg'); card.appendChild(who);
   const rec = document.createElement('div'); rec.className = 'jPay';
   rec.textContent = (RALLY.best ? txt('Rekord ', 'Record ') + fmtT(RALLY.best) : txt('Jeszcze bez rekordu', 'No record yet'))
     + ' · ' + (RALLY.dailyBest ? txt('wyzwanie dnia ', 'daily challenge ') + fmtT(RALLY.dailyBest) : txt('wyzwanie dnia bez czasu', 'daily challenge not run yet'));
   card.appendChild(rec);
-  const p = document.createElement('p'); p.textContent = txt('Szutrowy odcinek ok. 4,4 km, kibice i kary za wypadnięcie z trasy. Teleport stawia Cię przed bramami RAJD i WYZWANIE DNIA.', 'A gravel stage of about 4.4 km, spectators and off-stage penalties. Teleport puts you in front of the RALLY and DAILY CHALLENGE gates.'); card.appendChild(p);
+  const p = document.createElement('p'); p.textContent = txt('Asfaltowa Wisłostrada, ok. 6,5 km. Na starcie: Ágata 16, Turmalina 16, Vendaval B i Corisco 20. Pickup Jararaca 30 zostaje przy szutrze nad jeziorem.', 'Asphalt Wisłostrada, about 6.5 km. At the start: Ágata 16, Turmalina 16, Vendaval B and Corisco 20. The Jararaca 30 pickup stays on the lakeside gravel.'); card.appendChild(p);
   const btns = document.createElement('div'); btns.className = 'jBtns';
   const tp = document.createElement('button'); tp.type = 'button'; tp.textContent = txt('Teleport na start', 'Teleport to start');
   tp.onclick = () => { closeJournal(); rallyTeleport(); };
   const gps = document.createElement('button'); gps.type = 'button'; gps.textContent = 'GPS';
-  gps.onclick = () => { navSet(RALLY.start.gx, RALLY.start.gz, txt('Rajd terenowy', 'Dirt rally'), { src: 'place' }); closeJournal(); toast(txt('GPS: Rajd terenowy', 'GPS: Dirt rally'), 1400); };
+  gps.onclick = () => { navSet(RALLY.start.gx, RALLY.start.gz, txt('Obwodnica', 'Ring road'), { src: 'place' }); closeJournal(); };
   btns.appendChild(tp); btns.appendChild(gps); card.appendChild(btns);
   return card;
 }
 function rallyRouteFor(mode) { return mode === 'daily' ? rallyDailyRoute(rallyDateKey()) : RALLY.cps.slice(); }
+const RALLY_GRID = {
+  ragata: { along: 0, side: -2.15, lane: -2.05 },
+  rturmalina: { along: 0, side: 2.15, lane: 2.05 },
+  rvendaval: { along: -6.4, side: -2.15, lane: -2.05 },
+  rcorisco: { along: -6.4, side: 2.15, lane: 2.05 },
+};
+const RALLY_PACE = { rvendaval: 1.04, ragata: 1, rturmalina: 0.985, rcorisco: 0.94 };
+function rallyGridPose(model) {
+  const s = RALLY.start, g = RALLY_GRID[model] || { along: 0, side: 0 };
+  return { x: s.x + s.dx * g.along + s.px * g.side, z: s.z + s.dz * g.along + s.pz * g.side, h: s.h };
+}
+function rallyResetGrid() {
+  if (!RALLY.start || !RALLY.cc0) return;
+  for (const c of RALLY.cc0) {
+    if (c === activeCar) continue;
+    const p = rallyGridPose(c.model);
+    if (c.wrecked) { c.hp = 100; c.wrecked = false; }
+    rallyPlaceCar(c, p.x, p.z, p.h);
+    c.raceIdx = 0; c.raceS = 0; c.raceDone = false; c.raceRival = false; c.raceLane = (RALLY_GRID[c.model] || {}).lane || 0;
+  }
+  RALLY.rivals = [];
+}
+function rallyIndexAt(s, hint) {
+  const S = RALLY.samples;
+  let i = Math.max(0, Math.min(S.length - 1, hint || 0));
+  while (i < S.length - 1 && S[i].s < s) i++;
+  while (i > 0 && S[i - 1].s > s) i--;
+  return i;
+}
+function rallyLaunchRivals() {
+  const field = (RALLY.cc0 || []).filter((c) => c !== activeCar);
+  RALLY.rivals = field.slice(0, 3);
+  if (field.length > 3) {
+    // Player is not in a rally car: the three quickest hatchbacks race, Corisco stays on the grid.
+    RALLY.rivals = field.filter((c) => c.model !== 'rcorisco').slice(0, 3);
+  }
+  for (const c of RALLY.rivals) {
+    c.raceIdx = 0; c.raceS = 0; c.raceDone = false; c.raceRival = true;
+    c.raceLane = (RALLY_GRID[c.model] || {}).lane || 0;
+  }
+}
+function rallyProgress(c) {
+  if (!c) return 0;
+  if (c === activeCar) return RALLY.carS || 0;
+  return c.raceS || 0;
+}
+function rallyRank() {
+  const mine = rallyProgress(activeCar);
+  let rank = 1;
+  for (const c of RALLY.rivals || []) if (rallyProgress(c) > mine + 1.5) rank++;
+  return rank;
+}
+function rallyRivalDrive(c, dt) {
+  const S = RALLY.samples;
+  if (!S.length || typeof updateCar !== 'function') return;
+  let best = c.raceIdx || 0, bd = 1e18;
+  const from = Math.max(0, best - 10), to = Math.min(S.length - 1, best + 48);
+  for (let i = from; i <= to; i++) {
+    const d = (S[i].x - c.x) ** 2 + (S[i].z - c.z) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  }
+  if (bd > 80 * 80) {
+    for (let i = 0; i < S.length; i++) {
+      const d = (S[i].x - c.x) ** 2 + (S[i].z - c.z) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+  }
+  c.raceIdx = best; c.raceS = S[best].s;
+  if (c.raceDone || c.raceS >= (RALLY.length || 0) - 10) {
+    c.raceDone = true;
+    updateCar(c, dt, { thr: -0.8, steer: 0, hand: true });
+    return;
+  }
+  const spd = Math.abs(c.speed || 0);
+  const look = 16 + Math.min(28, spd * 0.7);
+  const li = rallyIndexAt(c.raceS + look, best);
+  let lane = c.raceLane || 0;
+  let blocked = false;
+  const pack = (RALLY.rivals || []).concat(activeCar && activeCar !== c ? [activeCar] : []);
+  for (const o of pack) {
+    if (!o || o === c) continue;
+    const dx = o.x - c.x, dz = o.z - c.z;
+    const along = dx * S[best].dx + dz * S[best].dz;
+    const lat = dx * S[best].dz - dz * S[best].dx;
+    if (along > -1.2 && along < 11 && Math.abs(lat) < 2.45) {
+      blocked = along > 0.2;
+      const side = lat >= 0 ? -1 : 1;
+      lane += side * (blocked ? 1.35 : 0.55);
+    }
+  }
+  lane = Math.max(-3.15, Math.min(3.15, lane));
+  const tgt = S[li];
+  const tx = tgt.x + tgt.dz * lane, tz = tgt.z - tgt.dx * lane;
+  let err = Math.atan2(tx - c.x, tz - c.z) - c.h;
+  while (err > Math.PI) err -= Math.PI * 2;
+  while (err < -Math.PI) err += Math.PI * 2;
+  const steer = Math.max(-1, Math.min(1, err * 1.85));
+  const far = S[Math.min(S.length - 1, li + 14)];
+  let bend = Math.atan2(far.dx, far.dz) - Math.atan2(S[best].dx, S[best].dz);
+  while (bend > Math.PI) bend -= Math.PI * 2;
+  while (bend < -Math.PI) bend += Math.PI * 2;
+  const curve = Math.min(1, Math.abs(bend) / 0.48);
+  const st = c.st || {};
+  const top = (st.maxv || 52) * (RALLY_PACE[c.model] || 1);
+  const gap = (RALLY.carS || 0) - c.raceS;
+  const band = 1 + Math.max(-0.05, Math.min(0.07, gap / 220));
+  let want = top * band * (1 - curve * 0.46);
+  if (blocked) want = Math.min(want, Math.max(14, spd - 3.5));
+  let thr = 1;
+  if (spd > want + 1.1 || (curve > 0.32 && spd > want)) thr = -0.85;
+  else if (spd > want - 1) thr = 0.28;
+  updateCar(c, dt, { thr, steer, hand: false });
+}
+function rallyUpdateRivals(dt) {
+  if (!RALLY.running || !RALLY.rivals) return;
+  for (const c of RALLY.rivals) rallyRivalDrive(c, dt);
+}
 function rallyStart(mode) {
   RALLY.mode = mode; RALLY.route = rallyRouteFor(mode); RALLY.i = 0;
   RALLY.t0 = performance.now(); RALLY.penalty = 0; RALLY.offT = 0; RALLY.coolT = 0; RALLY.fanCoolT = 0;
-  RALLY.running = true; RALLY.done = false; RALLY.sIdx = 0; RALLY.carS = 0;
+  RALLY.running = true; RALLY.done = false; RALLY.sIdx = 0; RALLY.carS = 0; RALLY.rank = 1;
   if (mode === 'daily') { const k = rallyDateKey(); if (k !== RALLY.dailyKey) { RALLY.dailyKey = k; RALLY.dailyBest = 0; } }
-  toast(mode === 'daily'
-    ? txt('Wyzwanie dnia ' + RALLY.dailyKey + ' – odcinek rajdowy, ', 'Daily challenge ' + RALLY.dailyKey + ' – rally stage, ') + RALLY.route.length + txt(' checkpointów!', ' checkpoints!')
-    : txt('Odcinek rajdowy nad Jeziorem – ', 'Rally stage by the Lake – ') + RALLY.route.length + txt(' checkpointów!', ' checkpoints!'), 3000);
+  rallyLaunchRivals();
   rallyHud();
 }
 function rallyFinish() {
   const t = (performance.now() - RALLY.t0) / 1000 + RALLY.penalty;
   RALLY.running = false; RALLY.done = true; RALLY.last = t;
+  RALLY.rank = rallyRank();
   let rec = false;
   if (RALLY.mode === 'daily') { if (!RALLY.dailyBest || t < RALLY.dailyBest) { RALLY.dailyBest = t; rec = true; } }
   else if (!RALLY.best || t < RALLY.best) { RALLY.best = t; rec = true; }
   rallySave();
-  toast(txt('META rajdu! Czas ', 'RALLY FINISH! Time ') + fmtT(t) + (RALLY.penalty ? txt(' (w tym kary +', ' (incl. penalties +') + RALLY.penalty + ' s)' : '') + (rec ? txt(' – nowy rekord!', ' – new record!') : ''), 5500);
+  rallyResetGrid();
   rallyHud();
 }
 function rallyHud() {
   const el = RALLY.hud; if (!el) return;
-  if (!RALLY.running) { el.classList.add('hidden'); return; }
-  const t = (performance.now() - RALLY.t0) / 1000 + RALLY.penalty;
-  const best = RALLY.mode === 'daily' ? RALLY.dailyBest : RALLY.best;
+  if (!RALLY.running && !RALLY.done) { el.classList.add('hidden'); return; }
+  const t = RALLY.running ? (performance.now() - RALLY.t0) / 1000 + RALLY.penalty : (RALLY.last || 0);
+  const rank = RALLY.running ? rallyRank() : (RALLY.rank || 1);
+  const n = 1 + ((RALLY.rivals && RALLY.rivals.length) || 3);
   el.classList.remove('hidden');
-  el.innerHTML = (RALLY.mode === 'daily' ? '📅 ' : '🏁 ') + txt('Rajd ', 'Rally ') + (RALLY.i + 1) + '/' + RALLY.route.length
-    + ' · ' + fmtT(t)
-    + (RALLY.penalty ? ' · <span style="color:#ff7a6a">+' + RALLY.penalty + ' s</span>' : '')
-    + (best ? txt(' · rekord ', ' · record ') + fmtT(best) : '')
-    + ' <span id="rallyArrow" style="display:inline-block">⬆</span> <span id="rallyDist"></span>';
+  el.textContent = rank + '/' + n + ' · ' + fmtT(t);
 }
 // Postęp auta wzdłuż trasy: najbliższa próbka w oknie wokół ostatniej pozycji.
 function rallyTrack(px, pz) {
@@ -416,6 +613,7 @@ function rallyTrack(px, pz) {
 function updateRally(dt) {
   if (!RALLY.gates.length) return;
   rallyAnimateFans(performance.now() / 1000);
+  rallyUpdateRivals(dt);
   const inCar = G.mode === 'car' && activeCar;
   const px = inCar ? activeCar.x : player.x, pz = inCar ? activeCar.z : player.z;
   const next = RALLY.running ? RALLY.route[RALLY.i] : null;
@@ -447,7 +645,7 @@ function updateRally(dt) {
   if (next && Math.hypot(px - next[0], pz - next[1]) < 9) {
     RALLY.i++; RALLY.offT = 0;
     if (RALLY.i >= RALLY.route.length) { rallyFinish(); return; }
-    toast(txt('Checkpoint ', 'Checkpoint ') + RALLY.i + '/' + RALLY.route.length, 1100);
+    /* checkpoint passed */
   }
   const cur = RALLY.route[Math.min(RALLY.i, RALLY.route.length - 1)];
   RALLY.coolT = Math.max(0, RALLY.coolT - dt);
@@ -455,23 +653,16 @@ function updateRally(dt) {
   // kara +10 s za strefę kibiców
   if (RALLY.fanCoolT <= 0 && RALLY.zones.some((z) => Math.hypot(px - z.x, pz - z.z) < z.r)) {
     RALLY.penalty += 10; RALLY.fanCoolT = 10;
-    toast(txt('Strefa kibiców! Kara +10 s', 'Spectator zone! +10 s penalty'), 2600);
+    /* spectator penalty stays silent on the clean HUD */
   }
   // kara +5 s za wypadnięcie z trasy: >38 m od szutrowej wstęgi przez 3 s
   if (RALLY.distRoute > 38) {
     RALLY.offT += dt;
     if (RALLY.offT > 3 && RALLY.coolT <= 0) {
       RALLY.penalty += 5; RALLY.offT = 0; RALLY.coolT = 8;
-      toast(txt('Wypadłeś z trasy! Kara +5 s – wróć na szuter', 'Off the stage! +5 s penalty – get back on the gravel'), 2600);
+      /* off-route penalty stays silent on the clean HUD */
     }
   } else RALLY.offT = 0;
   rallyHud();
-  const arrow = document.getElementById('rallyArrow'), dist = document.getElementById('rallyDist');
-  if (arrow && cur) {
-    const bearing = Math.atan2(cur[0] - px, cur[1] - pz);
-    let rel = bearing - activeCar.h;
-    while (rel > Math.PI) rel -= Math.PI * 2; while (rel < -Math.PI) rel += Math.PI * 2;
-    arrow.style.transform = 'rotate(' + (rel * 180 / Math.PI) + 'deg)';
-    if (dist) dist.textContent = Math.round(Math.hypot(cur[0] - px, cur[1] - pz)) + ' m';
-  }
+  void cur;
 }

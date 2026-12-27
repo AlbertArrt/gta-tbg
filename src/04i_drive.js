@@ -272,7 +272,9 @@ function engineClass(c) {
   if (c.bus || m === 'bus') return { pitch: 0.62, bright: 0.7, rumble: 1.2, noise: 0.55 };
   if (m === 'sport') return { pitch: 1.4, bright: 1.28, rumble: 0.55, noise: 0.26 };
   if (m === 'muscle' || c.police || m === 'kpolice') return { pitch: 0.68, bright: 0.82, rumble: 1.3, noise: 0.4 };
-  if (c.offroad || m === 'jeep') return { pitch: 0.78, bright: 0.8, rumble: 1.08, noise: 0.48 };
+  if (c.offroad || m === 'jeep' || m === 'rjararaca') return { pitch: m === 'rvendaval' ? 0.92 : 0.78, bright: 0.8, rumble: 1.08, noise: 0.48 };
+  if (m === 'ragata' || m === 'rturmalina' || m === 'rcorisco' || m === 'rvendaval') return { pitch: m === 'rvendaval' ? 1.18 : 1.05, bright: 1.08, rumble: 0.82, noise: 0.34 };
+  if (m === 'sbrigadeiro' || m === 'sjujuba') return { pitch: m === 'sjujuba' ? 1.28 : 1.16, bright: 1.1, rumble: 0.72, noise: 0.3 };
   if (m === 'kvan' || m === 'ktruck' || m === 'kpickup') return { pitch: 0.8, bright: 0.74, rumble: 1.12, noise: 0.52 };
   if (m === 'khatch' || m === 'hatch' || m === 'ktaxi') return { pitch: m === 'ktaxi' ? 1.05 : 1.22, bright: 1.12, rumble: 0.7, noise: 0.3 };
   const st = c.st;

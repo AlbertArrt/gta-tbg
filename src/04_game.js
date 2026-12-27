@@ -259,7 +259,7 @@ function enterExit() {
     if (typeof meleeStow === 'function') meleeStow();
     if (best.rider) best.rider.visible = true;
     activeCar = best; G.mode = 'car'; player.mesh.visible = false; G.yaw = best.h;
-    $('speedo').classList.remove('hidden'); $('touch').classList.add('incar'); $('tEnter').textContent = txt('Wysiądź', 'Get out');
+    $('speedo').classList.remove('hidden'); $('touch').classList.add('incar'); if (typeof setTouchEnter === 'function') setTouchEnter(txt('Wysiądź', 'Get out')); else $('tEnter').textContent = txt('Wysiądź', 'Get out');
     return true;
   }
   const c = activeCar; if (c.speed > 4) { toast(txt('Zwolnij, aby wysiąść', 'Slow down to get out')); return false; }
@@ -269,7 +269,7 @@ function enterExit() {
   if (insideBuilding(px, pz, 0.5)) { [px, pz] = findFree(c.x - fx * 3.5, c.z - fz * 3.5, 0.6); }
   player.x = px; player.z = pz; player.y = groundH(px, pz); player.h = c.h; player.mesh.visible = true;
   c.vx = c.vz = 0; activeCar = null; G.mode = 'foot'; if (c.rider) c.rider.visible = false;
-  $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); $('tEnter').textContent = txt('Wsiądź', 'Get in');
+  $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); if (typeof setTouchEnter === 'function') setTouchEnter(txt('Wsiądź', 'Get in')); else $('tEnter').textContent = txt('Wsiądź', 'Get in');
   return true;
 }
 
@@ -347,7 +347,7 @@ function updateCar(c, dt, drive) {
   }
   const fx = Math.sin(c.h), fz = Math.cos(c.h); const rx = Math.cos(c.h), rz = -Math.sin(c.h);
   let vF = c.vx * fx + c.vz * fz, vR = c.vx * rx + c.vz * rz;
-  const OR = c.offroad, st = c.st; let MAXV = st ? st.maxv : (OR ? 41 : 48); let ACC = st ? st.acc : (OR ? 14 : 13); let BRK = st ? st.brk : 28;
+  const OR = c.offroad, st = c.st || (typeof cc0DriveStats === 'function' ? cc0DriveStats(c) : null); let MAXV = st ? st.maxv : (OR ? 41 : 48); let ACC = st ? st.acc : (OR ? 14 : 13); let BRK = st ? st.brk : 28;
   const GRIP = st ? st.grip : 9, STEER = st ? st.steer : 0.55;
   // paczka D: przyczepność wg pogody (suchy 1 / mokry ~0,65 / śnieg-lód ~0,35)
   const wxp = typeof WX !== 'undefined' ? WX.phys : { grip: 1, brake: 1, acc: 1, steer: 1, lag: 0 };
@@ -496,7 +496,7 @@ function updateCarVertical(c, dt) {
 }
 function updateParked(dt) {
   for (const c of cars) {
-    if (c === activeCar || (c.ai && c.ai.mode === 'drive') || c.pai || (c.ai && c.ai.mode !== 'drive')) continue;
+    if (c === activeCar || c.raceRival || (c.ai && c.ai.mode === 'drive') || c.pai || (c.ai && c.ai.mode !== 'drive')) continue;
     if (c.speed > 0.05 || c.wrecked) updateCar(c, dt, false);
   }
 }
@@ -666,7 +666,7 @@ function loop() {
     const mh = typeof meleeHint === 'function' ? meleeHint() : '';
     hint(bh || mh || eh || (near ? (padOn() ? txt('Naciśnij △, aby wsiąść', 'Press △ to get in') : isTouch ? txt('Naciśnij Wsiądź', 'Press Get in') : txt('Naciśnij E albo F, aby wsiąść', 'Press E or F to get in')) : '') || ride);
     const lbl = G.mode === 'boat' ? txt('Wyjdź', 'Exit') : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : txt('AKCJA', 'ACTION')) : txt('Wsiądź', 'Get in')) : txt('Wysiądź', 'Get out'));
-    if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
+    if (G.tLbl !== lbl) { G.tLbl = lbl; if (typeof setTouchEnter === 'function') setTouchEnter(lbl); else $('tEnter').textContent = lbl; }
     const tShow = G.mode !== 'foot' || !!eh || near;
     if (G.tShow !== tShow) { G.tShow = tShow; $('tEnter').style.visibility = tShow ? '' : 'hidden'; }
   }

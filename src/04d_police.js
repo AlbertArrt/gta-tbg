@@ -287,7 +287,7 @@ function wasted() {
   const fee = Math.min(SAVE.money, 75 + Math.round(SAVE.money * 0.05));
   if (typeof missionFail === 'function') missionFail(txt('Auto wybuchło', 'The car exploded'));
   G.cut = { t: 2.4, fn: () => {
-    const c = activeCar; if (typeof ownWrecked === 'function') ownWrecked(c); if (c) { activeCar = null; G.mode = 'foot'; player.mesh.visible = true; if (c.rider) c.rider.visible = false; $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); $('tEnter').textContent = txt('Wsiądź', 'Get in'); }
+    const c = activeCar; if (typeof ownWrecked === 'function') ownWrecked(c); if (c) { activeCar = null; G.mode = 'foot'; player.mesh.visible = true; if (c.rider) c.rider.visible = false; $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); if (typeof setTouchEnter === 'function') setTouchEnter(txt('Wsiądź', 'Get in')); else $('tEnter').textContent = txt('Wsiądź', 'Get in'); }
     setStars(0); clearPolice(); if (fee) addMoney(-fee, txt('rachunek ze szpitala', 'the hospital bill')); respawnAt(PLACES.szpital, txt('Szpital – poskładali cię jak nowego', 'Hospital – they put you back together'));
   } };
 }

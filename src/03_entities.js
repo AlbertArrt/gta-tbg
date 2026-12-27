@@ -171,6 +171,7 @@ class Car {
     const lift = OR ? 0.32 : 0, DK = '#262626', GL = TOON ? '#41678c' : '#223344';
     let specs, heads, tails;
     if (typeof KIT !== 'undefined' && KIT[this.model]) { buildKitBody(this, color); finishCar(this, x, z, heading); return; }
+    if (typeof CC0 !== 'undefined' && CC0[this.model]) { buildCc0Body(this, color); finishCar(this, x, z, heading); return; }
     if (this.model === 'bus') { buildBusBody(this, color); finishCar(this, x, z, heading); return; }
     if (this.scooter) {
       specs = [[0.5, 0.14, 1.3, 0, 0.36, 0, color, 1], [0.42, 0.2, 0.7, 0, 0.62, -0.25, color, 1], [0.36, 0.08, 0.6, 0, 0.76, -0.25, DK], [0.14, 0.85, 0.14, 0, 0.78, 0.55, DK], [0.72, 0.07, 0.07, 0, 1.2, 0.55, DK], [0.5, 0.55, 0.22, 0, 0.62, 0.6, color, 1], [0.6, 0.34, 0.6, 0, 1.05, -0.62, '#f2c46a'], [0.62, 0.05, 0.62, 0, 1.23, -0.62, '#d2452f']];
@@ -244,9 +245,9 @@ class Car {
     }
     finishCar(this, x, z, heading);
   }
-  setPaint(color) { if (this.police) return; this.color = color; recolorTag(this.geo, 1, color); }
+  setPaint(color) { if (this.police || this.cc0 || !this.geo) return; this.color = color; recolorTag(this.geo, 1, color); }
   circles() { const fx = Math.sin(this.h), fz = Math.cos(this.h); return this.offs.map((o) => [this.x + fx * o, this.z + fz * o]); }
-  sync() { this.g.position.set(this.x, this.y || 0, this.z); this.g.rotation.y = this.h; }
+  sync() { this.g.position.set(this.x, (this.y || 0) + (this.cc0 ? 0.045 : 0), this.z); this.g.rotation.y = this.h; }
   get speed() { return Math.hypot(this.vx, this.vz); }
   get forwardSpeed() { return this.vx * Math.sin(this.h) + this.vz * Math.cos(this.h); }
 }
