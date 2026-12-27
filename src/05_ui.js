@@ -1,5 +1,14 @@
 
 // ======================= HUD =======================
+function setTouchEnter(lbl) {
+  const el = $('tEnter'); if (!el) return;
+  const door = lbl === 'Wsiądź' || lbl === 'Get in' || lbl === 'Wysiądź' || lbl === 'Get out' || lbl === 'Wyjdź' || lbl === 'Exit';
+  el.classList.toggle('action', !door);
+  el.setAttribute('aria-label', lbl);
+  const tx = el.querySelector('.doorTxt');
+  if (tx) tx.textContent = door ? '' : lbl;
+  else if (!el.querySelector('svg')) el.textContent = lbl;
+}
 function updateStreet() {
   const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   let best = null, bd = 40; const s = W.roadGrid.s;
@@ -9,7 +18,7 @@ function updateStreet() {
     const d = Math.hypot(tmpC.x - x, tmpC.z - z) - r.width / 2; if (d < bd) { bd = d; best = r.name; }
   });
   if (W.off && inOffRect(x, z) && offMask(x, z) > 0.25 && (!best || bd > 3)) best = txt('Trasy off-road · Jezioro Tarnobrzeskie', 'Off-road trails · Tarnobrzeg Lake');
-  if (!best || bd > 6) { for (const t of W.travel) if (Math.hypot(t[1] - x, t[2] - z) < 55) { best = t[0]; break; } }
+  if (!best || bd > 6) { for (const t of W.travel) if (t[3] !== 'rally' && Math.hypot(t[1] - x, t[2] - z) < 55) { best = t[0]; break; } }
   if (!best) {
     let ln = null, ld = 1e18;
     for (const l of W.landmarks) { if (l[3] !== 'suburb' && l[3] !== 'quarter' && l[3] !== 'neighbourhood' && l[3] !== 'village' && l[3] !== 'hamlet') continue; const d = (l[1] - x) ** 2 + (l[2] - z) ** 2; if (d < ld) { ld = d; ln = l[0]; } }

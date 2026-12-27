@@ -8373,7 +8373,7 @@ class Car {
   }
   setPaint(color) { if (this.police || this.cc0 || !this.geo) return; this.color = color; recolorTag(this.geo, 1, color); }
   circles() { const fx = Math.sin(this.h), fz = Math.cos(this.h); return this.offs.map((o) => [this.x + fx * o, this.z + fz * o]); }
-  sync() { this.g.position.set(this.x, this.y || 0, this.z); this.g.rotation.y = this.h; }
+  sync() { this.g.position.set(this.x, (this.y || 0) + (this.cc0 ? 0.045 : 0), this.z); this.g.rotation.y = this.h; }
   get speed() { return Math.hypot(this.vx, this.vz); }
   get forwardSpeed() { return this.vx * Math.sin(this.h) + this.vz * Math.cos(this.h); }
 }
@@ -9100,6 +9100,7 @@ function buildCc0Body(c, color) {
   c.offs = K.offs.slice(); c.rad = K.rad; c.bus = false;
   c.color = color; c.cc0 = true;
   if (K.offroad) c.offroad = true;
+  else if (c.model !== 'rjararaca') c.offroad = false;
   c.wr = K.wr;
   lampMats(c);
   c.geo = null;
@@ -9152,38 +9153,46 @@ function cc0StreetModel(i) {
   if (i % 4 === 1) return 'sjujuba';
   return '';
 }
+const CC0_DRIVE = {
+  ragata: { maxv: 58, acc: 18.5, brk: 32, grip: 11.4, steer: 0.64, gears: 5 },
+  rturmalina: { maxv: 56, acc: 18, brk: 31, grip: 11.2, steer: 0.63, gears: 5 },
+  rvendaval: { maxv: 66, acc: 21, brk: 34, grip: 11.8, steer: 0.62, gears: 5 },
+  rcorisco: { maxv: 52, acc: 16.5, brk: 30, grip: 10.8, steer: 0.64, gears: 5 },
+};
+function cc0DriveStats(c) {
+  if (!c || !c.model) return null;
+  return CC0_DRIVE[c.model] || null;
+}
 function spawnCc0RallyCars() {
   if (!RALLY.start || typeof CC0 === 'undefined' || !CC0.ragata) return;
   const s = RALLY.start;
   const h = s.h;
-  // Line the five rally/off-road cars beside the start, clear of the gravel ribbon.
+  // Four asphalt rally cars on the ring-road start grid. Jararaca stays by the lake gravel.
   const spots = [
     { model: 'ragata', along: 0, side: 0 },
-    { model: 'rturmalina', along: -11, side: 12.5 },
-    { model: 'rcorisco', along: -18, side: 12.5 },
-    { model: 'rvendaval', along: -11, side: -12.5 },
-    { model: 'rjararaca', along: 42, side: 14 },
+    { model: 'rturmalina', along: -6.2, side: 0 },
+    { model: 'rvendaval', along: -12.4, side: 0 },
+    { model: 'rcorisco', along: -18.6, side: 0 },
   ];
   RALLY.cc0 = [];
   for (const sp of spots) {
-    const onStart = sp.model === 'ragata';
-    const x = onStart ? s.x : s.x + s.dx * sp.along + s.px * sp.side;
-    const z = onStart ? s.z : s.z + s.dz * sp.along + s.pz * sp.side;
-    const [fx, fz] = onStart ? [x, z] : (typeof findFree === 'function' ? findFree(x, z, 2.4) : [x, z]);
-    const c = new Car(scene, 0xffffff, fx, fz, h, { model: sp.model, offroad: true });
+    const x = s.x + s.dx * sp.along + s.px * sp.side;
+    const z = s.z + s.dz * sp.along + s.pz * sp.side;
+    const c = new Car(scene, 0xffffff, x, z, h, { model: sp.model });
+    c.offroad = false;
     c.cc0Rally = true;
+    c.st = cc0DriveStats(c);
     cars.push(c);
     RALLY.cc0.push(c);
-    const info = CC0_RALLY.find((r) => r.model === sp.model);
-    if (info && typeof labelSprite === 'function') {
-      const lab = labelSprite(txt(info.pl, info.en), '#ffb030', 4.4);
-      lab.position.set(0, (CC0[sp.model].h || 1.5) + 0.85, 0);
-      c.g.add(lab);
-      if (typeof watchLabel === 'function') watchLabel(lab, info.pl, info.en);
-    }
   }
   const agata = RALLY.cc0.find((c) => c.model === 'ragata');
   if (agata) RALLY.car = agata;
+  const [jx, jz] = typeof findFree === 'function' ? findFree(-980, 2680, 2.6) : [-980, 2680];
+  const pickup = new Car(scene, 0xffffff, jx, jz, 0.4, { model: 'rjararaca', offroad: true });
+  pickup.cc0Rally = true;
+  pickup.offroad = true;
+  cars.push(pickup);
+  RALLY.jararaca = pickup;
   try {
     window.__cc0 = {
       models: Object.keys(CC0),
@@ -9454,7 +9463,7 @@ function enterExit() {
     if (typeof meleeStow === 'function') meleeStow();
     if (best.rider) best.rider.visible = true;
     activeCar = best; G.mode = 'car'; player.mesh.visible = false; G.yaw = best.h;
-    $('speedo').classList.remove('hidden'); $('touch').classList.add('incar'); $('tEnter').textContent = txt('Wysiądź', 'Get out');
+    $('speedo').classList.remove('hidden'); $('touch').classList.add('incar'); if (typeof setTouchEnter === 'function') setTouchEnter(txt('Wysiądź', 'Get out')); else $('tEnter').textContent = txt('Wysiądź', 'Get out');
     return true;
   }
   const c = activeCar; if (c.speed > 4) { toast(txt('Zwolnij, aby wysiąść', 'Slow down to get out')); return false; }
@@ -9464,7 +9473,7 @@ function enterExit() {
   if (insideBuilding(px, pz, 0.5)) { [px, pz] = findFree(c.x - fx * 3.5, c.z - fz * 3.5, 0.6); }
   player.x = px; player.z = pz; player.y = groundH(px, pz); player.h = c.h; player.mesh.visible = true;
   c.vx = c.vz = 0; activeCar = null; G.mode = 'foot'; if (c.rider) c.rider.visible = false;
-  $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); $('tEnter').textContent = txt('Wsiądź', 'Get in');
+  $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); if (typeof setTouchEnter === 'function') setTouchEnter(txt('Wsiądź', 'Get in')); else $('tEnter').textContent = txt('Wsiądź', 'Get in');
   return true;
 }
 
@@ -9542,7 +9551,7 @@ function updateCar(c, dt, drive) {
   }
   const fx = Math.sin(c.h), fz = Math.cos(c.h); const rx = Math.cos(c.h), rz = -Math.sin(c.h);
   let vF = c.vx * fx + c.vz * fz, vR = c.vx * rx + c.vz * rz;
-  const OR = c.offroad, st = c.st; let MAXV = st ? st.maxv : (OR ? 41 : 48); let ACC = st ? st.acc : (OR ? 14 : 13); let BRK = st ? st.brk : 28;
+  const OR = c.offroad, st = c.st || (typeof cc0DriveStats === 'function' ? cc0DriveStats(c) : null); let MAXV = st ? st.maxv : (OR ? 41 : 48); let ACC = st ? st.acc : (OR ? 14 : 13); let BRK = st ? st.brk : 28;
   const GRIP = st ? st.grip : 9, STEER = st ? st.steer : 0.55;
   // paczka D: przyczepność wg pogody (suchy 1 / mokry ~0,65 / śnieg-lód ~0,35)
   const wxp = typeof WX !== 'undefined' ? WX.phys : { grip: 1, brake: 1, acc: 1, steer: 1, lag: 0 };
@@ -9861,7 +9870,7 @@ function loop() {
     const mh = typeof meleeHint === 'function' ? meleeHint() : '';
     hint(bh || mh || eh || (near ? (padOn() ? txt('Naciśnij △, aby wsiąść', 'Press △ to get in') : isTouch ? txt('Naciśnij Wsiądź', 'Press Get in') : txt('Naciśnij E albo F, aby wsiąść', 'Press E or F to get in')) : '') || ride);
     const lbl = G.mode === 'boat' ? txt('Wyjdź', 'Exit') : (G.mode === 'foot' ? (eh ? (nearEggButton() ? 'TELEPORT' : txt('AKCJA', 'ACTION')) : txt('Wsiądź', 'Get in')) : txt('Wysiądź', 'Get out'));
-    if (G.tLbl !== lbl) { G.tLbl = lbl; $('tEnter').textContent = lbl; }
+    if (G.tLbl !== lbl) { G.tLbl = lbl; if (typeof setTouchEnter === 'function') setTouchEnter(lbl); else $('tEnter').textContent = lbl; }
     const tShow = G.mode !== 'foot' || !!eh || near;
     if (G.tShow !== tShow) { G.tShow = tShow; $('tEnter').style.visibility = tShow ? '' : 'hidden'; }
   }
@@ -11616,7 +11625,7 @@ function wasted() {
   const fee = Math.min(SAVE.money, 75 + Math.round(SAVE.money * 0.05));
   if (typeof missionFail === 'function') missionFail(txt('Auto wybuchło', 'The car exploded'));
   G.cut = { t: 2.4, fn: () => {
-    const c = activeCar; if (typeof ownWrecked === 'function') ownWrecked(c); if (c) { activeCar = null; G.mode = 'foot'; player.mesh.visible = true; if (c.rider) c.rider.visible = false; $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); $('tEnter').textContent = txt('Wsiądź', 'Get in'); }
+    const c = activeCar; if (typeof ownWrecked === 'function') ownWrecked(c); if (c) { activeCar = null; G.mode = 'foot'; player.mesh.visible = true; if (c.rider) c.rider.visible = false; $('speedo').classList.add('hidden'); $('touch').classList.remove('incar'); if (typeof setTouchEnter === 'function') setTouchEnter(txt('Wsiądź', 'Get in')); else $('tEnter').textContent = txt('Wsiądź', 'Get in'); }
     setStars(0); clearPolice(); if (fee) addMoney(-fee, txt('rachunek ze szpitala', 'the hospital bill')); respawnAt(PLACES.szpital, txt('Szpital – poskładali cię jak nowego', 'Hospital – they put you back together'));
   } };
 }
@@ -12818,7 +12827,7 @@ function leaveCarQuiet() { const c = activeCar; if (!c) return; c.vx = c.vz = 0;
 function enterCarDirect(c) {
   if (G.mode === 'car') leaveCarQuiet();
   activeCar = c; G.mode = 'car'; player.mesh.visible = false; G.yaw = c.h; c.vx = c.vz = 0;
-  $('speedo').classList.remove('hidden'); $('touch').classList.add('incar'); $('tEnter').textContent = txt('Wysiądź', 'Get out');
+  $('speedo').classList.remove('hidden'); $('touch').classList.add('incar'); if (typeof setTouchEnter === 'function') setTouchEnter(txt('Wysiądź', 'Get out')); else $('tEnter').textContent = txt('Wysiądź', 'Get out');
 }
 function spawnOwn(rec, p) {
   if (GAR.own) removeOwn();
@@ -15169,7 +15178,91 @@ function rallyDateKey() {
 function rallySeed(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function rallyRng(seed) { let a = seed >>> 0; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // Spline Catmull-Rom przez RALLY_PTS, próbki co ~6 m z odległością wzdłuż trasy.
+function rallyKey(x, z) { return Math.round(x * 2) / 2 + ',' + Math.round(z * 2) / 2; }
+function rallyStitchWislo() {
+  if (typeof W === 'undefined' || !W.roads) return null;
+  const segs = W.roads.filter((r) => r.name === 'Wisłostrada' && r.pts && r.pts.length >= 4);
+  if (segs.length < 4) return null;
+  const adj = new Map();
+  const add = (k, v) => { if (!adj.has(k)) adj.set(k, []); adj.get(k).push(v); };
+  segs.forEach((r, i) => {
+    add(rallyKey(r.pts[0], r.pts[1]), { i, rev: false });
+    add(rallyKey(r.pts[r.pts.length - 2], r.pts[r.pts.length - 1]), { i, rev: true });
+  });
+  const walk = (start) => {
+    const path = [], used = new Set();
+    let cur = start;
+    while (true) {
+      const opts = (adj.get(cur) || []).filter((o) => !used.has(o.i));
+      if (!opts.length) break;
+      const o = opts[0]; used.add(o.i);
+      const pts = segs[o.i].pts;
+      const coords = [];
+      for (let k = 0; k < pts.length; k += 2) coords.push([pts[k], pts[k + 1]]);
+      if (o.rev) coords.reverse();
+      if (path.length && Math.hypot(path[path.length - 1][0] - coords[0][0], path[path.length - 1][1] - coords[0][1]) < 1.2) path.push(...coords.slice(1));
+      else path.push(...coords);
+      const end = path[path.length - 1];
+      cur = rallyKey(end[0], end[1]);
+    }
+    let len = 0;
+    for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    return { path, len, n: used.size };
+  };
+  let best = null;
+  for (const [k, list] of adj) {
+    if (list.length !== 1) continue;
+    const got = walk(k);
+    if (!best || got.len > best.len) best = got;
+  }
+  if (!best || best.path.length < 8 || best.len < 2000) return null;
+  // Start at the city end of Wisłostrada and run southwest along the bypass.
+  const a = best.path[0], b = best.path[best.path.length - 1];
+  if (a[0] < b[0]) best.path.reverse();
+  return best.path;
+}
+function rallySamplesFromPath(path) {
+  const raw = [];
+  let carry = 0;
+  raw.push([path[0][0], path[0][1], 0]);
+  for (let i = 0; i < path.length - 1; i++) {
+    const ax = path[i][0], az = path[i][1], bx = path[i + 1][0], bz = path[i + 1][1];
+    const seg = Math.hypot(bx - ax, bz - az) || 1e-4;
+    let d = 6 - carry;
+    while (d < seg) {
+      const t = d / seg;
+      raw.push([ax + (bx - ax) * t, az + (bz - az) * t, i]);
+      d += 6;
+    }
+    carry = (carry + seg) % 6;
+  }
+  const last = path[path.length - 1];
+  raw.push([last[0], last[1], path.length - 2]);
+  return raw;
+}
 function rallyBuildSamples() {
+  const ring = rallyStitchWislo();
+  RALLY.asphalt = !!ring;
+  if (ring) {
+    const raw = rallySamplesFromPath(ring);
+    let s = 0;
+    RALLY.samples = raw.map((p, i) => {
+      if (i > 0) s += Math.hypot(p[0] - raw[i - 1][0], p[1] - raw[i - 1][1]);
+      const a = raw[Math.max(0, i - 1)], b = raw[Math.min(raw.length - 1, i + 1)];
+      let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+      return { x: p[0], z: p[1], s, dx, dz, seg: p[2] };
+    });
+    RALLY.length = s;
+    RALLY.corners = [];
+    RALLY.cps = [];
+    for (let d = 700; d < RALLY.length - 280; d += 700) {
+      const smp = RALLY.samples.reduce((best, q) => (Math.abs(q.s - d) < Math.abs(best.s - d) ? q : best), RALLY.samples[0]);
+      RALLY.cps.push([smp.x, smp.z]);
+    }
+    const end = RALLY.samples[RALLY.samples.length - 1];
+    RALLY.cps.push([end.x, end.z]);
+    return;
+  }
   const pts = RALLY_PTS, ext = [pts[0]].concat(pts, [pts[pts.length - 1]]);
   const raw = [];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -15238,16 +15331,11 @@ function rallyGate(x, z, h, color, labelPl, labelEn) {
   const postMat = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
   const glowMat = new THREE.MeshBasicMaterial({ color });
   for (const s of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 6.4, 10), postMat);
-    post.position.set(s * 4.4, 3.2, 0); post.castShadow = true; g.add(post);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), glowMat); ball.position.set(s * 4.4, 6.6, 0); g.add(ball);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.9, 12), new THREE.MeshLambertMaterial({ color: 0xff6a1e }));
-    cone.position.set(s * 3.4, 0.45, 1.6); cone.castShadow = true; g.add(cone);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 3.4, 8), postMat);
+    post.position.set(s * 4.6, 1.7, 0); post.castShadow = true; g.add(post);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), glowMat); ball.position.set(s * 4.6, 3.5, 0); g.add(ball);
   }
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.7, 0.45), glowMat); bar.position.y = 6.4; g.add(bar);
-  const lab = labelSprite(txt(labelPl, labelEn), '#' + new THREE.Color(color).getHexString(), 9);
-  lab.position.y = 8.0; g.add(lab);
-  if (typeof watchLabel === 'function') watchLabel(lab, labelPl, labelEn);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.28, 0.28), glowMat); bar.position.y = 3.5; g.add(bar);
   g.position.set(x, y, z); g.rotation.y = h; scene.add(g);
   return { g, x, z };
 }
@@ -15381,15 +15469,20 @@ function rallyAnimateFans(t) {
 function initRally() {
   rallyBuildSamples();
   rallyLoad();
-  rallyBuildRoad();
-  rallyBuildTapes();
-  rallyBuildFans();
-  const s0 = RALLY.samples[0];
+  if (!RALLY.asphalt) {
+    rallyBuildRoad();
+    rallyBuildTapes();
+    rallyBuildFans();
+  } else {
+    RALLY.zones = [];
+  }
+  const s0 = RALLY.asphalt ? (RALLY.samples.find((q) => q.s >= 220) || RALLY.samples[0]) : RALLY.samples[0];
   const h = Math.atan2(s0.dx, s0.dz);
   const px = s0.dz, pz = -s0.dx;
+  const gateSide = RALLY.asphalt ? 5.4 : 9;
   RALLY.gates = [
-    rallyGate(s0.x + px * 9, s0.z + pz * 9, h, 0xff8a1e, '🏁 RAJD', '🏁 RALLY'),
-    rallyGate(s0.x - px * 9, s0.z - pz * 9, h, 0x22e6ff, '📅 WYZWANIE DNIA', '📅 DAILY CHALLENGE'),
+    rallyGate(s0.x + px * gateSide, s0.z + pz * gateSide, h, 0xff8a1e, '🏁 RAJD', '🏁 RALLY'),
+    rallyGate(s0.x - px * gateSide, s0.z - pz * gateSide, h, 0x22e6ff, '📅 WYZWANIE DNIA', '📅 DAILY CHALLENGE'),
   ];
   RALLY.gates[0].mode = 'normal'; RALLY.gates[1].mode = 'daily';
   // Widoczna linia startu w poprzek szutrowej wstęgi, dokładnie na początku trasy.
@@ -15406,13 +15499,15 @@ function initRally() {
   // Start rajdu: auto stoi na osi drogi, 8 m przed linią startu i bramami,
   // dokładnie wzdłuż kierunku trasy. Wcześniej dziedziczyło boczne przesunięcie
   // bramy RAJD i stało po lewej stronie szutrowej wstęgi.
-  RALLY.start = { x: s0.x - s0.dx * 8, z: s0.z - s0.dz * 8, h, dx: s0.dx, dz: s0.dz, px, pz, gx: s0.x, gz: s0.z };
+  const lead = RALLY.asphalt ? (RALLY.samples.find((q) => q.s >= 220) || s0) : s0;
+  const hx = Math.atan2(lead.dx, lead.dz);
+  RALLY.start = { x: lead.x - lead.dx * 8, z: lead.z - lead.dz * 8, h: hx, dx: lead.dx, dz: lead.dz, px: lead.dz, pz: -lead.dx, gx: lead.x, gz: lead.z };
   if (typeof spawnCc0RallyCars === 'function') spawnCc0RallyCars();
   if (!RALLY.car) {
     RALLY.car = new Car(scene, 0xff6a1e, RALLY.start.x, RALLY.start.z, h, { offroad: true });
     cars.push(RALLY.car);
   }
-  if (W.travel && !W.travel.some((t) => t[3] === 'rally')) W.travel.splice(3, 0, [bi('🏁 Rajd terenowy', '🏁 Dirt rally'), RALLY.start.x, RALLY.start.z, 'rally']);
+  if (W.travel && !W.travel.some((t) => t[3] === 'rally')) W.travel.splice(3, 0, [bi('🏁 Rajd po obwodnicy', '🏁 Ring road rally'), RALLY.start.x, RALLY.start.z, 'rally']);
   const end = RALLY.samples[RALLY.samples.length - 1];
   RALLY.finishGate = rallyGate(end.x, end.z, Math.atan2(end.dx, end.dz), 0x44ff66, '🏁 META', '🏁 FINISH');
   // pierścienie checkpointów nowej trasy
@@ -15466,7 +15561,7 @@ function rallyTeleport() {
     G.mode = 'foot'; G.yaw = s.h;
   }
   updateVisibility(true);
-  toast(txt('🏁 Start rajdu – Ágata 16 stoi na starcie, obok Turmalina, Vendaval, Corisco i Jararaca. Jedź przez linię albo w bramę WYZWANIE DNIA', '🏁 Rally start – Ágata 16 is on the line, with Turmalina, Vendaval, Corisco and Jararaca nearby. Drive the start line or the DAILY CHALLENGE gate'), 3600);
+  toast(txt('Obwodnica', 'Ring road'), 1200);
   return true;
 }
 // Znacznik startu rajdu na minimapie (światowe współrzędne, jak motorówki).
@@ -15479,7 +15574,7 @@ function drawRallyMinimap(g, sc) {
   g.fillText('🏁', 0, 1 / sc);
   g.font = 'bold ' + Math.round(11 / sc) + 'px system-ui, sans-serif';
   g.lineWidth = 3 / sc; g.strokeStyle = 'rgba(255,255,255,.9)';
-  const lab = txt('Rajd terenowy', 'Dirt rally');
+  const lab = txt('Obwodnica', 'Ring road');
   g.strokeText(lab, 0, 22 / sc); g.fillStyle = '#1b140f'; g.fillText(lab, 0, 22 / sc);
   g.restore();
 }
@@ -15493,7 +15588,7 @@ function drawRallyBigMap(g, MINX, MINZ, S) {
   g.font = '17px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText('🏁', x, y + 1);
   g.font = 'bold 14px Fredoka, system-ui, sans-serif';
-  const lab = txt('Rajd terenowy', 'Dirt rally');
+  const lab = txt('Obwodnica', 'Ring road');
   g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(lab, x, y + 28);
   g.fillStyle = '#1b140f'; g.fillText(lab, x, y + 28);
   g.restore();
@@ -15501,18 +15596,18 @@ function drawRallyBigMap(g, MINX, MINZ, S) {
 // Karta rajdu w dzienniku: rekordy, teleport na start i GPS.
 function rallyJournalCard() {
   const card = document.createElement('div'); card.className = 'jCard';
-  const h = document.createElement('b'); h.textContent = txt('🏁 Rajd terenowy', '🏁 Dirt rally'); card.appendChild(h);
-  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = txt('Odcinek nad Jeziorem Tarnobrzeskim i Zwierzyńcem', 'Stage by Tarnobrzeg Lake and Zwierzyniec'); card.appendChild(who);
+  const h = document.createElement('b'); h.textContent = txt('🏁 Rajd po obwodnicy', '🏁 Ring road rally'); card.appendChild(h);
+  const who = document.createElement('div'); who.className = 'jWho'; who.textContent = txt('Wisłostrada – szybki asfalt dookoła Tarnobrzega', 'Wisłostrada – fast asphalt around Tarnobrzeg'); card.appendChild(who);
   const rec = document.createElement('div'); rec.className = 'jPay';
   rec.textContent = (RALLY.best ? txt('Rekord ', 'Record ') + fmtT(RALLY.best) : txt('Jeszcze bez rekordu', 'No record yet'))
     + ' · ' + (RALLY.dailyBest ? txt('wyzwanie dnia ', 'daily challenge ') + fmtT(RALLY.dailyBest) : txt('wyzwanie dnia bez czasu', 'daily challenge not run yet'));
   card.appendChild(rec);
-  const p = document.createElement('p'); p.textContent = txt('Szutrowy odcinek ok. 4,4 km, kibice i kary za wypadnięcie z trasy. Teleport stawia Cię przed bramami RAJD i WYZWANIE DNIA. Przy starcie stoją auta rajdowe: Ágata 16, Turmalina 16, Vendaval B, Corisco 20, a przy szutrze nad jeziorem pickup Jararaca 30. Wsiądź klawiszem E.', 'A gravel stage of about 4.4 km, spectators and off-stage penalties. Teleport puts you in front of the RALLY and DAILY CHALLENGE gates. Rally cars wait at the start: Ágata 16, Turmalina 16, Vendaval B, Corisco 20, and the Jararaca 30 pickup by the lakeside gravel. Press E to get in.'); card.appendChild(p);
+  const p = document.createElement('p'); p.textContent = txt('Asfaltowa Wisłostrada, ok. 6,5 km. Na starcie: Ágata 16, Turmalina 16, Vendaval B i Corisco 20. Pickup Jararaca 30 zostaje przy szutrze nad jeziorem.', 'Asphalt Wisłostrada, about 6.5 km. At the start: Ágata 16, Turmalina 16, Vendaval B and Corisco 20. The Jararaca 30 pickup stays on the lakeside gravel.'); card.appendChild(p);
   const btns = document.createElement('div'); btns.className = 'jBtns';
   const tp = document.createElement('button'); tp.type = 'button'; tp.textContent = txt('Teleport na start', 'Teleport to start');
   tp.onclick = () => { closeJournal(); rallyTeleport(); };
   const gps = document.createElement('button'); gps.type = 'button'; gps.textContent = 'GPS';
-  gps.onclick = () => { navSet(RALLY.start.gx, RALLY.start.gz, txt('Rajd terenowy', 'Dirt rally'), { src: 'place' }); closeJournal(); toast(txt('GPS: Rajd terenowy', 'GPS: Dirt rally'), 1400); };
+  gps.onclick = () => { navSet(RALLY.start.gx, RALLY.start.gz, txt('Obwodnica', 'Ring road'), { src: 'place' }); closeJournal(); };
   btns.appendChild(tp); btns.appendChild(gps); card.appendChild(btns);
   return card;
 }
@@ -15522,9 +15617,7 @@ function rallyStart(mode) {
   RALLY.t0 = performance.now(); RALLY.penalty = 0; RALLY.offT = 0; RALLY.coolT = 0; RALLY.fanCoolT = 0;
   RALLY.running = true; RALLY.done = false; RALLY.sIdx = 0; RALLY.carS = 0;
   if (mode === 'daily') { const k = rallyDateKey(); if (k !== RALLY.dailyKey) { RALLY.dailyKey = k; RALLY.dailyBest = 0; } }
-  toast(mode === 'daily'
-    ? txt('Wyzwanie dnia ' + RALLY.dailyKey + ' – odcinek rajdowy, ', 'Daily challenge ' + RALLY.dailyKey + ' – rally stage, ') + RALLY.route.length + txt(' checkpointów!', ' checkpoints!')
-    : txt('Odcinek rajdowy nad Jeziorem – ', 'Rally stage by the Lake – ') + RALLY.route.length + txt(' checkpointów!', ' checkpoints!'), 3000);
+  toast(fmtT(0), 700);
   rallyHud();
 }
 function rallyFinish() {
@@ -15534,7 +15627,7 @@ function rallyFinish() {
   if (RALLY.mode === 'daily') { if (!RALLY.dailyBest || t < RALLY.dailyBest) { RALLY.dailyBest = t; rec = true; } }
   else if (!RALLY.best || t < RALLY.best) { RALLY.best = t; rec = true; }
   rallySave();
-  toast(txt('META rajdu! Czas ', 'RALLY FINISH! Time ') + fmtT(t) + (RALLY.penalty ? txt(' (w tym kary +', ' (incl. penalties +') + RALLY.penalty + ' s)' : '') + (rec ? txt(' – nowy rekord!', ' – new record!') : ''), 5500);
+  toast(fmtT(t), 2200);
   rallyHud();
 }
 function rallyHud() {
@@ -15543,11 +15636,7 @@ function rallyHud() {
   const t = (performance.now() - RALLY.t0) / 1000 + RALLY.penalty;
   const best = RALLY.mode === 'daily' ? RALLY.dailyBest : RALLY.best;
   el.classList.remove('hidden');
-  el.innerHTML = (RALLY.mode === 'daily' ? '📅 ' : '🏁 ') + txt('Rajd ', 'Rally ') + (RALLY.i + 1) + '/' + RALLY.route.length
-    + ' · ' + fmtT(t)
-    + (RALLY.penalty ? ' · <span style="color:#ff7a6a">+' + RALLY.penalty + ' s</span>' : '')
-    + (best ? txt(' · rekord ', ' · record ') + fmtT(best) : '')
-    + ' <span id="rallyArrow" style="display:inline-block">⬆</span> <span id="rallyDist"></span>';
+  el.textContent = fmtT(t);
 }
 // Postęp auta wzdłuż trasy: najbliższa próbka w oknie wokół ostatniej pozycji.
 function rallyTrack(px, pz) {
@@ -15600,7 +15689,7 @@ function updateRally(dt) {
   if (next && Math.hypot(px - next[0], pz - next[1]) < 9) {
     RALLY.i++; RALLY.offT = 0;
     if (RALLY.i >= RALLY.route.length) { rallyFinish(); return; }
-    toast(txt('Checkpoint ', 'Checkpoint ') + RALLY.i + '/' + RALLY.route.length, 1100);
+    /* checkpoint passed */
   }
   const cur = RALLY.route[Math.min(RALLY.i, RALLY.route.length - 1)];
   RALLY.coolT = Math.max(0, RALLY.coolT - dt);
@@ -15608,25 +15697,18 @@ function updateRally(dt) {
   // kara +10 s za strefę kibiców
   if (RALLY.fanCoolT <= 0 && RALLY.zones.some((z) => Math.hypot(px - z.x, pz - z.z) < z.r)) {
     RALLY.penalty += 10; RALLY.fanCoolT = 10;
-    toast(txt('Strefa kibiców! Kara +10 s', 'Spectator zone! +10 s penalty'), 2600);
+    /* spectator penalty stays silent on the clean HUD */
   }
   // kara +5 s za wypadnięcie z trasy: >38 m od szutrowej wstęgi przez 3 s
   if (RALLY.distRoute > 38) {
     RALLY.offT += dt;
     if (RALLY.offT > 3 && RALLY.coolT <= 0) {
       RALLY.penalty += 5; RALLY.offT = 0; RALLY.coolT = 8;
-      toast(txt('Wypadłeś z trasy! Kara +5 s – wróć na szuter', 'Off the stage! +5 s penalty – get back on the gravel'), 2600);
+      /* off-route penalty stays silent on the clean HUD */
     }
   } else RALLY.offT = 0;
   rallyHud();
-  const arrow = document.getElementById('rallyArrow'), dist = document.getElementById('rallyDist');
-  if (arrow && cur) {
-    const bearing = Math.atan2(cur[0] - px, cur[1] - pz);
-    let rel = bearing - activeCar.h;
-    while (rel > Math.PI) rel -= Math.PI * 2; while (rel < -Math.PI) rel += Math.PI * 2;
-    arrow.style.transform = 'rotate(' + (rel * 180 / Math.PI) + 'deg)';
-    if (dist) dist.textContent = Math.round(Math.hypot(cur[0] - px, cur[1] - pz)) + ' m';
-  }
+  void cur;
 }
 
 // ======================= OSIĄGNIĘCIA I PROFIL GRACZA =======================
@@ -18583,6 +18665,15 @@ function tickParked(dt) {
 
 
 // ======================= HUD =======================
+function setTouchEnter(lbl) {
+  const el = $('tEnter'); if (!el) return;
+  const door = lbl === 'Wsiądź' || lbl === 'Get in' || lbl === 'Wysiądź' || lbl === 'Get out' || lbl === 'Wyjdź' || lbl === 'Exit';
+  el.classList.toggle('action', !door);
+  el.setAttribute('aria-label', lbl);
+  const tx = el.querySelector('.doorTxt');
+  if (tx) tx.textContent = door ? '' : lbl;
+  else if (!el.querySelector('svg')) el.textContent = lbl;
+}
 function updateStreet() {
   const x = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x, z = G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   let best = null, bd = 40; const s = W.roadGrid.s;
@@ -18592,7 +18683,7 @@ function updateStreet() {
     const d = Math.hypot(tmpC.x - x, tmpC.z - z) - r.width / 2; if (d < bd) { bd = d; best = r.name; }
   });
   if (W.off && inOffRect(x, z) && offMask(x, z) > 0.25 && (!best || bd > 3)) best = txt('Trasy off-road · Jezioro Tarnobrzeskie', 'Off-road trails · Tarnobrzeg Lake');
-  if (!best || bd > 6) { for (const t of W.travel) if (Math.hypot(t[1] - x, t[2] - z) < 55) { best = t[0]; break; } }
+  if (!best || bd > 6) { for (const t of W.travel) if (t[3] !== 'rally' && Math.hypot(t[1] - x, t[2] - z) < 55) { best = t[0]; break; } }
   if (!best) {
     let ln = null, ld = 1e18;
     for (const l of W.landmarks) { if (l[3] !== 'suburb' && l[3] !== 'quarter' && l[3] !== 'neighbourhood' && l[3] !== 'village' && l[3] !== 'hamlet') continue; const d = (l[1] - x) ** 2 + (l[2] - z) ** 2; if (d < ld) { ld = d; ln = l[0]; } }

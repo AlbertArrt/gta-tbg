@@ -247,7 +247,7 @@ class Car {
   }
   setPaint(color) { if (this.police || this.cc0 || !this.geo) return; this.color = color; recolorTag(this.geo, 1, color); }
   circles() { const fx = Math.sin(this.h), fz = Math.cos(this.h); return this.offs.map((o) => [this.x + fx * o, this.z + fz * o]); }
-  sync() { this.g.position.set(this.x, this.y || 0, this.z); this.g.rotation.y = this.h; }
+  sync() { this.g.position.set(this.x, (this.y || 0) + (this.cc0 ? 0.045 : 0), this.z); this.g.rotation.y = this.h; }
   get speed() { return Math.hypot(this.vx, this.vz); }
   get forwardSpeed() { return this.vx * Math.sin(this.h) + this.vz * Math.cos(this.h); }
 }

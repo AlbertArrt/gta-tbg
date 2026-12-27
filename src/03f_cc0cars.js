@@ -113,6 +113,7 @@ function buildCc0Body(c, color) {
   c.offs = K.offs.slice(); c.rad = K.rad; c.bus = false;
   c.color = color; c.cc0 = true;
   if (K.offroad) c.offroad = true;
+  else if (c.model !== 'rjararaca') c.offroad = false;
   c.wr = K.wr;
   lampMats(c);
   c.geo = null;
@@ -165,38 +166,46 @@ function cc0StreetModel(i) {
   if (i % 4 === 1) return 'sjujuba';
   return '';
 }
+const CC0_DRIVE = {
+  ragata: { maxv: 58, acc: 18.5, brk: 32, grip: 11.4, steer: 0.64, gears: 5 },
+  rturmalina: { maxv: 56, acc: 18, brk: 31, grip: 11.2, steer: 0.63, gears: 5 },
+  rvendaval: { maxv: 66, acc: 21, brk: 34, grip: 11.8, steer: 0.62, gears: 5 },
+  rcorisco: { maxv: 52, acc: 16.5, brk: 30, grip: 10.8, steer: 0.64, gears: 5 },
+};
+function cc0DriveStats(c) {
+  if (!c || !c.model) return null;
+  return CC0_DRIVE[c.model] || null;
+}
 function spawnCc0RallyCars() {
   if (!RALLY.start || typeof CC0 === 'undefined' || !CC0.ragata) return;
   const s = RALLY.start;
   const h = s.h;
-  // Line the five rally/off-road cars beside the start, clear of the gravel ribbon.
+  // Four asphalt rally cars on the ring-road start grid. Jararaca stays by the lake gravel.
   const spots = [
     { model: 'ragata', along: 0, side: 0 },
-    { model: 'rturmalina', along: -11, side: 12.5 },
-    { model: 'rcorisco', along: -18, side: 12.5 },
-    { model: 'rvendaval', along: -11, side: -12.5 },
-    { model: 'rjararaca', along: 42, side: 14 },
+    { model: 'rturmalina', along: -6.2, side: 0 },
+    { model: 'rvendaval', along: -12.4, side: 0 },
+    { model: 'rcorisco', along: -18.6, side: 0 },
   ];
   RALLY.cc0 = [];
   for (const sp of spots) {
-    const onStart = sp.model === 'ragata';
-    const x = onStart ? s.x : s.x + s.dx * sp.along + s.px * sp.side;
-    const z = onStart ? s.z : s.z + s.dz * sp.along + s.pz * sp.side;
-    const [fx, fz] = onStart ? [x, z] : (typeof findFree === 'function' ? findFree(x, z, 2.4) : [x, z]);
-    const c = new Car(scene, 0xffffff, fx, fz, h, { model: sp.model, offroad: true });
+    const x = s.x + s.dx * sp.along + s.px * sp.side;
+    const z = s.z + s.dz * sp.along + s.pz * sp.side;
+    const c = new Car(scene, 0xffffff, x, z, h, { model: sp.model });
+    c.offroad = false;
     c.cc0Rally = true;
+    c.st = cc0DriveStats(c);
     cars.push(c);
     RALLY.cc0.push(c);
-    const info = CC0_RALLY.find((r) => r.model === sp.model);
-    if (info && typeof labelSprite === 'function') {
-      const lab = labelSprite(txt(info.pl, info.en), '#ffb030', 4.4);
-      lab.position.set(0, (CC0[sp.model].h || 1.5) + 0.85, 0);
-      c.g.add(lab);
-      if (typeof watchLabel === 'function') watchLabel(lab, info.pl, info.en);
-    }
   }
   const agata = RALLY.cc0.find((c) => c.model === 'ragata');
   if (agata) RALLY.car = agata;
+  const [jx, jz] = typeof findFree === 'function' ? findFree(-980, 2680, 2.6) : [-980, 2680];
+  const pickup = new Car(scene, 0xffffff, jx, jz, 0.4, { model: 'rjararaca', offroad: true });
+  pickup.cc0Rally = true;
+  pickup.offroad = true;
+  cars.push(pickup);
+  RALLY.jararaca = pickup;
   try {
     window.__cc0 = {
       models: Object.keys(CC0),
