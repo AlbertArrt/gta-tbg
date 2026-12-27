@@ -496,7 +496,7 @@ function updateCarVertical(c, dt) {
 }
 function updateParked(dt) {
   for (const c of cars) {
-    if (c === activeCar || (c.ai && c.ai.mode === 'drive') || c.pai || (c.ai && c.ai.mode !== 'drive')) continue;
+    if (c === activeCar || c.raceRival || (c.ai && c.ai.mode === 'drive') || c.pai || (c.ai && c.ai.mode !== 'drive')) continue;
     if (c.speed > 0.05 || c.wrecked) updateCar(c, dt, false);
   }
 }

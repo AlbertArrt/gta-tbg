@@ -108,13 +108,16 @@ body.pad #touch{display:none!important}
   #hint{bottom:14px;top:auto;max-width:52vw;text-align:center;font-size:14px}
   #toast{top:96px}
 }
-#rally{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;transform:translateX(-50%);background:rgba(10,24,20,.72);border:0;color:#f4fff6;padding:2px 8px;border-radius:999px;font-weight:700;font-size:12px;letter-spacing:.04em;white-space:nowrap;width:max-content;z-index:13;font-variant-numeric:tabular-nums}
+#rally{position:absolute;left:50%;top:calc(54px + env(safe-area-inset-top,0px));bottom:auto;transform:translateX(-50%);background:rgba(10,24,20,.72);border:0;color:#f4fff6;padding:2px 8px;border-radius:999px;font-weight:700;font-size:12px;letter-spacing:.04em;white-space:nowrap;width:max-content;z-index:13;font-variant-numeric:tabular-nums}
 @media (max-width:950px),(max-height:500px){#rally{font-size:11px;padding:2px 7px}}
 @media (max-height:500px){
   #rally{top:calc(6px + env(safe-area-inset-top,0px));font-size:11px;padding:1px 7px}
 }
 @media (max-width:700px) and (min-height:501px){
-  #rally{top:calc(8px + env(safe-area-inset-top,0px));font-size:11px;padding:2px 7px}
+  #rally{top:calc(108px + env(safe-area-inset-top,0px));font-size:11px;padding:2px 7px;max-width:132px}
+}
+@media (max-height:500px){
+  #rally{max-width:148px}
 }
 #race{position:absolute;left:50%;top:56px;transform:translateX(-50%);background:rgba(20,20,10,.78);border:2px solid #ffb020;color:#ffe9b0;padding:6px 16px;border-radius:12px;font-weight:800;font-size:16px;white-space:nowrap}
 #travelList button.egg{background:linear-gradient(90deg,#0a6f86,#14506b);border-color:#22e6ff;color:#dffaff}

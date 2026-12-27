@@ -182,10 +182,10 @@ function spawnCc0RallyCars() {
   const h = s.h;
   // Four asphalt rally cars on the ring-road start grid. Jararaca stays by the lake gravel.
   const spots = [
-    { model: 'ragata', along: 0, side: 0 },
-    { model: 'rturmalina', along: -6.2, side: 0 },
-    { model: 'rvendaval', along: -12.4, side: 0 },
-    { model: 'rcorisco', along: -18.6, side: 0 },
+    { model: 'ragata', along: 0, side: -2.15 },
+    { model: 'rturmalina', along: 0, side: 2.15 },
+    { model: 'rvendaval', along: -6.4, side: -2.15 },
+    { model: 'rcorisco', along: -6.4, side: 2.15 },
   ];
   RALLY.cc0 = [];
   for (const sp of spots) {
