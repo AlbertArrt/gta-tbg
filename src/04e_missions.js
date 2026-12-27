@@ -503,8 +503,8 @@ function buildIdeCutSign() {
 function makeGiver(x, z, col, who, id) {
   const g = new THREE.Group(); g.position.set(x, groundH(x, z), z);
   const c = new THREE.Color(col);
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 26, 16, 1, true), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); beam.position.y = 13; g.add(beam);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.9, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthWrite: false })); ring.position.y = 0.22; g.add(ring);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 26, 16, 1, true), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.22, depthWrite: false, depthTest: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); beam.position.y = 13; beam.customDepthMaterial = new THREE.MeshDepthMaterial({ depthWrite: false, colorWrite: false }); beam.userData.noOutline = true; beam.renderOrder = 4; g.add(beam);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.9, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthWrite: false })); ring.position.y = 0.22; ring.customDepthMaterial = new THREE.MeshDepthMaterial({ depthWrite: false, colorWrite: false }); g.add(ring);
   const look = GIVER_LOOK[id] || { hairStyle: 'short' };
   const w = makeWalker({ shirt: c.getHex(), ...look }); g.add(w);
   const ex = labelSprite('!', col, 1.6); ex.position.y = 3.2; g.add(ex);
@@ -514,7 +514,7 @@ function makeGiver(x, z, col, who, id) {
 }
 function makeTarget() {
   const g = new THREE.Group(); const col = new THREE.Color('#ffd21f');
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 34, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); beam.position.y = 17; g.add(beam);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 34, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.18, depthWrite: false, depthTest: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); beam.position.y = 17; beam.customDepthMaterial = new THREE.MeshDepthMaterial({ depthWrite: false, colorWrite: false }); beam.userData.noOutline = true; beam.renderOrder = 4; g.add(beam);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.28, 8, 40).rotateX(Math.PI / 2), mkMat({ color: col, emissive: col, emissiveIntensity: 0.6 })); ring.position.y = 0.5; g.add(ring);
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.6, 4).rotateX(Math.PI), mkMat({ color: col, emissive: col, emissiveIntensity: 0.6 })); arrow.position.y = 6; g.add(arrow);
   g.visible = false; scene.add(g); return { g, beam, ring, arrow };

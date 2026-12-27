@@ -8798,12 +8798,12 @@ const PBR = {
   LAMP_STEP: { low: 36, med: 30, high: 24 },
   LAMP_DRAW: { low: 36, med: 64, high: 96 },
   LAMP_CAP: 20000,
-  POINT_N: 8,
-  POINT_RANGE: 72,
-  POINT_KEEP: 88,
-  POINT_I: 22,
   HEAD_EMI: 2.55,
-  VOL_N: 14,
+  GLOW_N: 12,
+  HALO_N: 14,
+  GLOW_SCALE: 7.4,
+  HALO_SCALE: 3.6,
+  GRID: 48,
 };
 
 const PBRU = {
@@ -8813,12 +8813,9 @@ const PBRU = {
   uSunDir: { value: new THREE.Vector3(0.3, 0.8, 0.4) },
   uSunCol: { value: new THREE.Color(1, 0.96, 0.88) },
   uEnv: { value: null },
-  uLampPos: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
-  uLampCol: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()] },
-  uLampN: { value: 0 },
 };
 
-const LAMPS = { list: [], poles: null, heads: null, lights: [], slot: [], fade: [], built: false };
+const LAMPS = { list: [], grid: null, poles: null, heads: null, glows: null, halos: null, built: false };
 
 function pbrClamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
 function pbrMix(a, b, t) { return a + (b - a) * t; }
@@ -8955,7 +8952,6 @@ uniform float uWetDark; uniform float uPuddleScale; uniform float uPuddleCut; un
 uniform float uPuddleRough; uniform float uDampRough; uniform float uDryRough;
 uniform float uSpecDry; uniform float uSpecDamp; uniform float uSpecPuddle; uniform float uEnvPuddle;
 uniform vec3 uSunDir; uniform vec3 uSunCol; uniform samplerCube uEnv;
-uniform vec3 uLampPos[8]; uniform vec3 uLampCol[8]; uniform int uLampN;
 float pbrHash21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float pbrNoise2(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -8964,8 +8960,8 @@ float pbrNoise2(vec2 p){
 }
 float pbrFbm2(vec2 p){
   float a = 0.0, w = 0.5;
-  for (int i = 0; i < 4; i++) { a += w * pbrNoise2(p); p = p * 2.07 + 13.1; w *= 0.5; }
-  return a;
+  for (int i = 0; i < 2; i++) { a += w * pbrNoise2(p); p = p * 2.07 + 13.1; w *= 0.5; }
+  return a / 0.75;
 }
 `;
 
@@ -8999,24 +8995,25 @@ function pbrPatchMat(mat, maps, scale, wetDark, dryRough) {
     sh.uniforms.uSunDir = PBRU.uSunDir;
     sh.uniforms.uSunCol = PBRU.uSunCol;
     sh.uniforms.uEnv = PBRU.uEnv;
-    sh.uniforms.uLampPos = PBRU.uLampPos;
-    sh.uniforms.uLampCol = PBRU.uLampCol;
-    sh.uniforms.uLampN = PBRU.uLampN;
+    sh.uniforms.uPbrLite = { value: (typeof settings !== 'undefined' && settings.quality === 'low') ? 1 : 0 };
     if (!sh.vertexShader.includes('vPbrW')) {
       sh.vertexShader = 'varying vec3 vPbrW;\n' + sh.vertexShader;
       sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbrW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     }
     if (!sh.fragmentShader.includes('uPbrCol')) {
-      sh.fragmentShader = 'varying vec3 vPbrW;\nuniform float uPbrWet;\nuniform float uPbrSnow;\n' + PBR_PARS + sh.fragmentShader;
+      sh.fragmentShader = 'varying vec3 vPbrW;\nuniform float uPbrWet;\nuniform float uPbrSnow;\nuniform float uPbrLite;\n' + PBR_PARS + sh.fragmentShader;
     }
     const pbrBody = `
       vec2 pbrUv = vPbrW.xz / uPbrScale;
       vec3 pbrAlb = texture2D(uPbrCol, pbrUv).rgb;
-      pbrNw = texture2D(uPbrNrm, pbrUv).xyz * 2.0 - 1.0;
-      pbrR = texture2D(uPbrRgh, pbrUv).r;
-      float macro = pbrFbm2(vPbrW.xz / uPbrMacro);
+      float macro = uPbrLite > 0.5 ? pbrNoise2(vPbrW.xz / uPbrMacro) : pbrFbm2(vPbrW.xz / uPbrMacro);
+      if (uPbrLite < 0.5) {
+        pbrNw = texture2D(uPbrNrm, pbrUv).xyz * 2.0 - 1.0;
+        pbrR = texture2D(uPbrRgh, pbrUv).r;
+      }
       pbrAlb *= mix(1.0 - uPbrMacroAmt, 1.0 + uPbrMacroAmt, macro);
-      float puddleN = pbrFbm2(vPbrW.xz / uPuddleScale + vec2(macro * 1.7, macro * 0.9));
+      float puddleN = 0.0;
+      if (uPbrWet > 0.01) puddleN = uPbrLite > 0.5 ? pbrNoise2(vPbrW.xz / uPuddleScale + vec2(macro * 1.7, macro * 0.9)) : pbrFbm2(vPbrW.xz / uPuddleScale + vec2(macro * 1.7, macro * 0.9));
       puddle = smoothstep(uPuddleCut, uPuddleCut + uPuddleSoft, puddleN) * uPbrWet * (1.0 - uPbrSnow);
       damp = uPbrWet * (1.0 - puddle) * (1.0 - uPbrSnow);
       pbrAlb *= 1.0 - uWetDark * (damp * 0.72 + puddle);
@@ -9039,7 +9036,7 @@ function pbrPatchMat(mat, maps, scale, wetDark, dryRough) {
     }
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `
       #include <normal_fragment_begin>
-      {
+      if (uPbrLite < 0.5) {
         vec3 pbrNv = normalize((viewMatrix * vec4(normalize(pbrNw), 0.0)).xyz);
         normal = normalize(mix(normal, pbrNv, 0.92));
       }
@@ -9056,20 +9053,10 @@ function pbrPatchMat(mat, maps, scale, wetDark, dryRough) {
         vec3 Hs = normalize(Vw + Ls);
         float ndh = max(dot(Nw, Hs), 0.0);
         specAcc += uSunCol * pow(ndh, shin) * specK * (0.35 + 0.65 * uDay);
-        vec3 Rw = reflect(-Vw, Nw);
-        vec3 env = textureCube(uEnv, Rw).rgb;
-        env = mix(env / 12.92, pow((env + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), env));
-        specAcc += env * uEnvPuddle * puddle * (0.55 + 0.45 * (1.0 - uDay));
-        specAcc += env * 0.08 * damp;
-        for (int i = 0; i < 8; i++) {
-          if (i >= uLampN) break;
-          vec3 toL = uLampPos[i] - vPbrW;
-          float dist = length(toL);
-          vec3 Ll = toL / max(dist, 0.001);
-          vec3 Hl = normalize(Vw + Ll);
-          float att = 1.0 / (1.0 + dist * dist * 0.045);
-          float ndhL = max(dot(Nw, Hl), 0.0);
-          specAcc += uLampCol[i] * pow(ndhL, mix(24.0, 280.0, puddle)) * specK * att * 1.35;
+        if (puddle > 0.01) {
+          vec3 Rw = reflect(-Vw, Nw);
+          vec3 env = textureCube(uEnv, Rw).rgb;
+          specAcc += env * uEnvPuddle * puddle * (0.55 + 0.45 * (1.0 - uDay));
         }
         gl_FragColor.rgb += specAcc * (1.0 - uPbrSnow * 0.85);
       }
@@ -9080,7 +9067,7 @@ function pbrPatchMat(mat, maps, scale, wetDark, dryRough) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', spec + '\n#include <fog_fragment>');
     }
   };
-  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|pbrRoad4';
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|pbrRoad8' + ((typeof settings !== 'undefined' && settings.quality === 'low') ? 'L' : 'F');
   mat.needsUpdate = true;
 }
 
@@ -9157,11 +9144,55 @@ function buildStreetLamps(scene) {
   poles.castShadow = false; heads.castShadow = false;
   scene.add(poles); scene.add(heads);
   LAMPS.poles = poles; LAMPS.heads = heads; LAMPS.headMat = headMat;
-  for (let i = 0; i < PBR.POINT_N; i++) {
-    const lite = new THREE.PointLight(0xffc48a, 0, PBR.POINT_RANGE, 2);
-    lite.castShadow = false; scene.add(lite);
-    LAMPS.lights.push(lite); LAMPS.slot.push(-1); LAMPS.fade.push(0);
+  LAMPS.grid = new Map();
+  for (let i = 0; i < LAMPS.list.length; i++) {
+    const L = LAMPS.list[i];
+    const key = Math.floor(L.x / PBR.GRID) + ',' + Math.floor(L.z / PBR.GRID);
+    let bucket = LAMPS.grid.get(key);
+    if (!bucket) { bucket = []; LAMPS.grid.set(key, bucket); }
+    bucket.push(i);
   }
+  const glowTex = makeLampGlowTexture();
+  const glowGeo = new THREE.CircleGeometry(1, 18);
+  glowGeo.rotateX(-Math.PI / 2);
+  const glowMat = new THREE.MeshBasicMaterial({
+    map: glowTex, color: 0xffc48a, transparent: true, opacity: 0.0,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false,
+  });
+  const glows = new THREE.InstancedMesh(glowGeo, glowMat, PBR.GLOW_N);
+  glows.frustumCulled = false; glows.renderOrder = 3; glows.castShadow = false;
+  glows.count = 0;
+  scene.add(glows);
+  LAMPS.glows = glows; LAMPS.glowMat = glowMat;
+
+  const haloMat = new THREE.SpriteMaterial({
+    map: glowTex, color: 0xffc888, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false,
+  });
+  const halos = [];
+  for (let i = 0; i < PBR.HALO_N; i++) {
+    const s = new THREE.Sprite(haloMat);
+    s.visible = false; s.renderOrder = 5; s.frustumCulled = false;
+    scene.add(s); halos.push(s);
+  }
+  LAMPS.halos = halos; LAMPS.haloMat = haloMat;
+}
+
+function makeLampGlowTexture() {
+  if (LAMPS.glowTex) return LAMPS.glowTex;
+  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  const grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  grd.addColorStop(0, 'rgba(255,236,196,0.95)');
+  grd.addColorStop(0.28, 'rgba(255,196,120,0.42)');
+  grd.addColorStop(0.62, 'rgba(255,168,88,0.12)');
+  grd.addColorStop(1, 'rgba(255,150,70,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  LAMPS.glowTex = t;
+  return t;
 }
 
 function mergeLampParts(a, b) {
@@ -9204,60 +9235,80 @@ function lampNightK() {
   return pbrClamp((1 - dn) * 0.92 + du * 0.35, 0, 1);
 }
 
+function lampCandidates(cx, cz, radius) {
+  const ranked = [];
+  if (!LAMPS.grid) return ranked;
+  const r = Math.ceil(radius / PBR.GRID);
+  const ix0 = Math.floor(cx / PBR.GRID), iz0 = Math.floor(cz / PBR.GRID);
+  const r2 = radius * radius;
+  for (let ix = ix0 - r; ix <= ix0 + r; ix++) for (let iz = iz0 - r; iz <= iz0 + r; iz++) {
+    const bucket = LAMPS.grid.get(ix + ',' + iz);
+    if (!bucket) continue;
+    for (let k = 0; k < bucket.length; k++) {
+      const i = bucket[k], L = LAMPS.list[i];
+      const dx = L.x - cx, dz = L.z - cz, d2 = dx * dx + dz * dz;
+      if (d2 < r2) ranked.push([Math.sqrt(d2), i]);
+    }
+  }
+  ranked.sort((a, b) => a[0] - b[0]);
+  return ranked;
+}
+
 function updateStreetLamps(dt) {
   if (!LAMPS.built) return;
   const night = lampNightK();
+  const fog = typeof WX !== 'undefined' && WX.cur ? (WX.cur.fog || 0) : 0;
   if (LAMPS.headMat) LAMPS.headMat.emissiveIntensity = 0.12 + night * PBR.HEAD_EMI;
   const cx = typeof camera !== 'undefined' && camera ? camera.position.x : 0;
   const cz = typeof camera !== 'undefined' && camera ? camera.position.z : 0;
-  const ranked = [];
-  for (let i = 0; i < LAMPS.list.length; i++) {
-    const L = LAMPS.list[i];
-    const d = Math.hypot(L.x - cx, L.z - cz);
-    if (d < 170) ranked.push([d, i]);
-  }
-  ranked.sort((a, b) => a[0] - b[0]);
-  LAMPS.near = ranked.slice(0, PBR.VOL_N).map((r) => r[1]);
+  const ranked = lampCandidates(cx, cz, 170);
+  LAMPS.near = ranked.slice(0, PBR.HALO_N).map((r) => r[1]);
   refreshLampMeshes(ranked);
-  const used = new Set();
-  for (let s = 0; s < LAMPS.lights.length; s++) {
-    const id = LAMPS.slot[s];
-    if (id >= 0) {
-      const L = LAMPS.list[id];
-      const d = Math.hypot(L.x - cx, L.z - cz);
-      if (d < PBR.POINT_KEEP && night > 0.04) used.add(id);
-      else LAMPS.slot[s] = -1;
+  refreshLampFx(ranked, night, fog, dt);
+}
+
+function refreshLampFx(ranked, night, fog, dt) {
+  const glowOn = night > 0.04 || fog > 0.12;
+  const haloOn = glowOn;
+  const m4 = LAMPS._m4 || (LAMPS._m4 = new THREE.Matrix4());
+  const qn = LAMPS._q || (LAMPS._q = new THREE.Quaternion());
+  const p = LAMPS._p || (LAMPS._p = new THREE.Vector3());
+  const s = LAMPS._s || (LAMPS._s = new THREE.Vector3(1, 1, 1));
+  const fade = Math.min(1, (dt || 0.016) * 3.2);
+  const glowTarget = glowOn ? (0.22 + night * 0.55 + fog * 0.18) : 0;
+  const haloTarget = haloOn ? (0.18 + night * 0.62 + fog * 0.28) : 0;
+  LAMPS.glowA = (LAMPS.glowA || 0) + (glowTarget - (LAMPS.glowA || 0)) * fade;
+  LAMPS.haloA = (LAMPS.haloA || 0) + (haloTarget - (LAMPS.haloA || 0)) * fade;
+  if (LAMPS.glowMat) LAMPS.glowMat.opacity = LAMPS.glowA;
+  if (LAMPS.haloMat) LAMPS.haloMat.opacity = LAMPS.haloA;
+
+  if (LAMPS.glows) {
+    const n = glowOn ? Math.min(PBR.GLOW_N, ranked.length) : 0;
+    for (let i = 0; i < n; i++) {
+      const L = LAMPS.list[ranked[i][1]];
+      const distFade = pbrClamp(1 - (ranked[i][0] - 10) / 70, 0.15, 1);
+      p.set(L.x, 0.16, L.z);
+      s.set(PBR.GLOW_SCALE * distFade, 1, PBR.GLOW_SCALE * distFade);
+      m4.compose(p, qn.identity(), s);
+      LAMPS.glows.setMatrixAt(i, m4);
     }
+    LAMPS.glows.count = n;
+    LAMPS.glows.visible = n > 0 && LAMPS.glowA > 0.02;
+    LAMPS.glows.instanceMatrix.needsUpdate = true;
   }
-  for (let s = 0; s < LAMPS.lights.length; s++) {
-    if (LAMPS.slot[s] >= 0) continue;
-    for (let k = 0; k < ranked.length; k++) {
-      const id = ranked[k][1];
-      if (used.has(id) || ranked[k][0] > PBR.POINT_RANGE) continue;
-      LAMPS.slot[s] = id; used.add(id); break;
+  if (LAMPS.halos) {
+    const n = haloOn ? Math.min(PBR.HALO_N, ranked.length) : 0;
+    for (let i = 0; i < LAMPS.halos.length; i++) {
+      const spr = LAMPS.halos[i];
+      if (i >= n || LAMPS.haloA < 0.02) { spr.visible = false; continue; }
+      const L = LAMPS.list[ranked[i][1]];
+      const distFade = pbrClamp(1 - (ranked[i][0] - 8) / 78, 0.12, 1);
+      const nearFade = pbrClamp((ranked[i][0] - 1.2) / 2.4, 0, 1);
+      const sc = PBR.HALO_SCALE * distFade * nearFade;
+      spr.position.set(L.x, L.y, L.z);
+      spr.scale.set(sc, sc, 1);
+      spr.visible = sc > 0.05;
     }
-  }
-  const kFade = Math.min(1, (dt || 0.016) * 3.4);
-  PBRU.uLampN.value = 0;
-  for (let s = 0; s < LAMPS.lights.length; s++) {
-    const lite = LAMPS.lights[s];
-    const id = LAMPS.slot[s];
-    let target = 0;
-    if (id >= 0 && night > 0.04) {
-      const L = LAMPS.list[id];
-      const d = Math.hypot(L.x - cx, L.z - cz);
-      const distFade = pbrClamp(1 - (d - 8) / (PBR.POINT_RANGE - 8), 0, 1);
-      target = PBR.POINT_I * night * distFade * distFade;
-      lite.position.set(L.x, L.y, L.z);
-      if (s < 8) {
-        PBRU.uLampPos.value[s].set(L.x, L.y, L.z);
-        PBRU.uLampCol.value[s].setRGB(1.0, 0.78, 0.52).multiplyScalar(0.55 + night * 0.7);
-        PBRU.uLampN.value = s + 1;
-      }
-    }
-    LAMPS.fade[s] += (target - LAMPS.fade[s]) * kFade;
-    lite.intensity = LAMPS.fade[s];
-    lite.visible = LAMPS.fade[s] > 0.04;
   }
 }
 
@@ -9302,13 +9353,14 @@ function initPbr() {
 try {
   window.__pbr = {
     get lamps() { return LAMPS.list.length; },
-    get lights() { return LAMPS.lights.filter((l) => l.visible).length; },
-    get lightI() { return LAMPS.lights.map((l) => +l.intensity.toFixed(2)); },
+    get lights() { return 0; },
+    get glows() { return LAMPS.glows ? LAMPS.glows.count : 0; },
+    get halos() { return LAMPS.halos ? LAMPS.halos.filter((s) => s.visible).length : 0; },
     get headEmi() { return LAMPS.headMat ? LAMPS.headMat.emissiveIntensity : 0; },
     get sample() { return LAMPS.list[0] || null; },
     get nearN() { return LAMPS.near ? LAMPS.near.length : 0; },
     get draw() { return LAMPS.heads ? LAMPS.heads.count : 0; },
-    get slots() { return LAMPS.slot.slice(); },
+    get slots() { return []; },
     get nearestD() {
       if (!LAMPS.near || !LAMPS.near.length || typeof camera === 'undefined' || !camera) return null;
       const L = LAMPS.list[LAMPS.near[0]];
@@ -13285,8 +13337,8 @@ function buildIdeCutSign() {
 function makeGiver(x, z, col, who, id) {
   const g = new THREE.Group(); g.position.set(x, groundH(x, z), z);
   const c = new THREE.Color(col);
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 26, 16, 1, true), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); beam.position.y = 13; g.add(beam);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.9, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthWrite: false })); ring.position.y = 0.22; g.add(ring);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 26, 16, 1, true), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.22, depthWrite: false, depthTest: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); beam.position.y = 13; beam.customDepthMaterial = new THREE.MeshDepthMaterial({ depthWrite: false, colorWrite: false }); beam.userData.noOutline = true; beam.renderOrder = 4; g.add(beam);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.9, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthWrite: false })); ring.position.y = 0.22; ring.customDepthMaterial = new THREE.MeshDepthMaterial({ depthWrite: false, colorWrite: false }); g.add(ring);
   const look = GIVER_LOOK[id] || { hairStyle: 'short' };
   const w = makeWalker({ shirt: c.getHex(), ...look }); g.add(w);
   const ex = labelSprite('!', col, 1.6); ex.position.y = 3.2; g.add(ex);
@@ -13296,7 +13348,7 @@ function makeGiver(x, z, col, who, id) {
 }
 function makeTarget() {
   const g = new THREE.Group(); const col = new THREE.Color('#ffd21f');
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 34, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); beam.position.y = 17; g.add(beam);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 34, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.18, depthWrite: false, depthTest: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); beam.position.y = 17; beam.customDepthMaterial = new THREE.MeshDepthMaterial({ depthWrite: false, colorWrite: false }); beam.userData.noOutline = true; beam.renderOrder = 4; g.add(beam);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.28, 8, 40).rotateX(Math.PI / 2), mkMat({ color: col, emissive: col, emissiveIntensity: 0.6 })); ring.position.y = 0.5; g.add(ring);
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.6, 4).rotateX(Math.PI), mkMat({ color: col, emissive: col, emissiveIntensity: 0.6 })); arrow.position.y = 6; g.add(arrow);
   g.visible = false; scene.add(g); return { g, beam, ring, arrow };
@@ -14843,8 +14895,8 @@ function initNav() {
   NAV.arrows = [];
   for (let i = 0; i < 5; i++) { const a = new THREE.Mesh(geo, mat); a.visible = false; a.renderOrder = 3; scene.add(a); NAV.arrows.push(a); }
   const pin = new THREE.Group();
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 18, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x2f6bff, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
-  beam.position.y = 9; pin.add(beam);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 18, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x2f6bff, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  beam.position.y = 9; beam.customDepthMaterial = new THREE.MeshDepthMaterial({ depthWrite: false, colorWrite: false }); beam.userData.noOutline = true; pin.add(beam);
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.3, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2f6bff, transparent: true, opacity: 0.9, depthWrite: false }));
   ring.position.y = 0.35; pin.add(ring); pin.visible = false; scene.add(pin); NAV.pin = pin;
   const zg = new THREE.TorusGeometry(100, 0.5, 6, 48); zg.rotateX(Math.PI / 2);
@@ -19567,39 +19619,30 @@ function tickParked(dt) {
   updateParkedStream();
 }
 
-// ======================= HDR BLOOM, VOLUMETRIC LAMPS, COLOR GRADE =======================
-// Scene renders into a half-float target with depth. Volumetric lamp haze uses
-// the closed-form arctangent integral (no raymarch). Bloom is selective and
-// mild. Tone mapping happens once, then grading, vignette, grain, and the
-// existing high-speed edge blur.
+// ======================= LEAN BLOOM + COLOR GRADE =======================
+// Scene renders to a low-bandwidth target. Bloom is quarter-res with one
+// horizontal and one vertical blur. Composite, tone curve, grade, vignette,
+// grain, comic edges, and the existing speed blur share one final pass.
 const LOOKFX = {
-  BLOOM_THRESHOLD: 1.02,
-  BLOOM_KNEE: 0.42,
-  BLOOM_STRENGTH: 0.26,
-  BLOOM_RADIUS: 1.15,
-  BLOOM_SCALE: 0.5,
-  VOL_DENSITY: 0.018,
-  VOL_NIGHT: 0.042,
-  VOL_FOG: 0.046,
-  VOL_GAIN: 0.72,
-  VOL_MAX: 0.42,
-  VOL_FADE_NEAR: 2.4,
-  VOL_FADE_FAR: 78,
-  TONEMAP_EXPOSURE: 1.28,
-  GRADE_CONTRAST: 0.14,
+  BLOOM_THRESHOLD: 0.84,
+  BLOOM_KNEE: 0.18,
+  BLOOM_STRENGTH: 0.24,
+  BLOOM_RADIUS: 1.05,
+  BLOOM_SCALE: 0.25,
+  TONEMAP_EXPOSURE: 1.12,
+  GRADE_CONTRAST: 0.12,
   GRADE_SHADOW_NIGHT: 0.085,
   GRADE_HIGH_NIGHT: 0.07,
-  GRADE_DAY_SAT: 1.06,
-  VIGNETTE: 0.22,
-  GRAIN: 0.010,
+  VIGNETTE: 0.20,
+  GRAIN: 0.008,
   WINDOW_EMI_NIGHT: 0.62,
   WINDOW_EMI_DUSK: 0.48,
 };
 
 const VIS = {
-  on: false, hdr: null, depth: null, vol: null, ping: null, pong: null,
-  bright: null, blurMat: null, brightMat: null, volMat: null, outMat: null,
-  scene: null, cam: null, quad: null, w: 0, h: 0, bw: 0, bh: 0,
+  on: false, hdr: null, depth: null, ping: null, pong: null, bright: null,
+  blurMat: null, brightMat: null, outMat: null,
+  scene: null, cam: null, quad: null, w: 0, h: 0, bw: 0, bh: 0, edge: false,
 };
 
 function visSize() {
@@ -19607,8 +19650,8 @@ function visSize() {
   return { w: Math.max(2, sz.x | 0), h: Math.max(2, sz.y | 0) };
 }
 
-function visMakeRT(w, h, depth) {
-  const opt = { type: THREE.HalfFloatType, samples: 0, depthBuffer: true };
+function visMakeRT(w, h, depth, samples) {
+  const opt = { type: THREE.UnsignedByteType, samples: samples || 0, depthBuffer: true };
   if (depth) {
     const dt = new THREE.DepthTexture(w, h);
     dt.type = THREE.UnsignedIntType;
@@ -19643,15 +19686,16 @@ function visEnsure() {
   const { w, h } = visSize();
   const bw = Math.max(2, Math.round(w * LOOKFX.BLOOM_SCALE));
   const bh = Math.max(2, Math.round(h * LOOKFX.BLOOM_SCALE));
-  if (VIS.hdr && VIS.w === w && VIS.h === h) return true;
-  ['hdr', 'vol', 'ping', 'pong', 'bright'].forEach((k) => { if (VIS[k]) { VIS[k].dispose(); VIS[k] = null; } });
-  VIS.w = w; VIS.h = h; VIS.bw = bw; VIS.bh = bh;
-  VIS.hdr = visMakeRT(w, h, true);
-  VIS.depth = VIS.hdr.depthTexture;
-  VIS.vol = visMakeRT(w, h, false);
-  VIS.bright = visMakeRT(bw, bh, false);
-  VIS.ping = visMakeRT(bw, bh, false);
-  VIS.pong = visMakeRT(bw, bh, false);
+  const edge = typeof POST !== 'undefined' && POST.edge;
+  if (VIS.hdr && VIS.w === w && VIS.h === h && VIS.edge === edge) return true;
+  ['hdr', 'ping', 'pong', 'bright'].forEach((k) => { if (VIS[k]) { VIS[k].dispose(); VIS[k] = null; } });
+  VIS.w = w; VIS.h = h; VIS.bw = bw; VIS.bh = bh; VIS.edge = edge;
+  const aa = edge && typeof QUALITY !== 'undefined' && QUALITY[settings.quality] && QUALITY[settings.quality].aa;
+  VIS.hdr = visMakeRT(w, h, edge, aa ? 4 : 0);
+  VIS.depth = edge ? VIS.hdr.depthTexture : null;
+  VIS.bright = visMakeRT(bw, bh, false, 0);
+  VIS.ping = visMakeRT(bw, bh, false, 0);
+  VIS.pong = visMakeRT(bw, bh, false, 0);
 
   VIS.brightMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -19688,72 +19732,9 @@ function visEnsure() {
     depthTest: false, depthWrite: false,
   });
 
-  const lampPos = [];
-  const lampCol = [];
-  for (let i = 0; i < 14; i++) { lampPos.push(new THREE.Vector3()); lampCol.push(new THREE.Color(0, 0, 0)); }
-  VIS.volMat = new THREE.ShaderMaterial({
-    uniforms: {
-      tCol: { value: VIS.hdr.texture },
-      tDep: { value: VIS.depth },
-      uNear: { value: camera.near },
-      uFar: { value: camera.far },
-      uInvProj: { value: new THREE.Matrix4() },
-      uInvView: { value: new THREE.Matrix4() },
-      uCam: { value: new THREE.Vector3() },
-      uDens: { value: LOOKFX.VOL_DENSITY },
-      uGain: { value: LOOKFX.VOL_GAIN },
-      uMax: { value: LOOKFX.VOL_MAX },
-      uLampPos: { value: lampPos },
-      uLampCol: { value: lampCol },
-      uLampN: { value: 0 },
-    },
-    vertexShader: VIS_VERT,
-    fragmentShader: `uniform sampler2D tCol; uniform sampler2D tDep;
-      uniform float uNear; uniform float uFar; uniform mat4 uInvProj; uniform mat4 uInvView;
-      uniform vec3 uCam; uniform float uDens; uniform float uGain; uniform float uMax;
-      uniform vec3 uLampPos[14]; uniform vec3 uLampCol[14]; uniform int uLampN;
-      varying vec2 vUv;
-      float linZ(float d){ return uNear * uFar / (uFar - d * (uFar - uNear)); }
-      vec3 worldFromDepth(vec2 uv, float depth){
-        vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-        vec4 view = uInvProj * clip; view /= max(view.w, 1e-5);
-        vec4 world = uInvView * view; return world.xyz;
-      }
-      float scatterSeg(vec3 ro, vec3 rd, float tMax, vec3 lp){
-        vec3 L = lp - ro;
-        float tca = dot(L, rd);
-        float d2 = max(dot(L, L) - tca * tca, 0.012);
-        float invD = inversesqrt(d2);
-        float a0 = atan((0.0 - tca) * invD);
-        float a1 = atan((tMax - tca) * invD);
-        return max(a1 - a0, 0.0) * invD;
-      }
-      void main(){
-        vec3 col = texture2D(tCol, vUv).rgb;
-        float depth = texture2D(tDep, vUv).x;
-        vec3 wpos = worldFromDepth(vUv, depth);
-        vec3 rd = wpos - uCam; float tMax = length(rd); rd /= max(tMax, 1e-4);
-        tMax = min(tMax, 140.0);
-        vec3 haze = vec3(0.0);
-        for (int i = 0; i < 14; i++) {
-          if (i >= uLampN) break;
-          vec3 lp = uLampPos[i];
-          float distL = length(lp - uCam);
-          float fade = smoothstep(${LOOKFX.VOL_FADE_FAR.toFixed(1)}, 18.0, distL) * smoothstep(0.35, ${LOOKFX.VOL_FADE_NEAR.toFixed(1)}, distL);
-          float integ = scatterSeg(uCam, rd, tMax, lp);
-          haze += uLampCol[i] * integ * fade;
-        }
-        haze *= uDens * uGain;
-        haze = min(haze, vec3(uMax));
-        gl_FragColor = vec4(col + haze, 1.0);
-      }`,
-    depthTest: false, depthWrite: false,
-  });
-
-  const edge = typeof POST !== 'undefined' && POST.edge;
   VIS.outMat = new THREE.ShaderMaterial({
     uniforms: {
-      tCol: { value: VIS.vol.texture },
+      tCol: { value: VIS.hdr.texture },
       tBloom: { value: VIS.pong.texture },
       tDep: { value: VIS.depth },
       uBloom: { value: LOOKFX.BLOOM_STRENGTH },
@@ -19773,16 +19754,12 @@ function visEnsure() {
       uEdge: { value: edge ? 1 : 0 },
     },
     vertexShader: VIS_VERT,
-    fragmentShader: `uniform sampler2D tCol; uniform sampler2D tBloom; uniform sampler2D tDep;
+    fragmentShader: `uniform sampler2D tCol; uniform sampler2D tBloom; ${edge ? 'uniform sampler2D tDep;' : ''}
       uniform float uBloom; uniform float uExp; uniform float uDay; uniform float uDusk;
       uniform float uContrast; uniform float uVig; uniform float uGrain; uniform float uSpeed; uniform float uTime;
       uniform float uNear; uniform float uFar; uniform vec2 uPx; uniform float uK; uniform vec3 uCol; uniform float uEdge;
       varying vec2 vUv;
-      float linZ(float d){ return uNear * uFar / (uFar - d * (uFar - uNear)); }
-      vec3 aces(vec3 x){
-        const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
-        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
-      }
+      ${edge ? 'float linZ(float d){ return uNear * uFar / (uFar - d * (uFar - uNear)); }' : ''}
       vec3 srgb(vec3 c){
         return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
       }
@@ -19803,22 +19780,20 @@ function visEnsure() {
         }
         c += texture2D(tBloom, uv).rgb * uBloom;
         c *= uExp;
-        c = aces(c);
+        c = c / (1.0 + max(c - 1.0, 0.0) * 0.45);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         float night = 1.0 - uDay;
         float mood = clamp(night * 0.85 + uDusk * 0.7, 0.0, 1.0);
         vec3 curved = c * c * (3.0 - 2.0 * c);
         c = mix(c, curved, uContrast);
-        c = mix(c, c + (c - vec3(l)) * 0.08, 1.0 - mood * 0.35);
-        float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        vec3 shadowTint = vec3(-0.02, 0.01, 0.07) * ${LOOKFX.GRADE_SHADOW_NIGHT.toFixed(3)} / 0.085;
-        vec3 highTint = vec3(0.08, 0.03, -0.04) * ${LOOKFX.GRADE_HIGH_NIGHT.toFixed(3)} / 0.07;
-        c += (shadowTint * (1.0 - l2) + highTint * l2) * mood;
+        float l2 = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+        c += (vec3(-0.02, 0.01, 0.07) * (1.0 - l2) + vec3(0.08, 0.03, -0.04) * l2) * mood;
         float redKeep = smoothstep(0.18, 0.55, c.r - max(c.g, c.b));
         c = mix(c, vec3(c.r, c.g * 0.98, c.b * 0.98), redKeep * mood * 0.35);
         c = max(c, 0.0);
         float vig = smoothstep(0.42, 1.08, length((uv - 0.5) * vec2(1.18, 1.0)));
         c *= mix(1.0, 1.0 - uVig, vig);
+        ${edge ? `
         if (uEdge > 0.5) {
           float zc = linZ(texture2D(tDep, uv).x);
           vec2 o = uPx * uK;
@@ -19826,8 +19801,10 @@ function visEnsure() {
           float z3 = linZ(texture2D(tDep, uv + vec2(0.0, o.y)).x), z4 = linZ(texture2D(tDep, uv - vec2(0.0, o.y)).x);
           float dz = max(max(z1, z2), max(z3, z4)) - zc;
           float e = smoothstep(0.05, 0.12, dz / max(zc, 0.001)) * (1.0 - smoothstep(180.0, 420.0, zc));
-          c = mix(c, uCol, e * 0.9);
-        }
+          // Thin translucent beams sit in front of far depth; skip outline ink on cyan/gold marker pixels.
+          float marker = smoothstep(0.08, 0.28, c.b - c.r) * smoothstep(0.05, 0.22, c.g);
+          c = mix(c, uCol, e * 0.9 * (1.0 - marker));
+        }` : ''}
         float g = fract(sin(dot(uv * vec2(1247.2, 973.1) + uTime, vec2(12.9898, 78.233))) * 43758.5453);
         c += (g - 0.5) * uGrain;
         gl_FragColor = vec4(srgb(clamp(c, 0.0, 1.0)), 1.0);
@@ -19836,47 +19813,6 @@ function visEnsure() {
   });
   VIS.on = true;
   return true;
-}
-
-function visFillLamps() {
-  const u = VIS.volMat.uniforms;
-  let n = 0;
-  const night = typeof lampNightK === 'function' ? lampNightK() : 0;
-  const fog = typeof WX !== 'undefined' && WX.cur ? (WX.cur.fog || 0) : 0;
-  const dens = LOOKFX.VOL_DENSITY + night * LOOKFX.VOL_NIGHT + fog * LOOKFX.VOL_FOG;
-  u.uDens.value = dens;
-  if (night < 0.05 && fog < 0.12) { u.uLampN.value = 0; return; }
-  if (typeof LAMPS !== 'undefined' && LAMPS.near) {
-    for (let i = 0; i < LAMPS.near.length && n < 12; i++) {
-      const L = LAMPS.list[LAMPS.near[i]];
-      u.uLampPos.value[n].set(L.x, L.y, L.z);
-      u.uLampCol.value[n].setRGB(1.0, 0.76, 0.48).multiplyScalar(0.55 + night * 0.9 + fog * 0.25);
-      n++;
-    }
-  }
-  if (typeof activeCar !== 'undefined' && activeCar && n < 14 && night > 0.2) {
-    const c = activeCar;
-    const fx = Math.sin(c.h), fz = Math.cos(c.h);
-    u.uLampPos.value[n].set(c.x + fx * 2.1, (c.y || 0) + 0.85, c.z + fz * 2.1);
-    u.uLampCol.value[n].setRGB(1.0, 0.94, 0.78).multiplyScalar(0.7);
-    n++;
-  }
-  if (typeof cars !== 'undefined' && cars && n < 14 && night > 0.25) {
-    let best = null, bd = 1e9;
-    const px = camera.position.x, pz = camera.position.z;
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i]; if (!c || c === activeCar) continue;
-      const d = (c.x - px) * (c.x - px) + (c.z - pz) * (c.z - pz);
-      if (d < bd && d < 1600) { bd = d; best = c; }
-    }
-    if (best) {
-      const fx = Math.sin(best.h), fz = Math.cos(best.h);
-      u.uLampPos.value[n].set(best.x + fx * 2.0, (best.y || 0) + 0.8, best.z + fz * 2.0);
-      u.uLampCol.value[n].setRGB(1.0, 0.93, 0.76).multiplyScalar(0.45);
-      n++;
-    }
-  }
-  u.uLampN.value = n;
 }
 
 function visualRender() {
@@ -19893,27 +19829,7 @@ function visualRender() {
     G.sceneTris = renderer.info.render.triangles;
   }
 
-  const night = typeof lampNightK === 'function' ? lampNightK() : 0;
-  const fog = typeof WX !== 'undefined' && WX.cur ? (WX.cur.fog || 0) : 0;
-  const useVol = night > 0.05 || fog > 0.12;
-  if (useVol) {
-    camera.updateMatrixWorld();
-    VIS.volMat.uniforms.tCol.value = VIS.hdr.texture;
-    VIS.volMat.uniforms.tDep.value = VIS.depth;
-    VIS.volMat.uniforms.uNear.value = camera.near;
-    VIS.volMat.uniforms.uFar.value = camera.far;
-    VIS.volMat.uniforms.uInvProj.value.copy(camera.projectionMatrixInverse);
-    VIS.volMat.uniforms.uInvView.value.copy(camera.matrixWorld);
-    VIS.volMat.uniforms.uCam.value.copy(camera.position);
-    visFillLamps();
-    visBlit(VIS.volMat, VIS.vol);
-    VIS.outMat.uniforms.tCol.value = VIS.vol.texture;
-    VIS.brightMat.uniforms.tCol.value = VIS.vol.texture;
-  } else {
-    VIS.outMat.uniforms.tCol.value = VIS.hdr.texture;
-    VIS.brightMat.uniforms.tCol.value = VIS.hdr.texture;
-  }
-
+  VIS.brightMat.uniforms.tCol.value = VIS.hdr.texture;
   visBlit(VIS.brightMat, VIS.bright);
   VIS.blurMat.uniforms.tCol.value = VIS.bright.texture;
   VIS.blurMat.uniforms.uDir.value.set(1, 0);
@@ -19922,17 +19838,12 @@ function visualRender() {
   VIS.blurMat.uniforms.tCol.value = VIS.ping.texture;
   VIS.blurMat.uniforms.uDir.value.set(0, 1);
   visBlit(VIS.blurMat, VIS.pong);
-  VIS.blurMat.uniforms.tCol.value = VIS.pong.texture;
-  VIS.blurMat.uniforms.uDir.value.set(1, 0);
-  visBlit(VIS.blurMat, VIS.ping);
-  VIS.blurMat.uniforms.tCol.value = VIS.ping.texture;
-  VIS.blurMat.uniforms.uDir.value.set(0, 1);
-  visBlit(VIS.blurMat, VIS.pong);
 
   const day = typeof G !== 'undefined' && G.dayness !== undefined ? G.dayness : 1;
   const dusk = typeof G !== 'undefined' && G.duskness !== undefined ? G.duskness : 0;
+  VIS.outMat.uniforms.tCol.value = VIS.hdr.texture;
   VIS.outMat.uniforms.tBloom.value = VIS.pong.texture;
-  VIS.outMat.uniforms.tDep.value = VIS.depth;
+  if (VIS.outMat.uniforms.tDep) VIS.outMat.uniforms.tDep.value = VIS.depth;
   VIS.outMat.uniforms.uSpeed.value = spd;
   VIS.outMat.uniforms.uDay.value = day;
   VIS.outMat.uniforms.uDusk.value = dusk;
@@ -19941,7 +19852,7 @@ function visualRender() {
   VIS.outMat.uniforms.uFar.value = camera.far;
   VIS.outMat.uniforms.uK.value = Math.max(1, renderer.getPixelRatio());
   VIS.outMat.uniforms.uEdge.value = (typeof POST !== 'undefined' && POST.edge) ? 1 : 0;
-  VIS.outMat.uniforms.uExp.value = LOOKFX.TONEMAP_EXPOSURE * (1.0 + (1.0 - day) * 0.22 + dusk * 0.08);
+  VIS.outMat.uniforms.uExp.value = LOOKFX.TONEMAP_EXPOSURE * (1.0 + (1.0 - day) * 0.16 + dusk * 0.06);
   VIS.outMat.uniforms.uBloom.value = LOOKFX.BLOOM_STRENGTH * (0.82 + (1 - day) * 0.28);
   visBlit(VIS.outMat, null);
   return true;
@@ -19962,15 +19873,44 @@ function applyWindowEmissive() {
   if (W.mats.wall.emissive) W.mats.wall.emissive.set('#ffd28a');
 }
 
+function excludeMarkerDepth(obj) {
+  if (!obj || !obj.material) return;
+  const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+  for (const m of mats) {
+    if (!m) continue;
+    if (m.transparent || m.depthWrite === false || (m.blending && m.blending !== THREE.NormalBlending)) {
+      m.depthWrite = false;
+      if (!obj.customDepthMaterial) {
+        obj.customDepthMaterial = new THREE.MeshDepthMaterial({ depthWrite: false, colorWrite: false });
+      }
+      obj.userData.noOutline = true;
+    }
+  }
+}
+
+function excludeTranslucentMarkers() {
+  if (typeof scene === 'undefined' || !scene) return;
+  scene.traverse((obj) => {
+    if (!obj.isMesh) return;
+    const m = obj.material;
+    if (!m || Array.isArray(m)) return;
+    const cyl = obj.geometry && obj.geometry.type === 'CylinderGeometry';
+    if (cyl && m.transparent && m.depthWrite === false) excludeMarkerDepth(obj);
+    if (m.transparent && m.blending === THREE.AdditiveBlending) excludeMarkerDepth(obj);
+  });
+}
+
 function initVisual() {
   if (typeof initPbr === 'function') initPbr();
   visEnsure();
   applyWindowEmissive();
+  excludeTranslucentMarkers();
 }
 
 function visualTick(dt) {
   if (typeof pbrTick === 'function') pbrTick(dt);
   applyWindowEmissive();
+  if (!VIS.marked) { excludeTranslucentMarkers(); VIS.marked = true; }
 }
 
 try {
