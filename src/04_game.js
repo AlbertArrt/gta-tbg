@@ -120,7 +120,7 @@ function applyTime() {
   palColor(hemi.groundColor, TOON ? '#6d8a48' : '#6f7a5a', '#6b5138', '#242b38', dn, du);
   sun.intensity = lerp(0.32, TOON ? 1.65 : 2.4, dn) * (1 + du * 0.3); // niskie ciepłe słońce o zmierzchu i świcie
   palColor(sun.color, '#fff3dd', '#ff9a4d', '#9fb6ff', dn, du);
-  if (W.mats.wall) { W.mats.wall.emissiveIntensity = dark * 1.1; if (W.mats.wall.emissive) W.mats.wall.emissive.set('#ffd28a'); }
+  if (W.mats.wall) { W.mats.wall.emissiveIntensity = dark * 0.62; if (W.mats.wall.emissive) W.mats.wall.emissive.set('#ffd28a'); }
   if (W.shopGlow) { W.shopGlow.visible = dark > 0.08; if (W.shopGlow.material) W.shopGlow.material.opacity = 0.4 * _smooth(0.08, 0.7, dark); }
   if (W.mats.water) palColor(W.mats.water.color, TOON ? '#47a6e0' : '#3f7398', '#2c4a6e', '#1b3550', dn, du);
   if (W.mats.ground) palColor(W.mats.ground.color, TOON ? '#a3d65c' : '#93ad6e', '#5d7048', TOON ? '#5f7f3c' : '#5d7048', dn, du);
@@ -176,6 +176,7 @@ async function init() {
   spawnAtRynek();
   spawnCars(); spawnEgg(); if (typeof initRally === 'function') initRally(); initTraffic(); initPolice(); initMissions(); initGarages(); initDriveFx(); if (typeof initBoat === 'function') initBoat(); if (typeof initMelee === 'function') initMelee(); if (typeof initParked === 'function') initParked(); // DIVE-REMOVED RAMPS-REMOVED WAKE-REMOVED MELEE-FIGHT
   applyTime(); applyQuality(); if (typeof initWeather === 'function') initWeather();
+  if (typeof initVisual === 'function') initVisual();
   initMinimap(); initBigMap(); initInput(); initRadio(); if (typeof initAmbience === 'function') initAmbience(); initMenu(); initNav(); if (typeof initRange === 'function') initRange();
   window.addEventListener('resize', onResize); onResize();
   setLoad(1, txt('Gotowe!', 'Ready!'));
@@ -674,6 +675,7 @@ function loop() {
   engineTick(rawDt);
   G.updMs = (G.updMs || 0) * 0.95 + (performance.now() - tU) * 0.05;
   updateCamera(dt);
+  if (typeof visualTick === 'function') visualTick(rawDt);
   const focusX = () => G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.x : G.mode === 'car' ? activeCar.x : player.x;
   const focusZ = () => G.mode === 'boat' && typeof BOAT !== 'undefined' ? BOAT.z : G.mode === 'car' ? activeCar.z : player.z;
   const fx = G.started ? focusX() : camera.position.x;
@@ -696,5 +698,6 @@ function loop() {
 function onResize() {
   if (!renderer) return;
   renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); resizePost();
+  if (typeof visualResize === 'function') visualResize();
   if (typeof SPEEDP !== 'undefined' && SPEEDP.rt && renderer) { const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); SPEEDP.rt.setSize(sz.x, sz.y); }
 }
