@@ -4,7 +4,7 @@ Przeglądarkowa gra 3D z otwartym światem, której mapą jest **Tarnobrzeg**. M
 
 > Dane mapy © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licencja **ODbL**.
 > Silnik grafiki: [three.js](https://threejs.org) r160, licencja MIT (dołączony w `vendor/`).
-> Czcionka: [Fredoka](https://fonts.google.com/specimen/Fredoka) (OFL 1.1, podzbiór z polskimi literami). Dodatkowe auta: [Kenney Car Kit](https://kenney.nl/assets/car-kit) (CC0). Autobus jest modelem własnym. Trzy sklepy przy Rynku: [KayKit City Builder Bits](https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0) (CC0, Kay Lousberg).
+> Czcionka: [Fredoka](https://fonts.google.com/specimen/Fredoka) (OFL 1.1, podzbiór z polskimi literami). Dodatkowe auta: [Kenney Car Kit](https://kenney.nl/assets/car-kit) (CC0). Auta rajdowe i dwa hatchbacki uliczne: [kayquer/rally-cars-low-poly-3d-models](https://github.com/kayquer/rally-cars-low-poly-3d-models) (CC0 1.0). Autobus jest modelem własnym. Trzy sklepy przy Rynku: [KayKit City Builder Bits](https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0) (CC0, Kay Lousberg).
 > „TGA-TGB” (wcześniej GTA TBG) to fanowski projekt hobbystyczny. Logo jest własnym projektem i nie korzysta z materiałów Rockstar Games.
 > Szum miasta, kroki, ciosy, syrena policji i silniki są syntetyzowane w przeglądarce (WebAudio). Nie ma zewnętrznych próbek dźwięku ani nagrań z obcych projektów. Licencja: własna synteza w tym repozytorium, bez ograniczeń użycia komercyjnego. Szum miasta milknie, gdy gra radio. Suwak „Głośność silnika i efektów” ścisza też te odgłosy; zero to cisza. Syrena milknie po zakończeniu pościgu.
 > Biblioteki (MIT): [Yuka](https://github.com/Mugen87/yuka) © Mugen87 — sterowanie pieszych i ruchu (`YUKA-STEER`). [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) © Garrett Johnson — BVH przy kamerze i kolizjach (`MESH-BVH`). [nipplejs](https://github.com/yoannmoinet/nipplejs) © Yoann Moinet — joystick na telefonie (`NIPPLEJS`).
@@ -121,7 +121,8 @@ Kod: `src/04v_gamepad.js` (odpytywanie co klatkę, przyciski → te same zdarzen
 - **Pierzeje:** wąskie szczeliny między sąsiednimi elewacjami (do 2 m na niskiej jakości, do 3 m na średniej i wysokiej) dostają ścianę w tym samym stylu. W Rynku i na Serbinowie cofnięte budynki dosuwają się do chodnika, a dziura w pierzei do około 18 m (24 m na wysokiej) dostaje niską zabudowę z tyłu. Kod wysokiej jakości umie też postawić jeden prosty dom albo pawilon na małej pustej działce w tych rejonach; na obecnej mapie takie działki są już zabudowane, więc ta przebudowa ich nie dodała. To nie są budynki z OSM. Niska jakość zostawia tylko krótkie wstawki.
   - **Klasyczny:** poprzednie gładkie ściany, bez tego atlasu.
   - *Komiks (pełny)* – z konturami (domyślnie na komputerze), *Komiks (lekki)* – bez kosztownego przejścia konturów (domyślnie na telefonie), *Klasyczny* – wcześniejszy wygląd.
-- **Ruch uliczny:** auta AI jeżdżą po grafie ulic z OSM prawym pasem, skręcają na skrzyżowaniach, zatrzymują się za innymi autami i przed graczem (15 / 22 / 30 aut zależnie od jakości), przechodnie idą po chodniku (albo po ciągu pieszym z mapy), a jezdnię przecinają tylko na skrzyżowaniu.
+- **Ruch uliczny:** auta AI jeżdżą po grafie ulic z OSM prawym pasem, skręcają na skrzyżowaniach, zatrzymują się za innymi autami i przed graczem (15 / 22 / 30 aut zależnie od jakości), przechodnie idą po chodniku (albo po ciągu pieszym z mapy), a jezdnię przecinają tylko na skrzyżowaniu. W ruchu jeżdżą też hatchbacki Brigadeiro 1.8 i Jujuba 1.0 (CC0) — można je ukraść jak zwykłe auta z ulicy.
+- **Rajd nad jeziorem:** przy starcie odcinka stoją Ágata 16 (auto na linii), Turmalina 16, Vendaval B i Corisco 20. Pickup Jararaca 30 stoi przy szutrze nad jeziorem. Teleport z dziennika albo z mapy. Modele są w paczce gry, bez pobierania z sieci.
 - **Zaparkowane auta:** stoją przy krawężnikach szerszych ulic, na parkingach z OSM i przy blokach. Miejsca są stałe. Blisko gracza to zwykłe auta (kolizja, można wsiąść i ukraść); dalej rysuje je jedna instancja, żeby nie obciążać klatki. Nie stają w pasie ruchu, na skrzyżowaniach, rondach, zebrach, torach, wodzie, w budynkach ani na znacznikach misji i trasie rajdu.
 - **Ludzie:** gracz, zleceniodawcy i policjanci pieszo mają ten sam komiksowy model: oczy, fryzura (krótka, długa, kok, kucyk albo czapka), czasem kurtka, spódnica albo plecak. Przechodnie z ruchu dzielą jedną siatkę instancji. Kolory koszul, spodni, skóry i włosów są losowe; sylwetkę dopina czapka, długie włosy, kok, kucyk, kurtka, spódnica albo plecak. W marszu nogi i ręce idą naprzemiennie, tułów lekko podskakuje; z bliska (poza niską jakością) noga zgina się w kolanie. Daleko zostaje głowa i tułów. Niska jakość: do 12 osób, szczegóły do ~36 m, proste nogi, znikają po ~150 m. Średnia: 20 osób, szczegóły ~70 m, znikają ~210 m. Wysoka: 30 osób, szczegóły ~110 m, znikają ~260 m. Stojący zleceniodawca lekko się kołysze.
   Kolizje z autami i budynkami uszkadzają auto (pasek HP). Przy 0 HP auto dymi, płonie i wybucha.
@@ -296,6 +297,8 @@ Siatkę wysokości i paczkę wydania buduje się tak:
 ```bash
 python3 tools/fetch_dem.py
 # NMT 1 m z API GUGiK (GetHByPointList) -> data/tarnobrzeg_dem.json, siatka co 500 m; potrzebuje sieci
+python3 tools/bake_cc0cars.py
+# CC0 GLB z assets/cc0-rally -> src/03f_cc0cars.js (meshopt + osadzone tekstury); potrzebuje node i pakietu meshoptimizer
 python3 tools/build_release.py
 # składa src/0*.js -> main.js, gta-tbg-single.html i gta-tbg-web.zip
 ```

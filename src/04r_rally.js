@@ -257,8 +257,11 @@ function initRally() {
   // dokładnie wzdłuż kierunku trasy. Wcześniej dziedziczyło boczne przesunięcie
   // bramy RAJD i stało po lewej stronie szutrowej wstęgi.
   RALLY.start = { x: s0.x - s0.dx * 8, z: s0.z - s0.dz * 8, h, dx: s0.dx, dz: s0.dz, px, pz, gx: s0.x, gz: s0.z };
-  RALLY.car = new Car(scene, 0xff6a1e, RALLY.start.x, RALLY.start.z, h, { offroad: true });
-  cars.push(RALLY.car);
+  if (typeof spawnCc0RallyCars === 'function') spawnCc0RallyCars();
+  if (!RALLY.car) {
+    RALLY.car = new Car(scene, 0xff6a1e, RALLY.start.x, RALLY.start.z, h, { offroad: true });
+    cars.push(RALLY.car);
+  }
   if (W.travel && !W.travel.some((t) => t[3] === 'rally')) W.travel.splice(3, 0, [bi('🏁 Rajd terenowy', '🏁 Dirt rally'), RALLY.start.x, RALLY.start.z, 'rally']);
   const end = RALLY.samples[RALLY.samples.length - 1];
   RALLY.finishGate = rallyGate(end.x, end.z, Math.atan2(end.dx, end.dz), 0x44ff66, '🏁 META', '🏁 FINISH');
@@ -313,7 +316,7 @@ function rallyTeleport() {
     G.mode = 'foot'; G.yaw = s.h;
   }
   updateVisibility(true);
-  toast(txt('🏁 Start rajdu – jedź prosto przez linię startu albo skręć w bramę WYZWANIE DNIA', '🏁 Rally start – drive straight over the start line or turn into the DAILY CHALLENGE gate'), 3200);
+  toast(txt('🏁 Start rajdu – Ágata 16 stoi na starcie, obok Turmalina, Vendaval, Corisco i Jararaca. Jedź przez linię albo w bramę WYZWANIE DNIA', '🏁 Rally start – Ágata 16 is on the line, with Turmalina, Vendaval, Corisco and Jararaca nearby. Drive the start line or the DAILY CHALLENGE gate'), 3600);
   return true;
 }
 // Znacznik startu rajdu na minimapie (światowe współrzędne, jak motorówki).
@@ -354,7 +357,7 @@ function rallyJournalCard() {
   rec.textContent = (RALLY.best ? txt('Rekord ', 'Record ') + fmtT(RALLY.best) : txt('Jeszcze bez rekordu', 'No record yet'))
     + ' · ' + (RALLY.dailyBest ? txt('wyzwanie dnia ', 'daily challenge ') + fmtT(RALLY.dailyBest) : txt('wyzwanie dnia bez czasu', 'daily challenge not run yet'));
   card.appendChild(rec);
-  const p = document.createElement('p'); p.textContent = txt('Szutrowy odcinek ok. 4,4 km, kibice i kary za wypadnięcie z trasy. Teleport stawia Cię przed bramami RAJD i WYZWANIE DNIA.', 'A gravel stage of about 4.4 km, spectators and off-stage penalties. Teleport puts you in front of the RALLY and DAILY CHALLENGE gates.'); card.appendChild(p);
+  const p = document.createElement('p'); p.textContent = txt('Szutrowy odcinek ok. 4,4 km, kibice i kary za wypadnięcie z trasy. Teleport stawia Cię przed bramami RAJD i WYZWANIE DNIA. Przy starcie stoją auta rajdowe: Ágata 16, Turmalina 16, Vendaval B, Corisco 20, a przy szutrze nad jeziorem pickup Jararaca 30. Wsiądź klawiszem E.', 'A gravel stage of about 4.4 km, spectators and off-stage penalties. Teleport puts you in front of the RALLY and DAILY CHALLENGE gates. Rally cars wait at the start: Ágata 16, Turmalina 16, Vendaval B, Corisco 20, and the Jararaca 30 pickup by the lakeside gravel. Press E to get in.'); card.appendChild(p);
   const btns = document.createElement('div'); btns.className = 'jBtns';
   const tp = document.createElement('button'); tp.type = 'button'; tp.textContent = txt('Teleport na start', 'Teleport to start');
   tp.onclick = () => { closeJournal(); rallyTeleport(); };

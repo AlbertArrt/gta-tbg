@@ -281,7 +281,8 @@ function initTraffic() {
   const pal = TOON ? TOON_CAR_COLORS : CAR_COLORS;
   const roster = kitRoster(); TR.roster = roster; TR.busPool = []; TR.busT = 0.6;
   for (let i = 0; i < 30; i++) {
-    const model = i < roster.n ? roster.models[i % roster.models.length] : '';
+    const street = typeof cc0StreetModel === 'function' ? cc0StreetModel(i) : '';
+    const model = street || (i < roster.n ? roster.models[i % roster.models.length] : '');
     const c = new Car(scene, pal[Math.floor(rnd() * pal.length)], 0, -99999, 0, model ? { model } : {});
     c.g.visible = false; c.pooled = true; TR.pool.push(c);
   }
