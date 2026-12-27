@@ -9266,9 +9266,11 @@ function buildBusBody(c, color) {
 }
 
 // ======================= CAR FINISH: clearcoat paint + procedural sky env =======================
-// Lightweight cube + PMREM, rebuilt only when time of day or weather shifts.
+// Lightweight 64px cube, rebuilt only when time of day or weather shifts.
 // Body paint and glass share one vertex-coloured mesh, so both pick up the same
 // sky/horizon reflection. Wheels stay rubber-dark with a weaker env.
+// Comic cars use MeshToonMaterial, whose outgoing light ignores specular and
+// has no env-map chunk, so the coat is added after the toon bands are lit.
 const CARLOOK = {
   cube: null, rt: null, pmrem: null, key: '',
   paint: null, wheel: null, proxy: null,
@@ -9393,13 +9395,24 @@ function carLookBuildCube() {
 function carLookBindEnv(tex) {
   const apply = (m, reflectivity) => {
     if (!m) return;
-    m.envMap = tex;
     m.reflectivity = reflectivity;
-    m.needsUpdate = true;
+    m.userData.carReflect = reflectivity;
+    // MeshToonMaterial in r160 does not declare the env-map uniforms that
+    // refreshMaterialUniforms writes, so comic cars sample a private cube.
+    if (m.isMeshToonMaterial) {
+      m.envMap = null;
+      const sh = m.userData.carShader;
+      if (sh && sh.uniforms.carEnvMap) sh.uniforms.carEnvMap.value = tex;
+      if (sh && sh.uniforms.carReflect) sh.uniforms.carReflect.value = reflectivity;
+    } else {
+      m.envMap = tex;
+      m.combine = THREE.AddOperation;
+      m.needsUpdate = true;
+    }
   };
-  apply(CARLOOK.paint, TOON ? 0.46 : 0.42);
-  apply(CARLOOK.wheel, 0.14);
-  apply(CARLOOK.proxy, TOON ? 0.34 : 0.30);
+  apply(CARLOOK.paint, TOON ? 0.42 : 0.38);
+  apply(CARLOOK.wheel, 0.06);
+  apply(CARLOOK.proxy, TOON ? 0.28 : 0.24);
 }
 
 function initCarLook() {
@@ -9435,81 +9448,140 @@ function carMarkGlass(geo) {
 }
 
 function carLookClearcoat(mat, tight) {
-  mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aGlass;\nvarying float vGlass;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlass = aGlass;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vGlass;')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  const prev = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
+  const specPow = tight ? '72.0' : '28.0';
+  const specAmt = tight ? '0.58' : '0.34';
+  mat.onBeforeCompile = (sh, renderer) => {
+    if (prev) prev(sh, renderer);
+    mat.userData.carShader = sh;
+    const toon = !!mat.isMeshToonMaterial;
+    if (toon) {
+      sh.uniforms.carEnvMap = { value: CARLOOK.cube };
+      sh.uniforms.carReflect = { value: mat.userData.carReflect || mat.reflectivity || 0.42 };
+    }
+    // mkMat already rewrites #include <common>, so declare the glass mask on the
+    // finished shader rather than on the original include.
+    if (!sh.vertexShader.includes('attribute float aGlass')) {
+      sh.vertexShader = 'attribute float aGlass;\nvarying float vGlass;\n' + sh.vertexShader;
+    }
+    if (!sh.vertexShader.includes('vGlass = aGlass')) {
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlass = aGlass;');
+    }
+    if (!sh.vertexShader.includes('vCarWorld')) {
+      sh.vertexShader = 'varying vec3 vCarWorld;\n' + sh.vertexShader;
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    }
+    if (!sh.fragmentShader.includes('varying float vGlass')) {
+      sh.fragmentShader = 'varying float vGlass;\n' + sh.fragmentShader;
+    }
+    if (!sh.fragmentShader.includes('varying vec3 vCarWorld')) {
+      sh.fragmentShader = 'varying vec3 vCarWorld;\n' + sh.fragmentShader;
+    }
+    if (toon && !sh.fragmentShader.includes('uniform samplerCube carEnvMap')) {
+      sh.fragmentShader = 'uniform samplerCube carEnvMap;\nuniform float carReflect;\n' + sh.fragmentShader;
+    }
+    const envSample = toon
+      ? 'vec3 carEnv = textureCube(carEnvMap, carR).rgb;'
+      : `#ifdef USE_ENVMAP
+        vec3 carEnv = textureCube(envMap, vec3(flipEnvMap * carR.x, carR.yz)).rgb;
+      #else
+        vec3 carEnv = vec3(0.55, 0.68, 0.82);
+      #endif`;
+    const envReflect = toon ? 'carReflect' : 'reflectivity';
+    const coat = `
       {
-        float ccNdv = saturate(dot(geometryNormal, geometryViewDir));
-        float ccFres = 0.04 + 0.96 * pow(1.0 - ccNdv, 3.6);
-        float ccSpec = pow(ccNdv, ${tight ? '42.0' : '16.0'});
-        float coat = mix(1.0, 0.35, vGlass);
-        reflectedLight.directSpecular += vec3(0.16, 0.18, 0.22) * ccFres * coat;
-        reflectedLight.directSpecular += vec3(0.62, 0.64, 0.66) * ccSpec * 0.22 * coat;
-      }`)
-      .replace('#include <envmap_fragment>', `#ifdef USE_ENVMAP
-        vec3 carCam = normalize(vWorldPosition - cameraPosition);
+        vec3 carCam = normalize(vCarWorld - cameraPosition);
         vec3 carN = inverseTransformDirection(normal, viewMatrix);
         vec3 carR = reflect(carCam, carN);
-        vec4 carEnv = textureCube(envMap, vec3(flipEnvMap * carR.x, carR.yz));
-        float carFres = pow(1.0 - saturate(dot(normal, geometryViewDir)), 2.4);
-        float carRefl = mix(reflectivity * (0.72 + 0.55 * carFres), 0.58, vGlass);
-        outgoingLight = mix(outgoingLight, carEnv.xyz, clamp(specularStrength * carRefl, 0.0, 0.78));
+        ${envSample}
+        carEnv = mix(carEnv / 12.92, pow((carEnv + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), carEnv));
+        float carNdv = saturate(dot(geometryNormal, geometryViewDir));
+        float carFres = pow(1.0 - carNdv, 2.4);
+        vec3 carH = normalize(geometryViewDir + vec3(0.18, 0.94, 0.28));
+        #if NUM_DIR_LIGHTS > 0
+          carH = normalize(geometryViewDir + directionalLights[0].direction);
+        #endif
+        float carSpec = pow(saturate(dot(geometryNormal, carH)), ${specPow});
+        float coatMask = mix(1.0, 0.40, vGlass);
+        vec3 coatHi = vec3(0.82, 0.86, 0.92) * carSpec * ${specAmt} * coatMask;
+        coatHi += vec3(0.30, 0.34, 0.40) * carFres * 0.16 * coatMask;
         if (vGlass > 0.5) {
-          vec3 glassKeep = diffuseColor.rgb * 1.35 + carEnv.xyz * 0.22;
-          outgoingLight = mix(outgoingLight, glassKeep, 0.42);
+          float glassAmt = 0.16 + 0.40 * carFres;
+          outgoingLight = mix(outgoingLight, mix(outgoingLight, carEnv, 0.70), glassAmt);
+          outgoingLight += coatHi * 0.45;
+        } else {
+          float coatAmt = ${envReflect} * mix(0.08, 0.34, carFres);
+          vec3 coatCol = mix(carEnv, carEnv * max(diffuseColor.rgb, vec3(0.12)), 0.26);
+          outgoingLight += coatCol * coatAmt + coatHi;
         }
-      #endif`);
+      }`;
+    const toonOut = 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;';
+    const phongOut = 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;';
+    if (toon && sh.fragmentShader.includes(toonOut) && !sh.fragmentShader.includes('carEnvMap, carR')) {
+      sh.fragmentShader = sh.fragmentShader.replace(toonOut, toonOut + coat);
+    } else if (!toon && sh.fragmentShader.includes(phongOut) && !sh.fragmentShader.includes('vCarWorld - cameraPosition')) {
+      sh.fragmentShader = sh.fragmentShader.replace(phongOut, phongOut + coat);
+    }
   };
-  mat.customProgramCacheKey = () => 'carCoatGlass' + (tight ? 'T' : 'S');
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|carCoatGlass2' + (tight ? 'T' : 'S');
   mat.userData.clearcoat = 1;
 }
 
 function carPaintMat() {
   if (CARLOOK.paint) return CARLOOK.paint;
-  // Phong keeps the game's existing light intensities; Physical/Standard would
-  // go dark because the rest of the scene is tuned for toon/Lambert lighting.
-  CARLOOK.paint = new THREE.MeshPhongMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    shininess: 128,
-    specular: 0xa8b4c4,
-    reflectivity: TOON ? 0.46 : 0.42,
-    combine: THREE.MixOperation,
-  });
+  // Comic cars stay on the toon material so paint bands and colors match the
+  // rest of the city. Classic keeps Phong, which is what that style already used.
+  if (TOON) {
+    CARLOOK.paint = mkMat({ vertexColors: true, color: 0xffffff });
+  } else {
+    CARLOOK.paint = new THREE.MeshPhongMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      shininess: 90,
+      specular: 0x6a7380,
+      reflectivity: 0.38,
+      combine: THREE.AddOperation,
+    });
+  }
+  CARLOOK.paint.reflectivity = TOON ? 0.42 : 0.38;
+  CARLOOK.paint.combine = THREE.AddOperation;
   carLookClearcoat(CARLOOK.paint, true);
-  if (CARLOOK.rt) carLookBindEnv(CARLOOK.rt.texture);
+  if (CARLOOK.cube) carLookBindEnv(CARLOOK.cube);
   return CARLOOK.paint;
 }
 
 function carWheelMat() {
   if (CARLOOK.wheel) return CARLOOK.wheel;
-  CARLOOK.wheel = new THREE.MeshPhongMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    shininess: 28,
-    specular: 0x2a2a2a,
-    reflectivity: 0.18,
-    combine: THREE.MixOperation,
-  });
-  if (CARLOOK.rt) carLookBindEnv(CARLOOK.rt.texture);
+  if (TOON) CARLOOK.wheel = mkMat({ vertexColors: true, color: 0xffffff });
+  else {
+    CARLOOK.wheel = new THREE.MeshPhongMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      shininess: 28,
+      specular: 0x2a2a2a,
+    });
+  }
+  CARLOOK.wheel.reflectivity = 0.06;
+  CARLOOK.wheel.combine = THREE.AddOperation;
+  if (CARLOOK.cube) carLookBindEnv(CARLOOK.cube);
   return CARLOOK.wheel;
 }
 
 function carProxyMat() {
   if (CARLOOK.proxy) return CARLOOK.proxy;
-  CARLOOK.proxy = new THREE.MeshPhongMaterial({
-    color: 0xffffff,
-    shininess: 96,
-    specular: 0x8a96a6,
-    reflectivity: TOON ? 0.34 : 0.30,
-    combine: THREE.MixOperation,
-  });
+  if (TOON) CARLOOK.proxy = mkMat({ color: 0xffffff });
+  else {
+    CARLOOK.proxy = new THREE.MeshPhongMaterial({
+      color: 0xffffff,
+      shininess: 70,
+      specular: 0x555555,
+    });
+  }
+  CARLOOK.proxy.reflectivity = TOON ? 0.28 : 0.24;
+  CARLOOK.proxy.combine = THREE.AddOperation;
   carLookClearcoat(CARLOOK.proxy, false);
-  if (CARLOOK.rt) carLookBindEnv(CARLOOK.rt.texture);
+  if (CARLOOK.cube) carLookBindEnv(CARLOOK.cube);
   return CARLOOK.proxy;
 }
 
@@ -9521,7 +9593,7 @@ try {
     get hasEnv() { return !!(CARLOOK.cube); },
     get paint() {
       const m = CARLOOK.paint;
-      return m ? { type: m.type, clearcoat: m.userData.clearcoat || 0, shininess: m.shininess, reflectivity: m.reflectivity, env: !!m.envMap } : null;
+      return m ? { type: m.type, clearcoat: m.userData.clearcoat || 0, shininess: m.shininess, reflectivity: m.reflectivity, env: !!(m.envMap || (m.userData.carShader && m.userData.carShader.uniforms.carEnvMap && m.userData.carShader.uniforms.carEnvMap.value)) } : null;
     },
   };
 } catch (e) { /* brak window */ }
