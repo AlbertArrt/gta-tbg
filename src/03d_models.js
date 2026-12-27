@@ -8,18 +8,47 @@ function addLamps(c, heads, tails) {
   B.add(new THREE.Mesh(mergeBoxes(heads.map((h) => [...h, '#ffffff'])), c.headMat));
   B.add(new THREE.Mesh(mergeBoxes(tails.map((h) => [...h, '#ffffff'])), c.tailMat));
 }
-function addWheels(c, wr, pairs) {
+function addWheels(c, wr, pairs, ww) {
   c.wr = wr;
-  const WW = Math.max(0.18, wr * 0.62);
+  const WW = ww || Math.max(0.18, wr * 0.62);
   const key = wr + '_' + WW + '_' + TOON + '_0';
   Car.wheelGeo = Car.wheelGeo || {};
   if (!Car.wheelGeo[key]) Car.wheelGeo[key] = wheelGeometry(wr, WW, false);
   c.wheels = [];
   for (const [wx, wz] of pairs) {
     const pv = new THREE.Group(); pv.position.set(wx, wr, wz); c.g.add(pv);
-    const w = new THREE.Mesh(Car.wheelGeo[key], carMat()); w.castShadow = true; pv.add(w);
+    const w = new THREE.Mesh(Car.wheelGeo[key], carWheelMat()); w.castShadow = true; pv.add(w);
     c.wheels.push({ pv, w, front: wz > 0 });
   }
+}
+// Baked KIT wheel nodes sit at x = ±0.384, while the fenders are ~0.83 m out,
+// so the tires hid under the floor. Track, radius, and width below come from
+// each body's wheel-arch lip: outer fender X, arch crown Y, and axle Z.
+const KIT_TRACK = {
+  khatch:     { outer: 0.832, ww: 0.24, wr: 0.372 },
+  ksedan:     { outer: 0.828, ww: 0.25, wr: 0.372 },
+  kvan:       { outer: 0.832, ww: 0.26, wr: 0.372 },
+  kpickup:    { outer: 0.834, ww: 0.26, wr: 0.372 },
+  ktruck:     { outer: 0.834, ww: 0.26, wr: 0.372 },
+  ktaxi:      { outer: 0.832, ww: 0.26, wr: 0.372 },
+  kpolice:    { outer: 0.832, ww: 0.25, wr: 0.372 },
+  kambulance: { outer: 0.812, ww: 0.25, wr: 0.368 },
+};
+function kitWheelFit(model) {
+  const K = KIT[model];
+  if (!K) return null;
+  if (K.wheelFit) return K.wheelFit;
+  const spec = KIT_TRACK[model];
+  if (!spec) return { wr: K.wr, ww: Math.max(0.18, K.wr * 0.62), wp: K.wp };
+  const zf = Math.max(...K.wp.map((p) => p[1]));
+  const zr = Math.min(...K.wp.map((p) => p[1]));
+  // Outer face sits just inside the fender lip so the tire fills the arch
+  // and the front wheel can steer without cutting through the body.
+  const wx = +(spec.outer - spec.ww * 0.5 - 0.016).toFixed(3);
+  K.wr = spec.wr;
+  K.wp = [[-wx, zf], [wx, zf], [-wx, zr], [wx, zr]];
+  K.wheelFit = { wr: spec.wr, ww: spec.ww, wp: K.wp };
+  return K.wheelFit;
 }
 function buildKitBody(c, color) {
   const K = KIT[c.model];
@@ -30,6 +59,7 @@ function buildKitBody(c, color) {
   else if (c.model === 'kambulance') color = 0xf4f1ea;
   c.color = color;
   c.geo = kitMesh(c.model, color);
+  if (typeof carMarkGlass === 'function') carMarkGlass(c.geo);
   const bm = new THREE.Mesh(c.geo, carMat()); bm.castShadow = true; B.add(bm); c.bodyMesh = bm;
   if (TOON) { c.hull = new THREE.Mesh(c.geo, hullMats().norm); B.add(c.hull); }
   lampMats(c);
@@ -43,13 +73,18 @@ function buildKitBody(c, color) {
     const r = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.26), c.lbR); r.position.set(-0.18, y, 0); B.add(r);
     const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.26), c.lbB); b2.position.set(0.18, y, 0); B.add(b2);
   } else if (c.model === 'ktaxi') {
-    const sign = new THREE.Mesh(mergeBoxes([[0.42, 0.14, 0.16, 0, K.h + 0.06, 0, '#f6c431', 2]]), carMat());
+    const signGeo = mergeBoxes([[0.42, 0.14, 0.16, 0, K.h + 0.06, 0, '#f6c431', 2]]);
+    if (typeof carMarkGlass === 'function') carMarkGlass(signGeo);
+    const sign = new THREE.Mesh(signGeo, carMat());
     if (TOON) sign.add(new THREE.Mesh(sign.geometry, hullMats().small));
     B.add(sign);
   } else if (c.model === 'kambulance') {
-    B.add(new THREE.Mesh(mergeBoxes([[0.46, 0.08, 0.14, 0, K.h + 0.02, 0, '#e8503a', 2], [0.14, 0.08, 0.46, 0, K.h + 0.02, 0, '#e8503a', 2]]), carMat()));
+    const crossGeo = mergeBoxes([[0.46, 0.08, 0.14, 0, K.h + 0.02, 0, '#e8503a', 2], [0.14, 0.08, 0.46, 0, K.h + 0.02, 0, '#e8503a', 2]]);
+    if (typeof carMarkGlass === 'function') carMarkGlass(crossGeo);
+    B.add(new THREE.Mesh(crossGeo, carMat()));
   }
-  addWheels(c, K.wr, K.wp);
+  const fit = kitWheelFit(c.model);
+  addWheels(c, fit.wr, fit.wp, fit.ww);
 }
 function buildBusBody(c, color) {
   c.bus = true; c.offs = [-3.3, -1.15, 1.15, 3.3]; c.rad = 1.22;
@@ -66,6 +101,7 @@ function buildBusBody(c, color) {
     [2.38, 0.12, 8.22, 0, 0.82, 0, '#f4f1ea', 2],
   ];
   c.geo = mergeBoxes(specs);
+  if (typeof carMarkGlass === 'function') carMarkGlass(c.geo);
   const bm = new THREE.Mesh(c.geo, carMat()); bm.castShadow = true; B.add(bm); c.bodyMesh = bm;
   if (TOON) { c.hull = new THREE.Mesh(c.geo, hullMats().box); B.add(c.hull); }
   lampMats(c);

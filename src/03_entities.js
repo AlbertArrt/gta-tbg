@@ -158,11 +158,7 @@ const CAR_SCALE = 1.12;
 const PED_SCALE = 0.9;
 const CAR_COLORS = [0xc0392b, 0x2e86c1, 0xf1c40f, 0x27ae60, 0xecf0f1, 0x34495e, 0xe67e22, 0x8e44ad];
 const TOON_CAR_COLORS = [0xe8503a, 0x3d8fe0, 0xf6c431, 0x45b65a, 0xf4f1ea, 0x5a6b8c, 0xf08a2c, 0xa66bd0, 0x4fc3c8, 0xe86fa0];
-let carMatV = null;
-function carMat() {
-  if (!carMatV) carMatV = TOON ? mkMat({ vertexColors: true }) : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x555555 });
-  return carMatV;
-}
+// carMat / carPaintMat / carWheelMat live in 03e_finish.js (clearcoat + sky env).
 class Car {
   constructor(scene, color, x, z, heading, opts = {}) {
     this.g = new THREE.Group(); this.g.rotation.order = 'YXZ'; scene.add(this.g);
@@ -216,6 +212,7 @@ class Car {
       heads = [[0.34, 0.2, 0.05, -0.62, 0.92 + lift, 2.06], [0.34, 0.2, 0.05, 0.62, 0.92 + lift, 2.06], [1.5, 0.12, 0.05, 0, 1.92 + lift, 0.66]]; tails = [[0.3, 0.16, 0.05, -0.62, 0.9 + lift, -2.06], [0.3, 0.16, 0.05, 0.62, 0.9 + lift, -2.06]];
     }
     this.geo = mergeBoxes(specs);
+    if (typeof carMarkGlass === 'function') carMarkGlass(this.geo);
     const bm = new THREE.Mesh(this.geo, carMat()); bm.castShadow = true; B.add(bm); this.bodyMesh = bm;
     if (TOON) { this.hull = new THREE.Mesh(this.geo, hullMats().box); B.add(this.hull); }
     this.headMat = mkMat({ color: 0xfff6d8, emissive: 0xfff2c0, emissiveIntensity: 0.2 });
@@ -237,7 +234,7 @@ class Car {
     const WP = this.scooter ? [[0, 0.62], [0, -0.55]] : [[-TX, TZ], [TX, TZ], [-TX, -TZ], [TX, -TZ]];
     for (const [wx, wz] of WP) {
       const pv = new THREE.Group(); pv.position.set(wx, WR, wz); this.g.add(pv);
-      const w = new THREE.Mesh(Car.wheelGeo[key], carMat()); w.castShadow = true; pv.add(w);
+      const w = new THREE.Mesh(Car.wheelGeo[key], carWheelMat()); w.castShadow = true; pv.add(w);
       this.wheels.push({ pv, w, front: wz > 0 });
     }
     if (this.scooter) {

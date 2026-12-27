@@ -60,6 +60,7 @@ function wxApplyTargets() {
       : t + wxKindName(WX.kind);
   if (typeof applyFog === 'function' && typeof scene !== 'undefined' && scene) applyFog();
   if (typeof applyTime === 'function' && typeof sky !== 'undefined' && sky) applyTime();
+  else if (typeof updateCarLook === 'function') updateCarLook();
 }
 function wxSetManual(mode) {
   WX.source = 'manual'; WX.fetchedAt = Date.now();
@@ -354,7 +355,7 @@ function weatherTick(dt) {
       const side = Math.random() < 0.5 ? 1 : -1, back = (c.offs && c.offs[0]) || -1.3;
       emitPart(DRV.smoke, c.x + fx * back + rx * 0.9 * side, (c.y || 0) + 0.3, c.z + fz * back + rz * 0.9 * side,
         -fx * spd * 0.22 + (Math.random() - 0.5) * 1.5, 1.2 + Math.random() * 1.6, -fz * spd * 0.22 + (Math.random() - 0.5) * 1.5,
-        0.55, 0.5, 1.5, s > w ? '#eef3f9' : '#aebfd2', 0.55, 3.5, 1.2);
+        0.85, 0.7, 2.4, s > w ? '#eef3f9' : '#aebfd2', 0.5, 2.4, 1.05);
     }
   }
 }

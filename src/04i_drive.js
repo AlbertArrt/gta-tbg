@@ -1,6 +1,6 @@
 
 // ======================= JAZDA: DŹWIĘK SILNIKA, DRIFT, ŚLADY OPON, DYM, ISKRY, NITRO, SKOKI, ZNAJDŹKI =======================
-const FXQ = { low: { skid: 200, smoke: 0.4, parts: 40, sparks: 0.5 }, med: { skid: 420, smoke: 0.75, parts: 72, sparks: 0.8 }, high: { skid: 800, smoke: 1, parts: 96, sparks: 1 } };
+const FXQ = { low: { skid: 200, smoke: 0.62, parts: 40, smokeParts: 80, sparks: 0.5 }, med: { skid: 420, smoke: 0.88, parts: 72, smokeParts: 128, sparks: 0.8 }, high: { skid: 800, smoke: 1, parts: 96, smokeParts: 168, sparks: 1 } };
 const DRV = { drift: { on: false, t: 0, score: 0, grace: 0, mult: 1 }, air: 0, skidN: 0, emitAcc: 0, stats: { skids: 0, smoke: 0, sparks: 0, crunch: 0, maxShake: 0 } };
 const fxq = () => FXQ[settings.quality] || FXQ.med;
 
@@ -41,7 +41,19 @@ function makeParts(N, additive) {
     vertexShader: 'attribute vec4 iPos; attribute vec4 iCol; varying vec2 vUv; varying vec4 vCol; void main(){ vUv = uv; vCol = iCol; vec4 mv = modelViewMatrix * vec4(iPos.xyz, 1.0); mv.xy += position.xy * iPos.w; gl_Position = projectionMatrix * mv; }',
     fragmentShader: additive
       ? 'varying vec2 vUv; varying vec4 vCol; void main(){ float d = length(vUv - 0.5) * 2.0; if (d > 1.0) discard; float a = (1.0 - d) * (1.0 - d) * vCol.a; gl_FragColor = vec4(mix(vec3(1.0, 0.98, 0.85), vCol.rgb, d) * a, a); \n#include <colorspace_fragment>\n }'
-      : 'uniform float uInk; uniform vec3 uInkCol; varying vec2 vUv; varying vec4 vCol; void main(){ float d = length(vUv - 0.5) * 2.0; if (d > 1.0) discard; vec3 c = vCol.rgb * (1.0 - 0.16 * smoothstep(0.1, 0.9, vUv.x * 0.5 + (1.0 - vUv.y) * 0.5)); float a = vCol.a * (1.0 - smoothstep(0.86, 1.0, d)); if (uInk > 0.5) c = mix(c, uInkCol, smoothstep(0.72, 0.8, d) * 0.85); else a *= 1.0 - smoothstep(0.4, 1.0, d) * 0.7; gl_FragColor = vec4(c, a); \n#include <colorspace_fragment>\n }',
+      : `uniform float uInk; uniform vec3 uInkCol; varying vec2 vUv; varying vec4 vCol;
+        void main(){
+          vec2 p = vUv - 0.5;
+          float d = length(p) * 2.0;
+          if (d > 1.0) discard;
+          float n = 0.55 + 0.45 * sin(vUv.x * 17.0 + vUv.y * 9.0) * sin(vUv.y * 13.0 - vUv.x * 6.0);
+          float lobe = 1.0 - smoothstep(0.08, 1.0, d);
+          float a = vCol.a * lobe * lobe * mix(0.72, 1.0, n);
+          vec3 c = vCol.rgb * (0.92 + 0.12 * n) * (1.0 - 0.18 * d);
+          if (uInk > 0.5) c = mix(c, uInkCol, smoothstep(0.78, 0.96, d) * 0.22);
+          gl_FragColor = vec4(c, a);
+          #include <colorspace_fragment>
+        }`,
     transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh);
@@ -50,7 +62,7 @@ function makeParts(N, additive) {
 }
 const tmpCol = new THREE.Color();
 function emitPart(S, x, y, z, vx, vy, vz, life, s0, s1, col, a, grav, drag) {
-  const cap = Math.min(S.N, fxq().parts); let p = null;
+  const cap = Math.min(S.N, S.cap || fxq().parts); let p = null;
   for (let k = 0; k < cap; k++) { const q = S.L[(S.i + k) % cap]; if (q.t >= q.life) { p = q; S.i = (S.i + k + 1) % cap; break; } }
   if (!p) { p = S.L[S.i % cap]; S.i = (S.i + 1) % cap; }
   tmpCol.set(col); p.t = 0; p.life = life; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.s0 = s0; p.s1 = s1; p.r = tmpCol.r; p.g = tmpCol.g; p.b = tmpCol.b; p.a = a; p.grav = grav; p.drag = drag;
@@ -64,7 +76,8 @@ function stepParts(S, dt) {
     p.vx *= dr; p.vz *= dr; p.vy = p.vy * dr - p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     if (p.grav > 0) { const gy = groundH(p.x, p.z) + 0.15; if (p.y < gy) { p.y = gy; p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; } }
     P[i * 4] = p.x; P[i * 4 + 1] = p.y; P[i * 4 + 2] = p.z; P[i * 4 + 3] = p.s0 + (p.s1 - p.s0) * k;
-    C[i * 4] = p.r; C[i * 4 + 1] = p.g; C[i * 4 + 2] = p.b; C[i * 4 + 3] = p.a * (k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85);
+    const fade = k < 0.12 ? k / 0.12 : Math.pow(1 - (k - 0.12) / 0.88, 1.35);
+    C[i * 4] = p.r; C[i * 4 + 1] = p.g; C[i * 4 + 2] = p.b; C[i * 4 + 3] = p.a * fade;
     alive++;
   }
   if (alive) { S.iP.needsUpdate = true; S.iC.needsUpdate = true; }
@@ -99,7 +112,56 @@ function drawPickupMinimap(g, sc) {
   const K = DRV.pick; if (!K) return; const f = focusXZ(); g.fillStyle = '#4fd06a';
   for (const p of K.L) if (p.on && Math.hypot(p.x - f.x, p.z - f.z) < 260) { g.beginPath(); g.arc(p.x, p.z, 3.5 / sc, 0, 7); g.fill(); g.stroke(); }
 }
-function initDriveFx() { initSkids(); DRV.smoke = makeParts(96, false); DRV.sparks = makeParts(64, true); initPickups(); }
+function smokeTint(dust) {
+  const dn = typeof G !== 'undefined' && G.dayness !== undefined ? G.dayness : 1;
+  const du = typeof G !== 'undefined' && G.duskness !== undefined ? G.duskness : 0;
+  const night = 1 - dn;
+  let r, g, b;
+  if (dust) {
+    r = 0.86; g = 0.74; b = 0.52;
+    r = r * (0.62 + 0.38 * dn) + 0.16 * du; g = g * (0.62 + 0.38 * dn) + 0.08 * du; b = b * (0.58 + 0.42 * dn) + 0.04 * du;
+  } else {
+    r = 0.90; g = 0.88; b = 0.84;
+    r = r * (0.42 + 0.58 * dn) + 0.22 * du; g = g * (0.46 + 0.54 * dn) + 0.10 * du; b = b * (0.55 + 0.45 * dn) + 0.04 * night;
+  }
+  const wx = typeof WX !== 'undefined' && WX.cur ? WX.cur : null;
+  if (wx && wx.wet > 0.3 && !dust) { r *= 0.92; g *= 0.94; b = Math.min(1, b * 1.04); }
+  const hex = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
+  return '#' + hex(r) + hex(g) + hex(b);
+}
+function smokeDusty(c) {
+  if (!c) return false;
+  if (c.surf === 'dirt' || c.surf === 'grass') return true;
+  if (typeof inOffZone === 'function' && inOffZone(c.x, c.z)) return true;
+  if (typeof RALLY !== 'undefined' && RALLY.running) return true;
+  if (typeof nearRallyRoute === 'function' && nearRallyRoute(c.x, c.z, 8)) return true;
+  return false;
+}
+function emitTyrePuff(c, side, dust, hard) {
+  const fx = Math.sin(c.h), fz = Math.cos(c.h), rx = Math.cos(c.h), rz = -Math.sin(c.h);
+  const back = (c.offs && c.offs[0]) || -1.3;
+  const s = side || (Math.random() < 0.5 ? 1 : -1);
+  const spd = Math.hypot(c.vx || 0, c.vz || 0);
+  const lift = dust ? 0.55 : 0.85;
+  emitPart(
+    DRV.smoke,
+    c.x + fx * back + rx * 0.92 * s,
+    (c.y || 0) + 0.28,
+    c.z + fz * back + rz * 0.92 * s,
+    (c.vx || 0) * 0.18 + (Math.random() - 0.5) * (dust ? 1.1 : 1.6),
+    lift + Math.random() * (hard ? 1.1 : 0.7),
+    (c.vz || 0) * 0.18 + (Math.random() - 0.5) * (dust ? 1.1 : 1.6),
+    (dust ? 1.55 : 1.7) + Math.random() * 0.7,
+    dust ? 1.05 : 0.95,
+    (dust ? 4.0 : 4.4) + Math.random() * 1.1 + Math.min(1.2, spd * 0.03),
+    smokeTint(dust),
+    dust ? 0.84 : (TOON ? 0.78 : 0.7),
+    dust ? 0.15 : -0.35,
+    dust ? 1.15 : 0.85
+  );
+  DRV.stats.smoke++;
+}
+function initDriveFx() { initSkids(); DRV.smoke = makeParts(168, false); DRV.smoke.cap = fxq().smokeParts || 96; DRV.sparks = makeParts(64, true); initPickups(); }
 
 // ---- collisions: sparks, crunch, camera shake
 function collisionFx(c, impact, px, pz) {
@@ -109,7 +171,7 @@ function collisionFx(c, impact, px, pz) {
   const n = Math.round(Math.min(18, 4 + impact * 0.6) * fxq().sparks); const y = (c.y || 0) + 0.7;
   for (let k = 0; k < n; k++) { const a = Math.random() * 6.283, s = 3 + Math.random() * (4 + impact * 0.3); emitPart(DRV.sparks, x, y, z, Math.cos(a) * s, 1.5 + Math.random() * 5, Math.sin(a) * s, 0.4 + Math.random() * 0.3, 0.5, 0.12, Math.random() < 0.5 ? '#ffb02e' : '#ffe14a', 1, 14, 0.8); }
   DRV.stats.sparks += n;
-  if (impact > 9) for (let k = 0; k < 3; k++) emitPart(DRV.smoke, x, y + 0.3, z, (Math.random() - 0.5) * 2, 1 + Math.random(), (Math.random() - 0.5) * 2, 0.9, 1.0, 2.4, '#d8d4d0', 0.85, 0, 1.5);
+  if (impact > 9) for (let k = 0; k < 4; k++) emitPart(DRV.smoke, x, y + 0.3, z, (Math.random() - 0.5) * 2, 1 + Math.random(), (Math.random() - 0.5) * 2, 1.15, 1.05, 3.1, smokeTint(false), 0.78, -0.15, 1.2);
   if (c === activeCar) {
     G.shake = Math.min(1.6, (G.shake || 0) + impact / 18); DRV.stats.maxShake = Math.max(DRV.stats.maxShake, G.shake);
     sfxCrunch(Math.min(1, impact / 22)); if (impact > 12) buzz(Math.min(80, impact * 3));
@@ -163,10 +225,18 @@ function updateDriveFx(dt) {
       const d = Math.hypot(wx - L[0], wz - L[1]); if (d > 6) { S.last[w] = [wx, wz]; continue; }
       if (d > 0.45) { skidSeg(L[0], L[1], wx, wz, Math.min(0.75, 0.35 + slip * 0.6)); S.last[w] = [wx, wz]; }
     }
-    if (skid && (sliding || burn) && !inOffZone(c.x, c.z)) {
-      DRV.emitAcc += dt * (12 + spd * 0.6) * fxq().smoke * Math.min(1.5, slip * 2 + (burn ? 1 : 0));
-      while (DRV.emitAcc > 1) { DRV.emitAcc -= 1; const s = Math.random() < 0.5 ? 1 : -1; emitPart(DRV.smoke, c.x + fx * back + rx * 0.9 * s, (c.y || 0) + 0.35, c.z + fz * back + rz * 0.9 * s, c.vx * 0.25 + (Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 0.8, c.vz * 0.25 + (Math.random() - 0.5) * 1.5, 1.1 + Math.random() * 0.6, 0.7, 2.6 + Math.random(), TOON ? '#f1eee8' : '#d9d6d2', TOON ? 0.95 : 0.6, -0.2, 1.4); DRV.stats.smoke++; }
-    } else if (skid && inOffZone(c.x, c.z) && Math.random() < dt * 8 * fxq().smoke) emitPart(DRV.smoke, c.x + fx * back, (c.y || 0) + 0.3, c.z + fz * back, (Math.random() - 0.5), 0.5, (Math.random() - 0.5), 0.9, 0.6, 2, '#b08a5a', 0.8, 0, 1.5); // dust
+    const dust = smokeDusty(c);
+    const smoking = skid && (sliding || burn || hardBrake);
+    if (smoking) {
+      DRV.smoke.cap = fxq().smokeParts || 96;
+      const rate = (dust ? 14 : 20) + spd * (dust ? 0.55 : 0.85);
+      DRV.emitAcc += dt * rate * fxq().smoke * Math.min(1.8, slip * 2.1 + (burn ? 1.15 : 0) + (hardBrake ? 0.7 : 0));
+      while (DRV.emitAcc > 1) {
+        DRV.emitAcc -= 1;
+        emitTyrePuff(c, Math.random() < 0.5 ? 1 : -1, dust, hardBrake || burn);
+        if (!dust && slip > 0.28 && Math.random() < 0.45) emitTyrePuff(c, Math.random() < 0.5 ? 1 : -1, false, false);
+      }
+    }
     DRV.slip = skid ? Math.min(1, slip * 1.6 + (hardBrake ? 0.4 : 0)) : 0;
     // nitro flames + HUD
     if (c.nitroOn) for (let k = 0; k < 2; k++) emitPart(DRV.sparks, c.x + fx * (back - 0.9) + rx * 0.4 * (k ? 1 : -1), (c.y || 0) + 0.45, c.z + fz * (back - 0.9) + rz * 0.4 * (k ? 1 : -1), -fx * 6 + c.vx * 0.8, 0.3, -fz * 6 + c.vz * 0.8, 0.18, 0.55, 0.15, k ? '#4fc3ff' : '#ff8a1e', 1, 0, 2);
@@ -175,6 +245,7 @@ function updateDriveFx(dt) {
   if (nb) { if (hasN) { nb.classList.remove('hidden'); nb.firstChild.style.width = Math.round(c.nf * 100) + '%'; nb.classList.toggle('on', !!c.nitroOn); } else if (!nb.classList.contains('hidden')) nb.classList.add('hidden'); }
   const tc = $('touch'); if (tc && tc.classList.contains('hasnitro') !== hasN) tc.classList.toggle('hasnitro', hasN);
   if (S.dirty) { S.g.attributes.position.needsUpdate = true; S.g.attributes.color.needsUpdate = true; S.dirty = false; }
+  if (DRV.smoke) DRV.smoke.cap = fxq().smokeParts || 96;
   stepParts(DRV.smoke, dt); stepParts(DRV.sparks, dt); updatePickups(dt);
 }
 
