@@ -671,7 +671,8 @@ function parkMakeProxy() {
   const cab = new THREE.BoxGeometry(1.62, 0.52, 2.05);
   cab.translate(0, 1.05, -0.15);
   const geo = typeof mergeGeometries === 'function' ? mergeGeometries([body, cab]) : body;
-  const mat = mkMat({ color: 0xffffff });
+  if (geo && !geo.attributes.aGlass) geo.setAttribute('aGlass', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
+  const mat = typeof carProxyMat === 'function' ? carProxyMat() : mkMat({ color: 0xffffff });
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, PARK.slots.length));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;

@@ -298,7 +298,8 @@ function initPost() {
   const uPx = { value: new THREE.Vector2(1 / sz.x, 1 / sz.y) };
   POST.exp = { value: 1 };
   POST.uSat = { value: 1.15 }; POST.uWarm = { value: 0 }; POST.uVig = { value: 0.2 }; POST.uSplit = { value: 0.35 };
-  const uniforms = { tCol: { value: POST.rt.texture }, uExp: POST.exp, uSat: POST.uSat, uWarm: POST.uWarm, uVig: POST.uVig, uSplit: POST.uSplit, uPx, uNear: { value: camera.near }, uFar: { value: camera.far }, uCol: { value: OUTLINE_COL.clone() }, uK: { value: 1 } };
+  POST.uSpeed = { value: 0 };
+  const uniforms = { tCol: { value: POST.rt.texture }, uExp: POST.exp, uSat: POST.uSat, uWarm: POST.uWarm, uVig: POST.uVig, uSplit: POST.uSplit, uSpeed: POST.uSpeed, uPx, uNear: { value: camera.near }, uFar: { value: camera.far }, uCol: { value: OUTLINE_COL.clone() }, uK: { value: 1 } };
   if (dt) uniforms.tDep = { value: dt };
   const edgeBody = edge ? `
         float zc = lin(texture2D(tDep, vUv).x);
@@ -311,10 +312,23 @@ function initPost() {
   POST.mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tCol; ${edge ? 'uniform sampler2D tDep; uniform vec2 uPx; uniform float uNear; uniform float uFar; uniform vec3 uCol; uniform float uK;' : ''} uniform float uExp; uniform float uSat; uniform float uWarm; uniform float uVig; uniform float uSplit; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tCol; ${edge ? 'uniform sampler2D tDep; uniform vec2 uPx; uniform float uNear; uniform float uFar; uniform vec3 uCol; uniform float uK;' : ''} uniform float uExp; uniform float uSat; uniform float uWarm; uniform float uVig; uniform float uSplit; uniform float uSpeed; varying vec2 vUv;
       ${edge ? 'float lin(float d){ return uNear * uFar / (uFar - d * (uFar - uNear)); }' : ''}
       void main(){
-        vec3 c = texture2D(tCol, vUv).rgb;
+        vec2 uv = vUv;
+        vec3 c = texture2D(tCol, uv).rgb;
+        if (uSpeed > 0.012) {
+          vec2 fc = uv - 0.5;
+          float rad = length(fc * vec2(1.18, 1.0));
+          float edgeK = smoothstep(0.30, 0.82, rad);
+          float k = uSpeed * edgeK;
+          vec3 blur = c;
+          blur += texture2D(tCol, uv - fc * (0.014 * k)).rgb;
+          blur += texture2D(tCol, uv - fc * (0.030 * k)).rgb;
+          blur += texture2D(tCol, uv - fc * (0.048 * k)).rgb;
+          c = mix(c, blur * 0.25, k * 0.78);
+          c *= mix(1.0, 0.80, k * 0.48);
+        }
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = max(mix(vec3(l), c, uSat), 0.0);
         c *= mix(vec3(1.07, 1.02, 0.93), vec3(1.13, 1.03, 0.86), uWarm) * uExp;
@@ -347,17 +361,60 @@ function resizePost() {
   if (POST.mat.uniforms.uPx) POST.mat.uniforms.uPx.value.set(1 / sz.x, 1 / sz.y);
   if (POST.mat.uniforms.uK) POST.mat.uniforms.uK.value = Math.max(1, renderer.getPixelRatio());
 }
+const SPEEDP = { rt: null, mat: null, scene: null, cam: null, quad: null };
+function ensureSpeedPass() {
+  const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
+  if (!SPEEDP.rt) SPEEDP.rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples: 0 });
+  else if (SPEEDP.rt.width !== sz.x || SPEEDP.rt.height !== sz.y) SPEEDP.rt.setSize(sz.x, sz.y);
+  if (!SPEEDP.mat) {
+    SPEEDP.mat = new THREE.ShaderMaterial({
+      uniforms: { tCol: { value: SPEEDP.rt.texture }, uSpeed: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform sampler2D tCol; uniform float uSpeed; varying vec2 vUv;
+        void main(){
+          vec2 uv = vUv;
+          vec3 c = texture2D(tCol, uv).rgb;
+          if (uSpeed > 0.012) {
+            vec2 fc = uv - 0.5;
+            float rad = length(fc * vec2(1.18, 1.0));
+            float edgeK = smoothstep(0.30, 0.82, rad);
+            float k = uSpeed * edgeK;
+            vec3 blur = c;
+            blur += texture2D(tCol, uv - fc * (0.014 * k)).rgb;
+            blur += texture2D(tCol, uv - fc * (0.030 * k)).rgb;
+            blur += texture2D(tCol, uv - fc * (0.048 * k)).rgb;
+            c = mix(c, blur * 0.25, k * 0.78);
+            c *= mix(1.0, 0.80, k * 0.48);
+          }
+          gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    SPEEDP.scene = new THREE.Scene(); SPEEDP.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    SPEEDP.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), SPEEDP.mat); SPEEDP.quad.frustumCulled = false; SPEEDP.scene.add(SPEEDP.quad);
+  }
+  SPEEDP.mat.uniforms.tCol.value = SPEEDP.rt.texture;
+}
 function renderFrame() {
   if (TOON) {
     const sz = renderer.getDrawingBufferSize(tmpSz); const em = getEdgeMat();
     em.uniforms.uRes.value.set(sz.x / 2, sz.y / 2); em.uniforms.uW.value = 1.05 * renderer.getPixelRatio(); em.uniforms.uNear.value = camera.near;
   }
+  const spd = G.speedFx || 0;
   if (POST.on) {
     if (POST.edge) { POST.mat.uniforms.uNear.value = camera.near; POST.mat.uniforms.uFar.value = camera.far; }
     if (POST.exp) POST.exp.value = G.postExp === undefined ? (G.night ? 1.14 : 1.0) : G.postExp;
+    if (POST.uSpeed) POST.uSpeed.value = spd;
     renderer.setRenderTarget(POST.rt); renderer.render(scene, camera);
     G.sceneCalls = renderer.info.render.calls; G.sceneTris = renderer.info.render.triangles;
     renderer.setRenderTarget(null); renderer.render(POST.scene, POST.cam);
+  } else if (spd > 0.02) {
+    ensureSpeedPass();
+    SPEEDP.mat.uniforms.uSpeed.value = spd;
+    renderer.setRenderTarget(SPEEDP.rt); renderer.render(scene, camera);
+    G.sceneCalls = renderer.info.render.calls; G.sceneTris = renderer.info.render.triangles;
+    renderer.setRenderTarget(null); renderer.render(SPEEDP.scene, SPEEDP.cam);
   } else {
     renderer.render(scene, camera);
     G.sceneCalls = renderer.info.render.calls; G.sceneTris = renderer.info.render.triangles;

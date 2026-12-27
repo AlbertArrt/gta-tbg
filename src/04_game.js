@@ -147,6 +147,7 @@ function applyTime() {
   if (sun.shadow && sun.castShadow) { const ext = 130 + du * 110; const sc2 = sun.shadow.camera; if (Math.abs(sc2.right - ext) > 4) { sc2.left = -ext; sc2.right = ext; sc2.top = ext; sc2.bottom = -ext; sc2.updateProjectionMatrix(); } }
   updateClockLabel(p);
   applyFog();
+  if (typeof updateCarLook === 'function') updateCarLook();
 }
 
 async function init() {
@@ -164,6 +165,7 @@ async function init() {
   if (typeof initRelief === 'function') { setLoad(0.16, txt('Rzeźba terenu (NMT)…', 'Terrain relief (DEM)…')); await initRelief(); }
   W.treeDensity = QUALITY[settings.quality].trees;
   sky = makeSky(scene);
+  if (typeof initCarLook === 'function') initCarLook();
   hemi = new THREE.HemisphereLight(0xdfefff, 0x6f7a5a, 1.6); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff3dd, 2.4); scene.add(sun); scene.add(sun.target);
   sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -130; sc.right = 130; sc.top = 130; sc.bottom = -130; sc.near = 10; sc.far = 600; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05;
@@ -522,7 +524,16 @@ function syncFpHidden() {
   fpHiddenCar = want;
   setFpHidden(fpHiddenCar, true);
 }
+function driveSpeedT() {
+  if (G.mode !== 'car' || !activeCar) return 0;
+  return clamp((activeCar.speed - 11) / 24, 0, 1);
+}
+function tickSpeedFeel(dt) {
+  const want = driveSpeedT();
+  G.speedFx = (G.speedFx || 0) + (want - (G.speedFx || 0)) * Math.min(1, dt * 3.2);
+}
 function updateCamera(dt) {
+  tickSpeedFeel(dt);
   syncFpHidden();
   if (G.camOverride) { const o = G.camOverride; if (scene.fog.far < 2500) { scene.fog.near = 1200; scene.fog.far = 3200; } camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   if (!G.started) {
@@ -549,7 +560,7 @@ function updateCamera(dt) {
     const fwd = c.bus ? 3.2 : 0.2;
     camera.position.set(c.x + fx * fwd, (c.y || 0) + eye, c.z + fz * fwd);
     camera.lookAt(c.x + fx * 32, (c.y || 0) + eye - 0.12, c.z + fz * 32);
-    const fovH = 70; if (Math.abs(camera.fov - fovH) > 0.05) { camera.fov += (fovH - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+    const fovH = 70 + (G.speedFx || 0) * 8 + (activeCar.nitroOn ? 4 : 0); if (Math.abs(camera.fov - fovH) > 0.05) { camera.fov += (fovH - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
     return;
   }
   let tx, tz, ty, dist, height, fight = 0, fightSide = 0;
@@ -604,7 +615,7 @@ function updateCamera(dt) {
   camLook.set(tx, ty + (G.mode === 'car' ? 0.4 : 0.1), tz);
   camera.lookAt(camLook);
   if (G.shake > 0.001) { const k = G.shake * G.shake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; camera.position.z += (Math.random() - 0.5) * k; camera.rotation.z += (Math.random() - 0.5) * k * 0.06; G.shake = Math.max(0, G.shake - dt * 2.2); }
-  const fov = 65 + fight * 6 + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 7 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+  const fov = 65 + fight * 6 + (G.mode === 'car' ? (G.speedFx || 0) * 9 : 0) + (G.mode === 'car' && activeCar && activeCar.nitroOn ? 5 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
 }
 function camBlocked(x, z, y) {
   if (insideBuildingH(x, z, y)) return true;
@@ -685,4 +696,5 @@ function loop() {
 function onResize() {
   if (!renderer) return;
   renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); resizePost();
+  if (typeof SPEEDP !== 'undefined' && SPEEDP.rt && renderer) { const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); SPEEDP.rt.setSize(sz.x, sz.y); }
 }

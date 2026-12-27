@@ -17,7 +17,7 @@ function addWheels(c, wr, pairs) {
   c.wheels = [];
   for (const [wx, wz] of pairs) {
     const pv = new THREE.Group(); pv.position.set(wx, wr, wz); c.g.add(pv);
-    const w = new THREE.Mesh(Car.wheelGeo[key], carMat()); w.castShadow = true; pv.add(w);
+    const w = new THREE.Mesh(Car.wheelGeo[key], carWheelMat()); w.castShadow = true; pv.add(w);
     c.wheels.push({ pv, w, front: wz > 0 });
   }
 }
@@ -30,6 +30,7 @@ function buildKitBody(c, color) {
   else if (c.model === 'kambulance') color = 0xf4f1ea;
   c.color = color;
   c.geo = kitMesh(c.model, color);
+  if (typeof carMarkGlass === 'function') carMarkGlass(c.geo);
   const bm = new THREE.Mesh(c.geo, carMat()); bm.castShadow = true; B.add(bm); c.bodyMesh = bm;
   if (TOON) { c.hull = new THREE.Mesh(c.geo, hullMats().norm); B.add(c.hull); }
   lampMats(c);
@@ -43,11 +44,15 @@ function buildKitBody(c, color) {
     const r = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.26), c.lbR); r.position.set(-0.18, y, 0); B.add(r);
     const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.26), c.lbB); b2.position.set(0.18, y, 0); B.add(b2);
   } else if (c.model === 'ktaxi') {
-    const sign = new THREE.Mesh(mergeBoxes([[0.42, 0.14, 0.16, 0, K.h + 0.06, 0, '#f6c431', 2]]), carMat());
+    const signGeo = mergeBoxes([[0.42, 0.14, 0.16, 0, K.h + 0.06, 0, '#f6c431', 2]]);
+    if (typeof carMarkGlass === 'function') carMarkGlass(signGeo);
+    const sign = new THREE.Mesh(signGeo, carMat());
     if (TOON) sign.add(new THREE.Mesh(sign.geometry, hullMats().small));
     B.add(sign);
   } else if (c.model === 'kambulance') {
-    B.add(new THREE.Mesh(mergeBoxes([[0.46, 0.08, 0.14, 0, K.h + 0.02, 0, '#e8503a', 2], [0.14, 0.08, 0.46, 0, K.h + 0.02, 0, '#e8503a', 2]]), carMat()));
+    const crossGeo = mergeBoxes([[0.46, 0.08, 0.14, 0, K.h + 0.02, 0, '#e8503a', 2], [0.14, 0.08, 0.46, 0, K.h + 0.02, 0, '#e8503a', 2]]);
+    if (typeof carMarkGlass === 'function') carMarkGlass(crossGeo);
+    B.add(new THREE.Mesh(crossGeo, carMat()));
   }
   addWheels(c, K.wr, K.wp);
 }
@@ -66,6 +71,7 @@ function buildBusBody(c, color) {
     [2.38, 0.12, 8.22, 0, 0.82, 0, '#f4f1ea', 2],
   ];
   c.geo = mergeBoxes(specs);
+  if (typeof carMarkGlass === 'function') carMarkGlass(c.geo);
   const bm = new THREE.Mesh(c.geo, carMat()); bm.castShadow = true; B.add(bm); c.bodyMesh = bm;
   if (TOON) { c.hull = new THREE.Mesh(c.geo, hullMats().box); B.add(c.hull); }
   lampMats(c);
