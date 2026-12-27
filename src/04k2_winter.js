@@ -149,9 +149,12 @@ function winterPatchGround() {
     const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
     mat.customProgramCacheKey = () => prevKey + '|ph' + scale;
   };
-  patch(W.mats.road, phTexture(PH_TEX.asphalt), 7.0, 0.5);
-  patch(W.mats.pave, phTexture(PH_TEX.cobble), 3.2, 0.55);
-  patch(W.mats.walk, phTexture(PH_TEX.cobble), 3.2, 0.35);
+  // Road, sidewalk, and plaza maps come from the procedural PBR module.
+  if (typeof PBR === 'undefined') {
+    patch(W.mats.road, phTexture(PH_TEX.asphalt), 7.0, 0.5);
+    patch(W.mats.pave, phTexture(PH_TEX.cobble), 3.2, 0.55);
+    patch(W.mats.walk, phTexture(PH_TEX.cobble), 3.2, 0.35);
+  }
   patch(W.mats.ground, W.mats.ground.map || snowTex, 60.0, 0.35);
   patch(W.mats.area, W.mats.area.map || snowTex, 60.0, 0.35);
 }

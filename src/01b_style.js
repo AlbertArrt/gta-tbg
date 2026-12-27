@@ -356,6 +356,7 @@ function initPost() {
   if (typeof applyTime === 'function') applyTime(); // świeże uniformy dostają bieżącą porę dnia
 }
 function resizePost() {
+  if (typeof visualResize === 'function') visualResize();
   if (!POST.on || !POST.rt) return; const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
   POST.rt.setSize(sz.x, sz.y);
   if (POST.mat.uniforms.uPx) POST.mat.uniforms.uPx.value.set(1 / sz.x, 1 / sz.y);
@@ -401,6 +402,7 @@ function renderFrame() {
     const sz = renderer.getDrawingBufferSize(tmpSz); const em = getEdgeMat();
     em.uniforms.uRes.value.set(sz.x / 2, sz.y / 2); em.uniforms.uW.value = 1.05 * renderer.getPixelRatio(); em.uniforms.uNear.value = camera.near;
   }
+  if (typeof visualRender === 'function' && visualRender()) return;
   const spd = G.speedFx || 0;
   if (POST.on) {
     if (POST.edge) { POST.mat.uniforms.uNear.value = camera.near; POST.mat.uniforms.uFar.value = camera.far; }
